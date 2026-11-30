@@ -54,7 +54,7 @@ services:
   # (tooling/test-db/postgres-images.ts; a check keeps the two digests equal).
   # It starts empty but for its superuser; db-setup gives it everything else.
   db:
-    image: postgres:18.7-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
+    image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     environment:
       POSTGRES_PASSWORD: ${AGENTX_LOCAL_POSTGRES_ADMIN_PASSWORD:?}
       # Passwords for every connection, local ones included: no trust auth anywhere.
