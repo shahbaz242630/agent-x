@@ -815,6 +815,18 @@ async function withTheRowTakenAtCommit<T>(w: World, change: () => Promise<T>) {
   return { answer, ms, next };
 }
 
+/**
+ * Runs `change`, a suspend, with its agent's keys taken from the start. The suspend never touches them, so it commits;
+ * its answer then reads them (`share`) and waits. Not the agent's row: the suspend writes a new version of it, and a
+ * holder queued on the old one can lose the new one to that very read (a 200 on CI, S222).
+ */
+async function withTheKeysTaken<T>(w: World, change: () => Promise<T>) {
+  const next = await database.connect('admin');
+  await next.query('begin');
+  await next.query('select 1 from agents.agent_keys where agent_id = $1 for update', [w.agent]);
+  return { answer: await change(), next };
+}
+
 /** Runs `action` with a row of `table`, in its `moment`, failing as Postgres would with `code`. */
 /* eslint-disable agentx/no-string-built-sql -- a test's own trigger, every part of it fixed in this file. */
 async function withFailing<T>(table: string, moment: string, code: string, action: () => Promise<T>): Promise<T> {
@@ -860,7 +872,7 @@ describe('no stop fails unseen', () => {
       const post = await admin(r.w);
       const suspend = () => post(`/v1/agents/${r.w.agent}/suspend`, 'suspend-1', { pendingRequests: 'pause' });
 
-      const { answer, next } = await withTheRowTakenAtCommit(r.w, suspend);
+      const { answer, next } = await withTheKeysTaken(r.w, suspend);
 
       expect(answer.statusCode).toBe(503);
       expect(answer.headers['retry-after']).toBe('5');
