@@ -60,12 +60,14 @@ describe('what the partner offers (D1-2)', () => {
       idempotentSubmission: true,
       beneficiaryRoutes: ['hosted', 'pass_through'],
       stablePayeeIdentity: true,
+      consentRenewal: true,
     });
     const hostedOnly = setUp({ beneficiaryRoutes: ['hosted'], stablePayeeIdentity: false }).rail;
     expect(await hostedOnly.capabilities()).toEqual({
       idempotentSubmission: true,
       beneficiaryRoutes: ['hosted'],
       stablePayeeIdentity: false,
+      consentRenewal: true,
     });
   });
 

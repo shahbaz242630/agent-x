@@ -26,6 +26,7 @@ import {
   type BeneficiaryRoute,
   type ConsentControls,
   type ConsentPayees,
+  ConsentRenewalRefused,
   type FinancialRailAdapter,
   type FundingSourceState,
   type LinkContext,
@@ -33,6 +34,7 @@ import {
   type PartnerLinkSession,
   type PayeeDetails,
   RailUnavailable,
+  type RenewalContext,
   type SourceLookup,
   type SourceSummary,
 } from '../domain/rail.ts';
@@ -62,6 +64,11 @@ const MINUTE_MS = 60_000;
 /** The fake partner's pages: its own origin, which every `authoriseUrl` it gives is on. */
 const AUTHORISE_ORIGIN = 'https://bank.fake-partner.invalid';
 const AUTHORISE_BASE = `${AUTHORISE_ORIGIN}/authorise/`;
+/**
+ * The most payees a renewal of an open consent may name: the standard's
+ * variable consent's 10. A listed consent's renewal keeps its own limit.
+ */
+const RENEWAL_LIMIT = 10;
 
 /** The controls a business approves unless a test says otherwise: AED 50,000 a payment, AED 200,000 and 100 payments a month. */
 export const USUAL_CONTROLS = {
@@ -112,8 +119,14 @@ export interface FakeBank {
   accounts(): readonly FakeBankAccount[];
   /** The business approves the link at its bank with one of its accounts; gives the consent's ID. */
   approve(organizationId: string, sessionRef: string, accountId: string, options?: ApproveOptions): Promise<string>;
-  /** The business turns the link down at its bank. */
+  /** The business turns the link, or a renewal, down at its bank: a renewal's old consent stands. */
   reject(organizationId: string, sessionRef: string): Promise<void>;
+  /**
+   * The business approves a renewal at its bank (5B3b): a new consent naming
+   * the renewal's payees, within the old one's limit, made first; only then
+   * the old one gone, so the source is never without a consent. Gives its ID.
+   */
+  approveRenewal(organizationId: string, sessionRef: string): Promise<string>;
   /** The partner or the bank moves a source's current consent, as the rail allows. */
   changeConsent(organizationId: string, consentId: string, to: ConsentStatus): Promise<void>;
   /** The business renews: a new consent, linked to the old one, for the same source, the old one's terms unless named; gives its ID. */
@@ -223,11 +236,12 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
     return account;
   };
 
+  const notWaiting = () => new FakeBankRefused('no_link_waiting', 'No link waiting at the bank under that session');
+
+  /** The session waiting at the bank, a link's or a renewal's (5B3b). */
   const openSession = async (held: FakeRecords, sessionRef: string): Promise<FakeRecord<'link'>> => {
     const session = await held.byAlias('link', sessionRef);
-    if (session?.body.outcome !== 'open' || clock.now() >= new Date(session.body.expiresAt)) {
-      throw new FakeBankRefused('no_link_waiting', 'No link waiting at the bank under that session');
-    }
+    if (session?.body.outcome !== 'open' || clock.now() >= new Date(session.body.expiresAt)) throw notWaiting();
     return session;
   };
 
@@ -281,6 +295,48 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
     };
   };
 
+  /**
+   * The source's consent renewed: the new one made, then put in the old one's
+   * place, after which the old one is no more (a payment under it is refused).
+   */
+  const renewed = async (
+    held: FakeRecords,
+    externalRef: string,
+    controls: ConsentControls | undefined,
+    payees: ConsentPayees | undefined,
+  ): Promise<string> => {
+    const old = await held.get('source', externalRef);
+    if (old === undefined) throw new Error('No such source');
+    const next = newConsent(
+      old.body.accountId,
+      old.alias,
+      controls ?? controlsOf(old.body.controls),
+      payees ?? old.body.payees ?? OPEN,
+      'Authorized',
+    );
+    await held.update('source', { ref: externalRef, alias: next.consentId, body: next.body });
+    return next.consentId;
+  };
+
+  /** The most payees a renewal of the source may name: its consent's own limit, or RENEWAL_LIMIT for an open one. */
+  const renewalLimit = async (held: FakeRecords, externalRef: string): Promise<number> => {
+    const payees = (await held.get('source', externalRef))?.body.payees;
+    return payees?.kind === 'listed' ? payees.limit : RENEWAL_LIMIT;
+  };
+
+  /** Why a renewal can't start, or undefined: a source and payees of the organisation's own, within the limit. */
+  const renewalRefusal = async (
+    held: FakeRecords,
+    { externalRef, payeeRefs }: RenewalContext,
+  ): Promise<ConsentRenewalRefused | undefined> => {
+    if ((await held.get('source', externalRef)) === undefined) return new ConsentRenewalRefused('source_unknown');
+    for (const ref of payeeRefs) {
+      if (!(await payees.isPayee(held, ref))) return new ConsentRenewalRefused('payee_unknown');
+    }
+    const limit = await renewalLimit(held, externalRef);
+    return payeeRefs.length > limit ? new ConsentRenewalRefused('over_limit') : undefined;
+  };
+
   const bank: FakeBank = {
     accounts: () => accounts.map((account) => ({ accountId: account.AccountId, summary: summaryOf(account) })),
     approve: (organizationId, sessionRef, accountId, approval = {}) =>
@@ -294,6 +350,8 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
           awaitingOtherAuthorisers = false,
         } = approval;
         const session = await openSession(held, sessionRef);
+        // A renewal's session makes no new source: it is approved as a renewal.
+        if (session.body.renewal !== undefined) throw notWaiting();
         const externalRef = `fake-source-${ids.next()}`;
         const { consentId, body } = newConsent(
           accountId,
@@ -311,6 +369,20 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
         const session = await openSession(held, sessionRef);
         await held.update('link', { ...session, body: { ...session.body, outcome: 'rejected' } });
       }),
+    approveRenewal: (organizationId, sessionRef) =>
+      records.within(organizationId, async (held) => {
+        const session = await openSession(held, sessionRef);
+        if (session.body.renewal === undefined) throw notWaiting();
+        const { externalRef, payeeRefs } = session.body.renewal;
+        const limit = await renewalLimit(held, externalRef);
+        const consentId = await renewed(held, externalRef, undefined, {
+          kind: 'listed',
+          limit,
+          beneficiaryRefs: payeeRefs,
+        });
+        await held.update('link', { ...session, body: { ...session.body, outcome: { externalRef } } });
+        return consentId;
+      }),
     changeConsent: (organizationId, consentId, to) =>
       records.within(organizationId, async (held) => {
         const source = await held.byAlias('source', consentId);
@@ -324,19 +396,7 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
         });
       }),
     renew: (organizationId, externalRef, controls, payees) =>
-      records.within(organizationId, async (held) => {
-        const old = await held.get('source', externalRef);
-        if (old === undefined) throw new Error('No such source');
-        const renewed = newConsent(
-          old.body.accountId,
-          old.alias,
-          controls ?? controlsOf(old.body.controls),
-          payees ?? old.body.payees ?? OPEN,
-          'Authorized',
-        );
-        await held.update('source', { ref: externalRef, alias: renewed.consentId, body: renewed.body });
-        return renewed.consentId;
-      }),
+      records.within(organizationId, (held) => renewed(held, externalRef, controls, payees)),
     fillForm: (organizationId, formUrl, payee) =>
       records.within(organizationId, (held) => payees.fillForm(held, formUrl, payee)),
     goDown() {
@@ -401,7 +461,12 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
 
     capabilities: () =>
       answer(() =>
-        Promise.resolve({ idempotentSubmission: true, beneficiaryRoutes: [...beneficiaryRoutes], stablePayeeIdentity }),
+        Promise.resolve({
+          idempotentSubmission: true,
+          beneficiaryRoutes: [...beneficiaryRoutes],
+          stablePayeeIdentity,
+          consentRenewal: true,
+        }),
       ),
 
     startSourceLink: ({ organizationId, linkId }: LinkContext): Promise<PartnerLinkSession> =>
@@ -420,6 +485,30 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
           // at once: its session, read back, is the session.
           await held.add('link', session);
           return sessionOf((await held.get('link', linkId)) ?? session);
+        });
+      }),
+
+    startConsentRenewal: (renewal: RenewalContext): Promise<PartnerLinkSession> =>
+      answer(() => {
+        partnerKey(renewal.linkId);
+        return records.within(renewal.organizationId, async (held) => {
+          // The same ID again answers its session, whatever comes with it, as a link's start does.
+          const known = await held.get('link', renewal.linkId);
+          if (known !== undefined) return sessionOf(known);
+          const refused = await renewalRefusal(held, renewal);
+          if (refused !== undefined) throw refused;
+          const session: FakeRecord<'link'> = {
+            ref: renewal.linkId,
+            alias: `fake-renewal-${ids.next()}`,
+            body: {
+              expiresAt: new Date(clock.now().getTime() + linkMinutes * MINUTE_MS).toISOString(),
+              outcome: 'open',
+              renewal: { externalRef: renewal.externalRef, payeeRefs: [...renewal.payeeRefs] },
+            },
+          };
+          // Adds nothing when a call with the same ID started it at once: its session, read back, is the session.
+          await held.add('link', session);
+          return sessionOf((await held.get('link', renewal.linkId)) ?? session);
         });
       }),
 

@@ -21,6 +21,8 @@ railContract('the fake partner', async () => {
   const rail = createFakeRail({ clock: new FixedClock(new Date('2026-10-01T08:00:00Z')), ids });
   const session = await rail.startSourceLink({ organizationId: ORG, linkId: ids.next() });
   const accountConsentId = await rail.bank.approve(ORG, session.sessionRef, ACCOUNT);
+  const linked = await rail.confirmSourceLink({ organizationId: ORG, linkId: session.linkId });
+  if (linked.kind !== 'linked') throw new Error(`the fake's source not linked: ${linked.kind}`);
   const registered = await rail.registerBeneficiary({
     route: 'pass_through',
     organizationId: ORG,
@@ -33,11 +35,15 @@ railContract('the fake partner', async () => {
     organizationId: ORG,
     otherOrganizationId: OTHER_ORG,
     accountConsentId,
+    externalRef: linked.source.externalRef,
     beneficiaryRef: registered.beneficiary.beneficiaryRef,
     // The fake's outcome is the amount's fils (decision 5): .00 succeeds, .01 is declined.
     amounts: { accepted: 100_000n, refused: 100_001n },
     payee: PAYEE,
     newId: () => ids.next(),
     signedMessage: () => rail.bank.signEvent({ eventType: 'payment.status', consentId: accountConsentId }),
+    approveRenewal: async (renewal) => {
+      await rail.bank.approveRenewal(ORG, renewal.sessionRef);
+    },
   };
 });

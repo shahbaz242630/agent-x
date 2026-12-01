@@ -29,6 +29,7 @@ export function liveOnly(rail: FinancialRailAdapter, logger: Logger): FinancialR
     capabilities: () => rail.capabilities(),
     startSourceLink: (input) => rail.startSourceLink(input),
     confirmSourceLink: (input) => rail.confirmSourceLink(input),
+    startConsentRenewal: (input) => rail.startConsentRenewal(input),
     getSourceState: (ref) => rail.getSourceState(ref),
     registerBeneficiary: (input) => rail.registerBeneficiary(input),
     getBeneficiaryState: (ref) => rail.getBeneficiaryState(ref),

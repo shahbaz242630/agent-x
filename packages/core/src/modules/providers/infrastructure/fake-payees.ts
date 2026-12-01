@@ -65,6 +65,8 @@ export interface FakePayees {
   register(records: FakeRecords, input: BeneficiaryRegistration): Promise<BeneficiaryOutcome>;
   stateOf(records: FakeRecords, ref: BeneficiaryRef): Promise<BeneficiaryOutcome>;
   fillForm(records: FakeRecords, formUrl: string, payee: PayeeDetails): Promise<void>;
+  /** Whether the organisation holds a payee registered under this reference (a renewal names only those, 5B3b). */
+  isPayee(records: FakeRecords, beneficiaryRef: string): Promise<boolean>;
 }
 
 const compact = (text: string): string => text.replaceAll(' ', '').toUpperCase();
@@ -199,6 +201,11 @@ export function createFakePayees(options: FakePayeesOptions): FakePayees {
     },
 
     stateOf,
+
+    isPayee: async (records, beneficiaryRef) =>
+      (await records.all('registration')).some(
+        ({ body: { outcome } }) => typeof outcome === 'object' && outcome.beneficiary.beneficiaryRef === beneficiaryRef,
+      ),
 
     async fillForm(records, formUrl, payee) {
       const formRef = formUrl.startsWith(FORM_BASE) ? formUrl.slice(FORM_BASE.length) : '';

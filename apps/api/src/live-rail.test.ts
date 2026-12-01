@@ -12,6 +12,7 @@ import type {
   PartnerExecutionRef,
   PartnerLinkSession,
   RailCapabilities,
+  RenewalContext,
   SourceLookup,
   SourceRef,
   SubmissionResult,
@@ -48,6 +49,9 @@ class LiveRail implements FinancialRailAdapter {
   }
   confirmSourceLink(input: LinkContext): Promise<LinkOutcome> {
     return this.#answer('confirmSourceLink', input);
+  }
+  startConsentRenewal(input: RenewalContext): Promise<PartnerLinkSession> {
+    return this.#answer('startConsentRenewal', input);
   }
   getSourceState(ref: SourceRef): Promise<SourceLookup> {
     return this.#answer('getSourceState', ref);
@@ -130,6 +134,7 @@ describe('SEC-OPS-07 the live adapter refuses to move money unless this process 
       guarded.capabilities(),
       guarded.startSourceLink(link),
       guarded.confirmSourceLink(link),
+      guarded.startConsentRenewal(link),
       guarded.getSourceState(ref),
       guarded.registerBeneficiary(link),
       guarded.getBeneficiaryState(ref),
@@ -140,6 +145,7 @@ describe('SEC-OPS-07 the live adapter refuses to move money unless this process 
       { name: 'capabilities', given: [] },
       { name: 'startSourceLink', given: [link] },
       { name: 'confirmSourceLink', given: [link] },
+      { name: 'startConsentRenewal', given: [link] },
       { name: 'getSourceState', given: [ref] },
       { name: 'registerBeneficiary', given: [link] },
       { name: 'getBeneficiaryState', given: [ref] },

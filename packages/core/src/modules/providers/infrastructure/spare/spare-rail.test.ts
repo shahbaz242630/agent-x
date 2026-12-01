@@ -47,13 +47,14 @@ const schedules = (calls: readonly { path: string }[]) =>
   calls.filter(({ path }) => path === '/mandate/schedule').length;
 
 describe("Spare's adapter: what it says it can do, and who it is", () => {
-  it('takes no payment key, payees by pass-through only, and gives no stable payee identity', async () => {
+  it('takes no payment key, payees by pass-through only, gives no stable payee identity and renews no payee list yet', async () => {
     const { rail } = spareOnStub(setUp());
 
     expect(await rail.capabilities()).toEqual({
       idempotentSubmission: false,
       beneficiaryRoutes: ['pass_through'],
       stablePayeeIdentity: false,
+      consentRenewal: false,
     });
     expect(rail.identity).toEqual({
       partner: 'spare',

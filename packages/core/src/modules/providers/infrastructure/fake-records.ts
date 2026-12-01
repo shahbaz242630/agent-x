@@ -24,6 +24,8 @@ import type { ConsentStatus } from '../domain/uae-consent.ts';
 interface LinkBody {
   readonly expiresAt: string;
   readonly outcome: 'open' | 'rejected' | { readonly externalRef: string };
+  /** A renewal's session (5B3b): the source it renews, and every payee its new consent names. */
+  readonly renewal?: { readonly externalRef: string; readonly payeeRefs: readonly string[] };
 }
 
 /** A source and its current consent (ref: the partner's source reference; alias: the consent's ID). */
@@ -99,6 +101,8 @@ export interface FakeRecords {
   readonly organizationId: string;
   get<K extends FakeRecordKind>(kind: K, ref: string): Promise<FakeRecord<K> | undefined>;
   byAlias<K extends FakeRecordKind>(kind: K, alias: string): Promise<FakeRecord<K> | undefined>;
+  /** Every record of its kind, unlocked: what the partner holds, read to check a reference (5B3b), never to change it. */
+  all<K extends FakeRecordKind>(kind: K): Promise<readonly FakeRecord<K>[]>;
   /**
    * Adds the record; false, adding nothing, when one of its kind and
    * reference is there already. Another of its kind holding the same alias
@@ -146,6 +150,12 @@ export function createMemoryRecords(): FakePartnerStore {
         Promise.resolve(copied(records.get(key(organizationId, kind, ref)) as FakeRecord<K> | undefined)),
       byAlias: <K extends FakeRecordKind>(kind: K, alias: string) =>
         Promise.resolve(copied(withAlias(kind, alias) as FakeRecord<K> | undefined)),
+      all: <K extends FakeRecordKind>(kind: K) => {
+        const prefix = key(organizationId, kind, '');
+        return Promise.resolve(
+          [...records].filter(([each]) => each.startsWith(prefix)).map(([, record]) => copied(record) as FakeRecord<K>),
+        );
+      },
       add: async (kind, record) => {
         if (records.has(key(organizationId, kind, record.ref))) return false;
         await set(kind, record);
@@ -210,6 +220,15 @@ export function createDatabaseRecords(db: Kysely<FakePartnerTables>): FakePartne
       organizationId,
       get: (kind, ref) => read(kind, 'ref', ref),
       byAlias: (kind, alias) => read(kind, 'alias', alias),
+      all: async <K extends FakeRecordKind>(kind: K) => {
+        const rows = await tx
+          .selectFrom('fake_partner.records')
+          .select(['ref', 'alias', 'body'])
+          .where('kind', '=', kind)
+          .execute();
+        // Each row is the fake's own, written only by `add` and `update` below.
+        return rows as FakeRecord<K>[];
+      },
       // Another call adding the same record at once waits for this one's
       // transaction, then adds nothing: the caller reads what was added.
       add: async (kind, { ref, alias, body }) => {

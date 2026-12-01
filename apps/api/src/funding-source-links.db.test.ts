@@ -288,6 +288,7 @@ describe(`the partner the config names (D2-3b, Postgres ${server.version})`, () 
       idempotentSubmission: true,
       beneficiaryRoutes: ['hosted', 'pass_through'],
       stablePayeeIdentity: true,
+      consentRenewal: true,
     });
   });
 });
