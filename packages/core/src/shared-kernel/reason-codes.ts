@@ -268,6 +268,8 @@ export const REASON_CODES = {
     'The supplier’s details changed after the spend request was decided and have been verified again, so it isn’t approved under the old ones: ask again with `recheck`, to see how it is weighed under the new details before you approve. Nothing was changed.',
   RENEWAL_ALREADY_OPEN:
     "A new list of suppliers for this bank account is already waiting at the bank, so another wasn't started. Finish or turn down that one at the bank, check it in Agent X, then try again.",
+  RENEWAL_CHANGED:
+    "The suppliers' bank details or the bank account's approval changed while the list was being sent to the bank, so nothing was started. Look at the list again and start again.",
   RENEWAL_NOT_OFFERED:
     "Your bank partner can't re-approve this account's suppliers through Agent X yet, so nothing was sent to the bank. Nothing was changed; payments to suppliers the current approval names still go.",
   RENEWAL_REFUSED_BY_PARTNER:

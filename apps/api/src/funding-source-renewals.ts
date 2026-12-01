@@ -18,15 +18,18 @@
 // 2. `start` (`funding-sources.renewal.confirm`), with the step-up and the
 //    same list: the same checks read first, so a renewal that would be
 //    refused opens no session at the partner; our renewal ID made from the
-//    write's idempotency key (as a link's, linkIdFor), the partner's key for
-//    it, so a retry asks for the same session; the partner asked OUTSIDE any
-//    transaction, and its page held to its own origin (onPartnerPage); then, in
-//    one transaction, the key claimed, the source's brake, the step-up's
-//    challenge held, the admin and the source read again (for change), the
-//    checks again, the step-up used for exactly this list, the renewal added
-//    (one open a source, checked under the source's lock, 0126's key behind
-//    it), an event on the
-//    source's chain and a notice to every admin. 201 with the partner's page.
+//    write's idempotency key and the exact change (linkIdFor), the partner's
+//    key for it, so a retry asks for the same session, and the same key used
+//    again for another list or consent never reaches an earlier one (the
+//    5B3b review); the partner asked OUTSIDE any transaction, and its page
+//    held to its own origin (onPartnerPage); then, in one transaction, the
+//    key claimed, the source's brake, the step-up's challenge held, the admin
+//    and the source read again (for change), the checks again
+//    (RENEWAL_CHANGED when the list or consent the partner was asked for
+//    moved meanwhile), the step-up used for exactly this list, the renewal
+//    added (one open a source, checked under the source's lock, 0126's key
+//    behind it), an event on the source's chain and a notice to every admin.
+//    201 with the partner's page.
 //    A step-up refused after the partner was asked leaves a session at the
 //    partner nobody is sent to: no money moves without the bank's approval,
 //    and it lapses.
@@ -36,16 +39,20 @@
 //    must be the source's; the partner asked, server to server, how it
 //    ended; then, in one transaction, the key claimed, the source's brake,
 //    the admin, the source and the renewal read for change, and: still
-//    waiting, left open (202), nothing kept; linked, the source brought up to
-//    the new consent through the same signed path a refresh takes
-//    (funding-source-answers.ts: whom it lets the business pay kept beside
-//    it), the renewal settled with it, an event and a notice; turned down,
+//    waiting, left open (202), nothing kept; linked but naming other payees
+//    than were sent, settled `unknown`, the source left as it is, told;
+//    linked, the source brought up to the new consent through the same
+//    signed path a refresh takes (funding-source-answers.ts: whom it lets the
+//    business pay kept beside it), the renewal settled with it only once the
+//    source stands on that consent (an answer older than the source's leaves
+//    it open, to be read again), an event and a notice; turned down,
 //    run out or unknown, settled so, nothing else changed, an event and a
 //    notice. A payment waiting for the bank's approval goes by itself at the
 //    hand-off's next pass once the new consent names its payee. A renewal
 //    settled already answers as it stands.
 // 5. `list`, every member: the source's latest renewals, and whom its consent
-//    in force lets the business pay (`used` of `limit`, and which suppliers).
+//    in force lets the business pay (`used` of `limit`, and the suppliers
+//    whose verified payee in force it names, however it was made).
 //
 // No background job settles an open renewal: none polls a link or a consent
 // today, so a renewal is settled by its refresh, as a link by its confirm.
@@ -64,7 +71,6 @@ import {
   renewalOf,
   type RenewalRecord,
   renewalsOf,
-  renewalThatMade,
   settleRenewal,
   SOURCES,
   type SourceRecord,
@@ -72,6 +78,7 @@ import {
 import { changeHashOf, type StepUpChallenges, stepUpDetails } from '@agentx/core/modules/identity';
 import type { NoticeKind, NotificationsTables, Outbox } from '@agentx/core/modules/notifications';
 import {
+  type ConsentPayees,
   ConsentRenewalRefused,
   type FinancialRailAdapter,
   type FundingSourceState,
@@ -81,7 +88,7 @@ import {
   type RenewalContext,
 } from '@agentx/core/modules/providers';
 import type { PendingChoice } from '@agentx/core/modules/spend-requests';
-import { supplierOf, type SuppliersTables, versionOf } from '@agentx/core/modules/suppliers';
+import { supplierOf, suppliersPaidTo, type SuppliersTables, versionOf } from '@agentx/core/modules/suppliers';
 import type { Clock, IdGenerator } from '@agentx/core/shared-kernel';
 import {
   type Database,
@@ -148,7 +155,7 @@ interface ConsentCoverage {
   /** The most payees it may name, and how many it does; null unless listed. */
   readonly limit: number | null;
   readonly used: number | null;
-  /** The suppliers it names, as the renewal that made it chose them, while each is still paid to that payee. */
+  /** The suppliers whose verified payee in force it names. */
   readonly coveredSupplierIds: readonly string[];
 }
 
@@ -207,6 +214,18 @@ const renewalHash = (source: SourceRecord, payees: readonly RenewalPayee[]): Buf
     source.accountConsentId,
     ...payees.map((payee) => `${payee.supplierId} ${payee.beneficiaryRef}`).sort(),
   ]);
+
+/**
+ * Whether a consent names exactly the payees a renewal sent, in any order: a
+ * partner answering with another list (an earlier session's, or its own
+ * change) is never taken as this renewal's (the 5B3b review).
+ */
+function namesAsSent(payees: ConsentPayees, renewal: RenewalRecord): boolean {
+  if (payees.kind !== 'listed') return false;
+  const sent = new Set(renewal.payees.map((payee) => payee.beneficiaryRef));
+  const named = new Set(payees.beneficiaryRefs);
+  return named.size === sent.size && [...named].every((ref) => sent.has(ref));
+}
 
 /**
  * Whether the partner's linked answer can't be taken for the source, which
@@ -296,14 +315,19 @@ export function createFundingSourceRenewals({
   /**
    * What a renewal of the source rests on, read and checked as the top of this
    * file says (`lock`: `share` to ask, `change` to start): the admin, the
-   * source, its consent's terms, no other renewal open (`ownId`, a retry's own,
-   * is no other), and each supplier's payee; with the change its step-up binds.
+   * source, its consent's terms, each supplier's payee, and no other renewal
+   * open (the one `idempotent` names for this change, a retry's own, is no
+   * other); with the change its step-up binds and our ID for it.
    */
   const renewalPlan = async (
     tx: RenewalTx,
     states: SignedStates,
     member: Member,
-    { sourceId, supplierIds, ownId }: { sourceId: string; supplierIds: readonly string[]; ownId?: string },
+    {
+      sourceId,
+      supplierIds,
+      idempotent,
+    }: { sourceId: string; supplierIds: readonly string[]; idempotent: IdempotentRequest },
     lock: 'share' | 'change',
   ) => {
     const { orgId } = member;
@@ -314,10 +338,12 @@ export function createFundingSourceRenewals({
     const terms = await consentPayeesOf(tx, { orgId, sourceId: source.id, consentId: source.accountConsentId });
     if (terms?.kind !== 'listed') throw new FundingSourceRefused(409, 'CONSENT_PAYEES_OPEN');
     if (supplierIds.length > terms.limit) throw new FundingSourceRefused(409, 'CONSENT_PAYEE_LIMIT');
-    const open = await openRenewalOf(tx, { orgId, sourceId: source.id });
-    if (open !== undefined && open.id !== ownId) throw new FundingSourceRefused(409, 'RENEWAL_ALREADY_OPEN');
     const payees = await payeesOf(tx, states, orgId, supplierIds);
-    return { startedBy, found, payees, changeHash: renewalHash(source, payees) };
+    const changeHash = renewalHash(source, payees);
+    const renewalId = linkIdFor(idempotent, changeHash.toString('hex'));
+    const open = await openRenewalOf(tx, { orgId, sourceId: source.id });
+    if (open !== undefined && open.id !== renewalId) throw new FundingSourceRefused(409, 'RENEWAL_ALREADY_OPEN');
+    return { startedBy, found, payees, changeHash, renewalId };
   };
 
   /** The partner's session for the renewal, on its own page; or why not, with nothing started there. */
@@ -404,8 +430,18 @@ export function createFundingSourceRenewals({
     };
     if (outcome.kind === 'refused') return ended(outcome.reason);
     if (answerRefused(found.source, member.orgId, outcome.source, log)) return ended('rejected');
+    if (!namesAsSent(outcome.source.payees, renewal)) {
+      log.error('funding_sources.renewal_payees_mismatch', { renewalId: renewal.id, sourceId });
+      return ended('unknown');
+    }
     await brought(tx, states, member, { found, lookup: { kind: 'found', source: outcome.source }, logger: log });
     const consentId = outcome.source.accountConsentId;
+    // An answer older than the one the source holds moves nothing (updateFromPartner): left open, read again later.
+    const { source: now } = await work.sourceIn(tx, states, { orgId: member.orgId, id: sourceId }, 'change');
+    if (now.accountConsentId !== consentId) {
+      log.warn('funding_sources.renewal_answer_older', { renewalId: renewal.id, sourceId });
+      return;
+    }
     await settleRenewal(tx, key, { outcome: 'linked', consentId }, clock.now());
     await told(tx, states, member, sourceId, 'approved', {
       renewalId: renewal.id,
@@ -414,21 +450,24 @@ export function createFundingSourceRenewals({
     });
   };
 
-  /** Whom the consent in force lets the business pay, and which of the suppliers the renewal that made it named. */
+  /**
+   * Whom the consent in force lets the business pay, and the suppliers whose
+   * verified payee in force it names, however the consent was made (a link's
+   * or a renewal's): the versions naming its payees found first, each
+   * supplier then read through its signed state.
+   */
   const coverageOf = async (
     tx: RenewalTx,
     states: SignedStates,
     orgId: string,
     source: SourceRecord,
   ): Promise<ConsentCoverage> => {
-    const consent = { orgId, sourceId: source.id, consentId: source.accountConsentId };
-    const terms = await consentPayeesOf(tx, consent);
+    const terms = await consentPayeesOf(tx, { orgId, sourceId: source.id, consentId: source.accountConsentId });
     if (terms?.kind !== 'listed') {
       return { kind: terms?.kind ?? 'unknown', limit: null, used: null, coveredSupplierIds: [] };
     }
-    const made = await renewalThatMade(tx, consent);
     const coveredSupplierIds: string[] = [];
-    for (const { supplierId } of made?.payees ?? []) {
+    for (const supplierId of await suppliersPaidTo(tx, orgId, terms.beneficiaryRefs)) {
       const ref = await currentPayeeRef(tx, states, orgId, supplierId);
       if (ref !== null && terms.beneficiaryRefs.includes(ref)) coveredSupplierIds.push(supplierId);
     }
@@ -441,7 +480,8 @@ export function createFundingSourceRenewals({
       if ('outcome' in partnerRail) return partnerRail;
       const named = supplierIds.map((id) => id.toLowerCase());
       const done = await work.write(member, idempotent, correlationId, async (tx, states) => {
-        const { changeHash } = await renewalPlan(tx, states, member, { sourceId, supplierIds: named }, 'share');
+        const asking = { sourceId, supplierIds: named, idempotent };
+        const { changeHash } = await renewalPlan(tx, states, member, asking, 'share');
         return stepUps.ask(tx, member, { action: RENEWAL_OPERATION, changeHash });
       });
       if (isUnwritten(done)) return done;
@@ -452,13 +492,13 @@ export function createFundingSourceRenewals({
       const partnerRail = await renewing();
       if ('outcome' in partnerRail) return partnerRail;
       const named = supplierIds.map((id) => id.toLowerCase());
-      const renewalId = linkIdFor(idempotent);
-      const asking = { sourceId, supplierIds: named, ownId: renewalId };
+      const asking = { sourceId, supplierIds: named, idempotent };
       // Checked before the partner is asked, so a renewal that would be refused opens no session there.
       const early = await work.answered(member.orgId, correlationId, (tx, states) =>
         renewalPlan(tx, states, member, asking, 'share'),
       );
       if ('outcome' in early) return early;
+      const { renewalId } = early;
       const log = logger.child({ correlationId, orgId: member.orgId });
       const session = await sessionFor(
         partnerRail,
@@ -475,6 +515,8 @@ export function createFundingSourceRenewals({
       const done = await work.brakeWrite(member, idempotent, correlationId, hold, async (tx, states) => {
         const held = await challenges.hold(tx, member.sessionId);
         const plan = await renewalPlan(tx, states, member, asking, 'change');
+        // The list and consent the partner was asked for, still: else its session is for another change.
+        if (!plan.changeHash.equals(early.changeHash)) throw new FundingSourceRefused(409, 'RENEWAL_CHANGED');
         const { source } = plan.found;
         const change = { action: RENEWAL_OPERATION, changeHash: plan.changeHash };
         const consumed = await stepUps.consumed(tx, member, held, stepUpChallengeId, change, { passkeyRequired: true });

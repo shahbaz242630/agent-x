@@ -170,21 +170,6 @@ export async function renewalsOf(
   return rows.map(renewalFrom);
 }
 
-/** The renewal that made the source's consent, if one did (none for a link's first consent), in the caller's transaction. */
-export async function renewalThatMade(
-  tx: RenewalsTransaction,
-  consent: { readonly orgId: string; readonly sourceId: string; readonly consentId: string },
-): Promise<RenewalRecord | undefined> {
-  return renewalOrNone(
-    await ofSource(tx, consent)
-      .where('outcome', '=', 'linked')
-      .where('consent_id', '=', consent.consentId)
-      .orderBy('settled_at', 'desc')
-      .limit(1)
-      .executeTakeFirst(),
-  );
-}
-
 /** The source's open renewal, if it has one, in the caller's transaction. */
 export async function openRenewalOf(
   tx: RenewalsTransaction,

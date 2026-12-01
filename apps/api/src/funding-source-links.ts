@@ -143,7 +143,7 @@ export interface FundingSourceLinks {
  * 9562) of the key's SHA-256; the key is the client's, so the ID is no
  * secret, and it is only ever looked up within its organisation.
  */
-export function linkIdFor(request: IdempotentRequest): string {
+export function linkIdFor(request: IdempotentRequest, ...change: readonly string[]): string {
   const hash = createHash('sha256')
     .update(
       JSON.stringify([
@@ -152,6 +152,8 @@ export function linkIdFor(request: IdempotentRequest): string {
         request.client.id,
         request.operation,
         request.key,
+        // A renewal's change (5B3b): the same key for another change names another ID. None for a link.
+        ...change,
       ]),
     )
     .digest();

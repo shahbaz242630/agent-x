@@ -39,7 +39,6 @@ export {
   renewalOf,
   type RenewalRecord,
   renewalsOf,
-  renewalThatMade,
   settleRenewal,
 } from './infrastructure/renewals.ts';
 export type { FundingSourcesTables } from './infrastructure/tables.ts';

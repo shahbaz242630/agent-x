@@ -902,6 +902,17 @@ export const PLAIN_WORDS = {
     broke: 'No account link or new list of suppliers was started, and the admin was told the bank link is unavailable.',
     next: 'Check the payment partner settings, and raise it with the partner if it repeats.',
   },
+  'funding_sources.renewal_answer_older': {
+    happened:
+      "The bank link's answer for an approved list of suppliers was older than what Agent X holds for the account.",
+    broke: 'Nothing changed: the list stays waiting in Agent X, and payments to its new suppliers still wait.',
+    next: 'Nothing if rare: checking it again later takes the newer answer. If it repeats, raise it with the partner.',
+  },
+  'funding_sources.renewal_payees_mismatch': {
+    happened: 'The bank link said a list of suppliers was approved, but named other suppliers than were sent.',
+    broke: 'Not believed: the account keeps its approval, the list is closed as unknown, and the admins were told.',
+    next: 'Raise it with the payment partner, then send the list again if it is still needed.',
+  },
   'funding_sources.renewal_refused_by_partner': {
     happened: 'The payment partner refused to start the bank approval of a new list of suppliers.',
     broke: "Nothing went to the bank: the account's current approval stands, and the admin was told.",

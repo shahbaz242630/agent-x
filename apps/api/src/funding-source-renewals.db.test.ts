@@ -6,7 +6,7 @@
 // bank's approval goes by itself at the hand-off's next pass; turned down,
 // nothing changes and the payment still voids at the approval horizon. The
 // routes' answers are funding-source-renewal-routes.test.ts.
-import { addRenewal, consentPayeesOf, settleRenewal, SOURCES, sourceOf } from '@agentx/core/modules/funding-sources';
+import { consentPayeesOf, SOURCES, sourceOf } from '@agentx/core/modules/funding-sources';
 import { createStepUpChallenges } from '@agentx/core/modules/identity';
 import { createOutbox } from '@agentx/core/modules/notifications';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
@@ -39,7 +39,6 @@ import {
   RENEWAL_OPERATION,
   RENEWAL_REFRESH_OPERATION,
 } from './funding-source-renewals.ts';
-import { linkIdFor } from './funding-source-links.ts';
 import { createHandoff, handoffDatabaseGate } from './handoff.ts';
 import { ALLOWED, handoffWorld, type HandoffWorldTables } from './handoff-world.helper.test.ts';
 import { createMandateRegistry, type MandateRegistry } from './mandate-registry.ts';
@@ -371,6 +370,24 @@ describe(`a new list of suppliers approved at the bank (5B3b, Postgres ${server.
     ]);
   });
 
+  it('shows which suppliers a consent made at the bank names, with no renewal behind it', async () => {
+    const { w, refs } = await renewalWorld();
+    const [first = ''] = w.suppliers;
+    // The bank's consent names the first supplier's payee and one Agent X knows no supplier for.
+    await w.rail.bank.renew(w.org, w.state.externalRef, undefined, {
+      kind: 'listed',
+      limit: 3,
+      beneficiaryRefs: [refs[0] ?? '', 'fake-beneficiary-unknown'],
+    });
+    await refreshed(w);
+
+    expect(await renewalsOf(w).list(w.org, w.source, CORRELATION)).toEqual({
+      outcome: 'read',
+      renewals: [],
+      consent: { kind: 'listed', limit: 3, used: 2, coveredSupplierIds: [first] },
+    });
+  });
+
   it('settles one the bank let run out, or the partner doesn’t know, as such; another may then start', async () => {
     const { w } = await renewalWorld();
     const [first = ''] = w.suppliers;
@@ -518,6 +535,63 @@ describe(`refused before anything reaches the partner (5B3b, Postgres ${server.v
 });
 
 describe(`one at a time, and the step-up bound to exactly the list (5B3b, Postgres ${server.version})`, () => {
+  it('never answers a key used again for another list with the earlier list’s session (the 5B3b review)', async () => {
+    const { w, refs } = await renewalWorld();
+    const [first = '', second = ''] = w.suppliers;
+    const sessions: string[] = [];
+    const recording = railWith(w, {
+      startConsentRenewal: async (input) => {
+        const session = await w.rail.startConsentRenewal(input);
+        sessions.push(session.sessionRef);
+        return session;
+      },
+    });
+    const renewals = renewalsOf(w, recording);
+    // L1 under key K: the partner asked, then the step-up refused (never signed in again), so K's claim rolled back.
+    const l1 = askedFor(await renewals.ask(w.admin, keyed(w.admin, RENEWAL_OPERATION), w.source, [first], CORRELATION));
+    expect(
+      await renewals.start(
+        w.admin,
+        keyed(w.admin, RENEWAL_CONFIRM_OPERATION, 'K'),
+        w.source,
+        { stepUpChallengeId: l1, supplierIds: [first] },
+        CORRELATION,
+      ),
+    ).toEqual(refused(403, 'STEP_UP_FAILED'));
+
+    // L2 under the same key K: a session of its own, never L1's, and the bank's approval keeps L2's list.
+    const { renewal, authoriseUrl } = startedOf(await started(w, renewals, [first, second], { key: 'K' }));
+    expect(sessions).toHaveLength(2);
+    expect(new Set(sessions).size).toBe(2);
+    expect(sessionOf(authoriseUrl)).toBe(sessions[1]);
+    const consentId = await w.rail.bank.approveRenewal(w.org, sessionOf(authoriseUrl));
+    expect(await refresh(w, renewals, renewal.id)).toMatchObject({ renewal: { outcome: 'linked', consentId } });
+    expect(
+      await withTenant(app, w.org, (tx) => consentPayeesOf(tx, { orgId: w.org, sourceId: w.source, consentId })),
+    ).toEqual({ kind: 'listed', limit: 2, beneficiaryRefs: refs });
+  });
+
+  it('starts nothing here when the consent moved while the partner was asked: RENEWAL_CHANGED', async () => {
+    const { w } = await renewalWorld();
+    const moving = railWith(w, {
+      startConsentRenewal: async (input) => {
+        const session = await w.rail.startConsentRenewal(input);
+        await w.rail.bank.renew(w.org, w.state.externalRef, undefined, {
+          kind: 'listed',
+          limit: 2,
+          beneficiaryRefs: [],
+        });
+        await refreshed(w);
+        return session;
+      },
+    });
+    const renewals = renewalsOf(w, moving);
+
+    expect(await started(w, renewals, [w.suppliers[0] ?? ''])).toEqual(refused(409, 'RENEWAL_CHANGED'));
+    expect(await renewals.list(w.org, w.source, CORRELATION)).toMatchObject({ renewals: [] });
+    expect(await noticesAbout(w)).toEqual([]);
+  });
+
   it('refuses a second while one is open; the first’s retry answers it again, the partner asked for the same session', async () => {
     const { w } = await renewalWorld();
     const [first = '', second = ''] = w.suppliers;
@@ -543,25 +617,12 @@ describe(`one at a time, and the step-up bound to exactly the list (5B3b, Postgr
   it('refuses a key used again once its record was swept, its renewal taken: IDEMPOTENCY_KEY_REUSED', async () => {
     const { w } = await renewalWorld();
     const [first = ''] = w.suppliers;
-    // What a start with this key left 30 days ago, its key's record swept since: the renewal its key names, settled.
-    const renewalId = linkIdFor(keyed(w.admin, RENEWAL_CONFIRM_OPERATION, 'swept'));
-    const longAgo = new Date(clock.now().getTime() - 30 * 86_400_000);
-    const { accountConsentId } = await sourceNow(w);
-    await withTenant(app, w.org, async (tx) => {
-      await addRenewal(tx, {
-        orgId: w.org,
-        id: renewalId,
-        sourceId: w.source,
-        replacesConsentId: accountConsentId,
-        startedBy: w.admin.membershipId,
-        partner: 'fake',
-        sessionRef: 'fake-renewal-from-long-ago',
-        payees: [{ supplierId: first, beneficiaryRef: 'fake-beneficiary-long-ago' }],
-        expiresAt: new Date(longAgo.getTime() + 15 * 60_000),
-        createdAt: longAgo,
-      });
-      await settleRenewal(tx, { orgId: w.org, id: renewalId }, { outcome: 'expired' }, longAgo);
-    });
+    // A start with this key, 30 days ago, settled since; then its key's record swept, as the sweep does past 30 days.
+    const renewals = renewalsOf(w);
+    const { renewal, authoriseUrl } = startedOf(await started(w, renewals, [first], { key: 'swept' }));
+    await w.rail.bank.reject(w.org, sessionOf(authoriseUrl));
+    expect(await refresh(w, renewals, renewal.id)).toMatchObject({ renewal: { outcome: 'rejected' } });
+    await database.as('admin').query("delete from idempotency.keys where key = 'swept'");
 
     expect(await started(w, renewalsOf(w), [first], { key: 'swept' })).toEqual(refused(409, 'IDEMPOTENCY_KEY_REUSED'));
   });
@@ -668,6 +729,58 @@ describe(`the partner’s answers, believed only as far as they hold (5B3b, Post
       ).toEqual(event === undefined ? [] : [expect.objectContaining({ event, level: 'error' })]);
     },
   );
+
+  it('a linked answer naming other payees than were sent: settled unknown, the source left as it is, told', async () => {
+    const { w, refs } = await renewalWorld();
+    const before = await sourceNow(w);
+    const renewals = renewalsOf(w);
+    const { renewal, authoriseUrl } = startedOf(await started(w, renewals, [w.suppliers[0] ?? '']));
+    await w.rail.bank.approveRenewal(w.org, sessionOf(authoriseUrl));
+    const otherList = railWith(w, {
+      confirmSourceLink: async (input): Promise<LinkOutcome> => {
+        const outcome = await w.rail.confirmSourceLink(input);
+        if (outcome.kind !== 'linked') throw new Error(`not linked: ${outcome.kind}`);
+        return {
+          kind: 'linked',
+          source: { ...outcome.source, payees: { kind: 'listed', limit: 2, beneficiaryRefs: refs } },
+        };
+      },
+    });
+
+    expect(await refresh(w, renewalsOf(w, otherList), renewal.id)).toMatchObject({
+      renewal: { outcome: 'unknown', consentId: null },
+    });
+    expect((await sourceNow(w)).accountConsentId).toBe(before.accountConsentId);
+    expect(lines('funding_sources.renewal_payees_mismatch')).toEqual([
+      expect.objectContaining({ level: 'error', renewalId: renewal.id }),
+    ]);
+    expect(await noticesAbout(w)).toEqual(['consent_renewal_started', 'consent_renewal_refused']);
+  });
+
+  it('a linked answer older than the source holds: left open, nothing approved, read again later', async () => {
+    const { w } = await renewalWorld();
+    const before = await sourceNow(w);
+    const renewals = renewalsOf(w);
+    const { renewal, authoriseUrl } = startedOf(await started(w, renewals, [w.suppliers[0] ?? '']));
+    await w.rail.bank.approveRenewal(w.org, sessionOf(authoriseUrl));
+    const stale = railWith(w, {
+      confirmSourceLink: async (input): Promise<LinkOutcome> => {
+        const outcome = await w.rail.confirmSourceLink(input);
+        if (outcome.kind !== 'linked') throw new Error(`not linked: ${outcome.kind}`);
+        const older = new Date(before.partnerChangedAt.getTime() - 60_000);
+        return { kind: 'linked', source: { ...outcome.source, statusChangedAt: older } };
+      },
+    });
+
+    expect(await refresh(w, renewalsOf(w, stale), renewal.id)).toMatchObject({ renewal: { outcome: 'open' } });
+    expect((await sourceNow(w)).accountConsentId).toBe(before.accountConsentId);
+    expect(lines('funding_sources.renewal_answer_older')).toEqual([
+      expect.objectContaining({ level: 'warn', renewalId: renewal.id }),
+    ]);
+    expect(await noticesAbout(w)).toEqual(['consent_renewal_started']);
+    // Read again with the partner's own answer, it settles.
+    expect(await refresh(w, renewals, renewal.id)).toMatchObject({ renewal: { outcome: 'linked' } });
+  });
 
   it('a linked answer for a source ended since it started: the renewal rejected, the source left ended', async () => {
     const { w } = await renewalWorld();
