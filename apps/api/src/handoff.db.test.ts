@@ -31,7 +31,13 @@ import { MANDATE_VERSIONS } from '@agentx/core/modules/mandates';
 import { createOutbox } from '@agentx/core/modules/notifications';
 import { ORGANIZATIONS } from '@agentx/core/modules/organizations';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
-import { type FakeRail, type PaymentExecution, RailUnavailable } from '@agentx/core/modules/providers';
+import { sourceOf, updateFromPartner } from '@agentx/core/modules/funding-sources';
+import {
+  type FakeRail,
+  type FundingSourceState,
+  type PaymentExecution,
+  RailUnavailable,
+} from '@agentx/core/modules/providers';
 import {
   APPROVAL_HORIZON_MS,
   approveRequest,
@@ -400,6 +406,77 @@ describe('an approved request handed to the partner once (B4)', () => {
 });
 
 describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-007 §14)', () => {
+  /** The partner's answer for the world's source, with a new consent naming `payees` (5B), brought in as a refresh would. */
+  const consentNow = (w: World, consentId: string, payees: FundingSourceState['payees']) =>
+    withSignedStates(app, w.org, quiet(), async (tx, states) => {
+      const key = { orgId: w.org, id: w.source };
+      const read = await sourceOf(tx, states, key, 'change');
+      if (read.outcome !== 'found') throw new Error('the source was not found');
+      await updateFromPartner(tx, states, key, read, {
+        state: {
+          ...w.state,
+          accountConsentId: consentId,
+          replacesConsentId: w.state.accountConsentId,
+          payees,
+          statusChangedAt: clock.now(),
+        },
+        actor: OPERATOR,
+      });
+    });
+
+  it('waits, never sent, for a payee its listed consent doesn’t name; goes once the bank approves one that does (5B)', async () => {
+    const { w, acting } = await ready();
+    const request = await ask(acting, w, { amount: ALLOWED() });
+    await consentNow(w, 'fake-consent-listed-others', {
+      kind: 'listed',
+      limit: 10,
+      beneficiaryRefs: ['fake-beneficiary-other'],
+    });
+    const { rail, submitted } = counted(w);
+    const job = handoffOf(w, rail);
+
+    await job.run();
+    await job.run();
+
+    expect(await statusOf(w, request.id)).toBe('APPROVED');
+    expect(await paymentOf(w, request.id)).toEqual({ instruction: 'missing' });
+    expect(submitted()).toBe(0);
+    // Said once while it waits (gate H5), and no one told: waiting is no stop.
+    expect(lines('handoff.waiting')).toEqual([
+      expect.objectContaining({ requestId: request.id, why: 'bank_approval' }),
+    ]);
+    expect(await stoppedToldOf(w)).toEqual([]);
+
+    // The business approves a consent that covers it (here open, as some banks offer): it goes, once.
+    await consentNow(w, 'fake-consent-open', { kind: 'open' });
+    await job.run();
+    expect(await statusOf(w, request.id)).toBe('HANDED_OFF');
+    expect(submitted()).toBe(1);
+  });
+
+  it('goes with no early check when no consent payees are kept, a row deleted past the app included: the bank decides (5B)', async () => {
+    const { w, acting } = await ready();
+    const request = await ask(acting, w, { amount: ALLOWED() });
+    await consentNow(w, 'fake-consent-listed-gone', {
+      kind: 'listed',
+      limit: 1,
+      beneficiaryRefs: ['fake-beneficiary-other'],
+    });
+    await database
+      .as('admin')
+      .query(
+        "delete from funding_sources.consent_payees where org_id = $1 and consent_id = 'fake-consent-listed-gone'",
+        [w.org],
+      );
+    const { rail, submitted } = counted(w);
+
+    await handoffOf(w, rail).run();
+
+    // Sent: the fake bank holds its consent (it was never told of the listed one here), as a real bank would refuse.
+    expect(await statusOf(w, request.id)).toBe('HANDED_OFF');
+    expect(submitted()).toBe(1);
+  });
+
   it('SEC-AV-02 waits while the platform is paused, no request read; goes on resume, re-checked', async () => {
     const { w, acting } = await ready();
     const request = await ask(acting, w, { amount: ALLOWED() });

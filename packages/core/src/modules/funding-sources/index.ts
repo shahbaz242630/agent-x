@@ -27,4 +27,5 @@ export {
   updateFromPartner,
   partnerEnds,
 } from './infrastructure/sources.ts';
+export { consentPayeesOf } from './infrastructure/consent-payees.ts';
 export type { FundingSourcesTables } from './infrastructure/tables.ts';

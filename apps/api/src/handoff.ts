@@ -115,6 +115,7 @@ import {
   type ApprovedPaymentIntent,
   type FinancialRailAdapter,
   type PaymentExecution,
+  payeeCovered,
   paymentStateOf,
   RailUnavailable,
 } from '@agentx/core/modules/providers';
@@ -139,7 +140,7 @@ import {
   type TransactionStatus,
   type TransactionsTables,
 } from '@agentx/core/modules/transactions';
-import { mayFund } from '@agentx/core/modules/funding-sources';
+import { consentPayeesOf, mayFund } from '@agentx/core/modules/funding-sources';
 import {
   AFTER_SUBMITTED,
   answerAbout,
@@ -737,6 +738,13 @@ export function createHandoff({
     if (approvedUnder.outcome !== 'found' || approvedUnder.version.beneficiaryRef !== version.version.beneficiaryRef) {
       await voidedWith(tx, states, keys, key, ['SUPPLIER_CHANGED'], now);
       return { outcome: 'denied', causes: 'SUPPLIER_CHANGED' };
+    }
+    // A listed consent pays only the payees the bank approved in it (5B, plan F2): one it doesn't name waits, never
+    // sent and its money kept, until the business approves a consent naming it. None kept is no early check: the
+    // bank still holds its consent, and refuses before any debit (consent_payees is unsealed for that reason, 0124).
+    const payees = await consentPayeesOf(tx, { orgId, sourceId: source.id, consentId: source.accountConsentId });
+    if (payees !== null && !payeeCovered(payees, version.version.beneficiaryRef)) {
+      return { outcome: 'waiting', why: 'bank_approval' };
     }
     const stopped = await chainStops(tx, states, orgId, log);
     if (typeof stopped === 'string') return { outcome: 'waiting', why: stopped };
