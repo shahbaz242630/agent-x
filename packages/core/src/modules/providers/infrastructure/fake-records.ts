@@ -17,7 +17,7 @@ import { randomBytes } from 'node:crypto';
 import { withTenant } from '@agentx/platform/db';
 import { type Kysely, sql, type Transaction } from 'kysely';
 
-import type { ConsentControls, PayeeNameCheck } from '../domain/rail.ts';
+import type { ConsentControls, ConsentPayees, PayeeNameCheck } from '../domain/rail.ts';
 import type { ConsentStatus } from '../domain/uae-consent.ts';
 
 /** A link's session at the partner (ref: our link ID; alias: the session's reference). */
@@ -42,6 +42,8 @@ export interface SourceBody {
     readonly maxPeriodMinor: string | null;
     readonly maxPeriodPayments: number | null;
   };
+  /** Whom it lets the business pay (5B); a source kept before 5B has none: open. */
+  readonly payees?: ConsentPayees;
 }
 
 /** A payee registered, as the partner holds it: masked parts alone. */

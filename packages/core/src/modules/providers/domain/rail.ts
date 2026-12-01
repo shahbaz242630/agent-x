@@ -68,6 +68,23 @@ export interface ConsentControls {
   readonly maxPeriodPayments: number | null;
 }
 
+/**
+ * Whom the consent lets the business pay (Phase 5 plan F2, P5-5), from the
+ * consent's own terms whatever the partner (partner S225: plug and play):
+ * - `open`: any payee (the standard's consent with no listed payees, where a
+ *   bank offers it; and the fake's, by default)
+ * - `listed`: only the payees the bank approved in it, at most `limit` (10
+ *   on Spare's variable consent, 1 at some banks): a new supplier means a new
+ *   consent the business approves at its bank
+ */
+export type ConsentPayees =
+  | { readonly kind: 'open' }
+  | { readonly kind: 'listed'; readonly limit: number; readonly beneficiaryRefs: readonly string[] };
+
+/** Whether the consent lets the business pay this payee: any, when open; only those it lists, when listed. */
+export const payeeCovered = (payees: ConsentPayees, beneficiaryRef: string): boolean =>
+  payees.kind === 'open' || payees.beneficiaryRefs.includes(beneficiaryRef);
+
 /** What may be shown of the account (BR-02): no account number, no balance. */
 export interface SourceSummary {
   readonly holderName: string;
@@ -93,6 +110,8 @@ export interface FundingSourceState {
   readonly statusChangedAt: Date;
   readonly consentExpiresAt: Date;
   readonly controls: ConsentControls;
+  /** Whom the consent lets the business pay (5B). */
+  readonly payees: ConsentPayees;
   readonly summary: SourceSummary;
 }
 

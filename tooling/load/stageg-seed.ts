@@ -280,6 +280,7 @@ function makers(options: StageGSeedOptions) {
             statusChangedAt: new Date(source.partnerChangedAt.getTime() + 1),
             consentExpiresAt: source.consentExpiresAt,
             controls: source.controls,
+            payees: { kind: 'open' },
             summary: { ...source.summary, currency: source.controls.currency },
           },
           actor: OPERATOR,

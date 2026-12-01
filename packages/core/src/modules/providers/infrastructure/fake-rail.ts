@@ -25,6 +25,7 @@ import {
   BENEFICIARY_ROUTES,
   type BeneficiaryRoute,
   type ConsentControls,
+  type ConsentPayees,
   type FinancialRailAdapter,
   type FundingSourceState,
   type LinkContext,
@@ -91,6 +92,8 @@ export interface FakeRailOptions {
 
 export interface ApproveOptions {
   readonly controls?: ConsentControls;
+  /** Whom the consent lets the business pay (5B): any, unless a test lists them as a bank with a limit would. */
+  readonly payees?: ConsentPayees;
   /** The business's bank needs another authoriser (rail map §2 step 3): the consent waits for them. */
   readonly awaitingOtherAuthorisers?: boolean;
 }
@@ -113,8 +116,13 @@ export interface FakeBank {
   reject(organizationId: string, sessionRef: string): Promise<void>;
   /** The partner or the bank moves a source's current consent, as the rail allows. */
   changeConsent(organizationId: string, consentId: string, to: ConsentStatus): Promise<void>;
-  /** The business renews: a new consent, linked to the old one, for the same source; gives its ID. */
-  renew(organizationId: string, externalRef: string, controls?: ConsentControls): Promise<string>;
+  /** The business renews: a new consent, linked to the old one, for the same source, the old one's terms unless named; gives its ID. */
+  renew(
+    organizationId: string,
+    externalRef: string,
+    controls?: ConsentControls,
+    payees?: ConsentPayees,
+  ): Promise<string>;
   /** A person fills in the partner's hosted payee form, opened at `formUrl`; the form refuses details it can't take. */
   fillForm(organizationId: string, formUrl: string, payee: PayeeDetails): Promise<void>;
   /** Every call to this fake fails, as if the partner didn't answer, until it comes back: this process's fake alone. */
@@ -133,6 +141,17 @@ export interface FakeRail extends FinancialRailAdapter {
 }
 
 const ACCOUNT_TYPES = { Retail: 'retail', SME: 'sme', Corporate: 'corporate' } as const;
+
+/** A consent open to any payee: the fake's, unless a test lists them. */
+const OPEN: ConsentPayees = { kind: 'open' };
+
+/** A listed consent's payees, as the bank holds them: no more than its limit, as a bank refuses more (5B); only tests list them. */
+const listedWithin = (payees: ConsentPayees): ConsentPayees => {
+  if (payees.kind === 'listed' && payees.beneficiaryRefs.length > payees.limit) {
+    throw new RangeError(`The bank takes at most ${String(payees.limit)} payees in a consent`);
+  }
+  return payees;
+};
 
 /** The account's IBAN: the sandbox's accounts all have one, and a summary hints at nothing else. */
 function ibanOf(account: RailAccount): string {
@@ -229,6 +248,7 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
         statusChangedAt: new Date(body.statusChangedAt),
         consentExpiresAt: new Date(body.expiresAt),
         controls: controlsOf(body.controls),
+        payees: body.payees ?? OPEN,
         summary: summaryOf(account),
       },
       account.AccountIdentifiers.map((identifier) => identifier.Identification),
@@ -240,6 +260,7 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
     accountId: string,
     replacesConsentId: string | null,
     controls: ConsentControls,
+    payees: ConsentPayees,
     status: ConsentStatus,
   ): { consentId: string; body: SourceBody } => {
     const now = clock.now();
@@ -252,6 +273,7 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
         statusChangedAt: now.toISOString(),
         expiresAt: new Date(now.getTime() + consentDays * DAY_MS).toISOString(),
         controls: controlsBody(controls),
+        payees: listedWithin(payees),
       },
     };
   };
@@ -263,14 +285,18 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
         const account = accounts.find((each) => each.AccountId === accountId);
         if (account === undefined) throw new FakeBankRefused('no_such_account', 'The bank has no such account');
         // The usual limits, in the account's own currency (the S68 audit), unless a test names others.
-        const { controls = { ...USUAL_CONTROLS, currency: account.Currency }, awaitingOtherAuthorisers = false } =
-          approval;
+        const {
+          controls = { ...USUAL_CONTROLS, currency: account.Currency },
+          payees = OPEN,
+          awaitingOtherAuthorisers = false,
+        } = approval;
         const session = await openSession(held, sessionRef);
         const externalRef = `fake-source-${ids.next()}`;
         const { consentId, body } = newConsent(
           accountId,
           null,
           controls,
+          payees,
           awaitingOtherAuthorisers ? 'AwaitingAuthorization' : 'Authorized',
         );
         await held.add('source', { ref: externalRef, alias: consentId, body });
@@ -294,7 +320,7 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
           body: { ...body, status: to, statusChangedAt: clock.now().toISOString() },
         });
       }),
-    renew: (organizationId, externalRef, controls) =>
+    renew: (organizationId, externalRef, controls, payees) =>
       records.within(organizationId, async (held) => {
         const old = await held.get('source', externalRef);
         if (old === undefined) throw new Error('No such source');
@@ -302,6 +328,7 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
           old.body.accountId,
           old.alias,
           controls ?? controlsOf(old.body.controls),
+          payees ?? old.body.payees ?? OPEN,
           'Authorized',
         );
         await held.update('source', { ref: externalRef, alias: renewed.consentId, body: renewed.body });
