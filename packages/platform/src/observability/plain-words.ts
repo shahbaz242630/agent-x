@@ -903,10 +903,9 @@ export const PLAIN_WORDS = {
     next: 'Check the payment partner settings, and raise it with the partner if it repeats.',
   },
   'funding_sources.renewal_answer_older': {
-    happened:
-      "The bank link's answer for an approved list of suppliers was older than what Agent X holds for the account.",
-    broke: 'Nothing changed: the list stays waiting in Agent X, and payments to its new suppliers still wait.',
-    next: 'Nothing if rare: checking it again later takes the newer answer. If it repeats, raise it with the partner.',
+    happened: "The bank link's answer for an approved list of suppliers was older than Agent X's own.",
+    broke: 'Nothing changed: the list stays waiting, and payments to its new suppliers still wait.',
+    next: 'Nothing if rare: checking it again takes the newer answer. If it repeats, raise it with the partner.',
   },
   'funding_sources.renewal_payees_mismatch': {
     happened: 'The bank link said a list of suppliers was approved, but named other suppliers than were sent.',

@@ -692,6 +692,11 @@
                   },
                   {
                     "type": "string",
+                    "const": "RENEWAL_CHANGED",
+                    "description": "The suppliers' bank details or the bank account's approval changed while the list was being sent to the bank, so nothing was started. Look at the list again and start again."
+                  },
+                  {
+                    "type": "string",
                     "const": "RENEWAL_NOT_OFFERED",
                     "description": "Your bank partner can't re-approve this account's suppliers through Agent X yet, so nothing was sent to the bank. Nothing was changed; payments to suppliers the current approval names still go."
                   },

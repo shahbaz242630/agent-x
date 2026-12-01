@@ -21,7 +21,7 @@
 -- Notice kinds `consent_renewal_started`, `consent_renewal_approved` and
 -- `consent_renewal_refused` (`aboutId` the source's ID) tell every admin. The
 -- outbox's kind list is checked against every row it holds as it is made, as
--- each notice kind before these (0118). The image before this migration never
+-- each notice kind before these (0118, 0125). The image before this migration never
 -- writes them, so it reads and writes on.
 
 CREATE TABLE funding_sources.renewals (
@@ -152,6 +152,7 @@ ALTER TABLE notifications.outbox
         'payment_mark_ended',
         'payment_bank_lost',
         'factor_reset_by_support',
+        'organization_trade_licence_changed',
         'consent_renewal_started',
         'consent_renewal_approved',
         'consent_renewal_refused'
