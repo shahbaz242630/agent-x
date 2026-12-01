@@ -406,6 +406,8 @@ function routeOf(op: Operation, tenant: Tenant, missing = false): string {
     id: resource,
     keyId: tenant.key.keyId,
     linkId: tenant.link?.id,
+    // 5B3b: no tenant seeds a renewal (its source's consent lists none): any ID stands for one, found as none.
+    renewalId: randomUUID(),
     sessionRef: tenant.link?.sessionRef,
     registrationId: tenant.registrationId,
     downloadId: tenant.downloadId,

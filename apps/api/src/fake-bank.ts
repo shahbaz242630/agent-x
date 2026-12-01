@@ -9,7 +9,12 @@
 // - `POST /v1/fake-bank/sessions/:sessionRef/approve`: the business approves
 //   the link waiting under the session (the last part of the link's
 //   `authoriseUrl`) with one of those accounts. Admins.
-// - `POST /v1/fake-bank/sessions/:sessionRef/reject`: turns it down. Admins.
+// - `POST /v1/fake-bank/sessions/:sessionRef/reject`: turns it down, a link
+//   or a renewal (5B3b). Admins.
+// - `POST /v1/fake-bank/renewals/:sessionRef/approve` (Phase 5 5B3b): the
+//   business approves a renewal waiting under the session (the last part of
+//   its `authoriseUrl`): a new consent naming the renewal's suppliers takes
+//   the old one's place. Admins.
 // - `POST /v1/fake-bank/payee-forms`: an admin fills in the partner's payee
 //   form (E2-2a) at the `url` a registration's start answered, with a
 //   supplier's name and IBAN: the partner then holds the payee, masked, and
@@ -37,6 +42,8 @@ import { NOTHING } from './route-schemas.ts';
 const BANK_APPROVE_OPERATION = 'fake-bank.approve';
 /** Turning it down there. */
 const BANK_REJECT_OPERATION = 'fake-bank.reject';
+/** Approving a renewal there (5B3b). */
+const BANK_RENEWAL_OPERATION = 'fake-bank.approve-renewal';
 /** Filling in the partner's payee form. */
 const BANK_FORM_OPERATION = 'fake-bank.payee-form';
 
@@ -104,8 +111,24 @@ const APPROVE_SCHEMA = {
   response: { 200: DONE('approved') },
 };
 
+const RENEWAL_SCHEMA = {
+  summary: 'Approve a new list of suppliers at the fake partner’s bank (staging only; a retry answers 409 once done)',
+  params: z.object({
+    sessionRef: z
+      .string()
+      .regex(/^[A-Za-z0-9-]{1,80}$/)
+      .describe('The renewal’s session at the partner: the last part of its authoriseUrl.'),
+  }),
+  body: NOTHING,
+  response: {
+    200: z
+      .object({ status: z.literal('approved').describe('What the bank did.') })
+      .describe('The renewal, approved at the bank.'),
+  },
+};
+
 const REJECT_SCHEMA = {
-  summary: 'Turn a link down at the fake partner’s bank (staging only; a retry answers 409 once done)',
+  summary: 'Turn a link or a renewal down at the fake partner’s bank (staging only; a retry answers 409 once done)',
   params: SESSION,
   body: NOTHING,
   response: { 200: DONE('rejected') },
@@ -206,6 +229,25 @@ export function registerFakeBank(app: FastifyInstance, { bank }: { bank: FakeBan
         return refusedAtBank(error, request, reply);
       }
       return reply.send({ status: 'rejected' as const });
+    },
+  );
+
+  routes.post(
+    '/v1/fake-bank/renewals/:sessionRef/approve',
+    {
+      schema: RENEWAL_SCHEMA,
+      bodyLimit: STEP_BODY_LIMIT,
+      config: { access: [...BANK_ROLES], operation: BANK_RENEWAL_OPERATION },
+    },
+    async (request, reply) => {
+      const orgId = orgOf(request);
+      if (bank === undefined) return sendErrorBody(reply, 404, 'NOT_FOUND', request.id);
+      try {
+        await bank.approveRenewal(orgId, request.params.sessionRef);
+      } catch (error) {
+        return refusedAtBank(error, request, reply);
+      }
+      return reply.send({ status: 'approved' as const });
     },
   );
 

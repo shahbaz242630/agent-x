@@ -88,6 +88,10 @@ export const REASON_CODES = {
   CONNECTION_REVOKED: 'The app connection is revoked already, so it can’t work again. Nothing was changed.',
   CONNECTION_SCOPES_REFUSED:
     'The permissions chosen are not all ones the app asked for and the agent holds, so the app was not connected. Choose among those shown, then allow it again.',
+  CONSENT_PAYEES_OPEN:
+    "This bank account's consent doesn't list whom the business may pay, so there is no list of suppliers to approve. Nothing was changed.",
+  CONSENT_PAYEE_LIMIT:
+    "The bank lets this account's consent name fewer suppliers than were chosen, so nothing was sent to the bank. Choose fewer suppliers: the bank's own limit is shown with the account's approvals.",
   CONTACTS_FULL:
     'The organisation already has as many registered contacts as it may, so no other can be added. Remove one first.',
   CONTACT_ADDS_SPENT:
@@ -262,6 +266,14 @@ export const REASON_CODES = {
     'Nothing the spend request was decided on has changed in a way that asks for a re-check, so approve it as it is: leave `recheck` out. Nothing was changed.',
   RECHECK_REQUIRED:
     'The supplier’s details changed after the spend request was decided and have been verified again, so it isn’t approved under the old ones: ask again with `recheck`, to see how it is weighed under the new details before you approve. Nothing was changed.',
+  RENEWAL_ALREADY_OPEN:
+    "A new list of suppliers for this bank account is already waiting at the bank, so another wasn't started. Finish or turn down that one at the bank, check it in Agent X, then try again.",
+  RENEWAL_NOT_OFFERED:
+    "Your bank partner can't re-approve this account's suppliers through Agent X yet, so nothing was sent to the bank. Nothing was changed; payments to suppliers the current approval names still go.",
+  RENEWAL_REFUSED_BY_PARTNER:
+    "The payment partner refused to start the bank's approval of this list of suppliers, so nothing was sent to the bank and nothing was changed. Check the suppliers' bank details, then try again; if it repeats, contact support.",
+  RENEWAL_SUPPLIER_NOT_PAYABLE:
+    "One of the suppliers chosen isn't one of the organisation's verified suppliers with bank details registered, so the list wasn't sent to the bank. Nothing was changed. Verify the supplier, or leave it out.",
   REQUEST_CHANGED:
     "Something the spend request was decided on has changed since (its mandate, the supplier, the funding source, the agent or the key it asked with), or it would no longer be allowed, so it can't be approved as it is. If the supplier's new details are waiting to be verified under a pause, it can be approved, re-checked, once they are; otherwise reject it, and the agent asks again. Nothing was changed.",
   REQUEST_EXPIRED:

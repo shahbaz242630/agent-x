@@ -279,6 +279,63 @@ describe('POST /v1/fake-bank/payee-forms: the partner’s payee form (E2-2a)', (
   });
 });
 
+describe('POST /v1/fake-bank/renewals/:sessionRef/approve: a new list of suppliers (5B3b)', () => {
+  /** The fake with ORG's source linked and a payee registered, and a renewal naming it waiting: its session. */
+  async function renewing() {
+    const { rail, sessionRef, app } = await started();
+    await rail.bank.approve(ORG, sessionRef, ACCOUNT);
+    const linked = await rail.confirmSourceLink({ organizationId: ORG, linkId: LINK_ID });
+    if (linked.kind !== 'linked') throw new Error(`not linked: ${linked.kind}`);
+    const registered = await rail.registerBeneficiary({
+      route: 'pass_through',
+      organizationId: ORG,
+      registrationId: REGISTRATION_ID,
+      payee: { name: 'Jasmine AI FZ-LLC', iban: IBAN },
+    });
+    if (registered.kind !== 'registered') throw new Error(`not registered: ${registered.kind}`);
+    const renewal = {
+      organizationId: ORG,
+      linkId: '0199a0f0-0000-7000-8000-0000000000d3',
+      externalRef: linked.source.externalRef,
+      payeeRefs: [registered.beneficiary.beneficiaryRef],
+    };
+    const session = await rail.startConsentRenewal(renewal);
+    return { rail, app, renewal, sessionRef: session.sessionRef, linkSession: sessionRef };
+  }
+
+  const approveRenewal = (sessionRef: string, org = ORG): InjectOptions => ({
+    method: 'POST',
+    url: `/v1/fake-bank/renewals/${sessionRef}/approve`,
+    headers: { ...headers(org), 'idempotency-key': crypto.randomUUID(), 'content-type': 'application/json' },
+    payload: '{}',
+  });
+
+  it('approves it, so the partner confirms the source on a new consent naming its payees; a second time 409', async () => {
+    const { rail, app, renewal, sessionRef } = await renewing();
+
+    const response = await app.inject(approveRenewal(sessionRef));
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ status: 'approved' });
+    expect(await rail.confirmSourceLink(renewal)).toMatchObject({
+      kind: 'linked',
+      source: { payees: { kind: 'listed', beneficiaryRefs: renewal.payeeRefs } },
+    });
+    const again = await app.inject(approveRenewal(sessionRef));
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toMatchObject({ error: { code: 'BANK_LINK_NOT_WAITING' } });
+  });
+
+  it('approves no link as a renewal, nor another organisation’s, and turns a renewal down as a link', async () => {
+    const { rail, app, renewal, sessionRef, linkSession } = await renewing();
+
+    expect((await app.inject(approveRenewal(linkSession))).statusCode).toBe(409);
+    expect((await app.inject(approveRenewal(sessionRef, OTHER_ORG))).statusCode).toBe(409);
+    expect((await app.inject(step(sessionRef, 'reject'))).statusCode).toBe(200);
+    expect(await rail.confirmSourceLink(renewal)).toEqual({ kind: 'refused', reason: 'rejected' });
+  });
+});
+
 describe('the fake bank where the partner isn’t the fake (ADR-014 §4)', () => {
   it('answers every step 404 NOT_FOUND', async () => {
     const app = await withBank(undefined);
@@ -287,6 +344,7 @@ describe('the fake bank where the partner isn’t the fake (ADR-014 §4)', () =>
       accounts(),
       step('fake-link-1', 'approve', { accountId: ACCOUNT }),
       step('fake-link-1', 'reject'),
+      { ...step('fake-renewal-1', 'approve'), url: '/v1/fake-bank/renewals/fake-renewal-1/approve' },
       fill({ url: 'https://payees.fake-partner.invalid/form/x', name: 'A', iban: IBAN }),
     ]) {
       const response = await app.inject(request);

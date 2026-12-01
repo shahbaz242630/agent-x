@@ -5,7 +5,7 @@
 import { type FundingSourcesTables, sourceOf, type SourceRecord } from '@agentx/core/modules/funding-sources';
 import type { SignedStates } from '@agentx/core/modules/audit';
 import type { LimitReservationsTables } from '@agentx/core/modules/limit-reservations';
-import { RailUnavailable } from '@agentx/core/modules/providers';
+import { type FinancialRailAdapter, isPartnerPage, RailUnavailable } from '@agentx/core/modules/providers';
 import type { SpendRequestsTables } from '@agentx/core/modules/spend-requests';
 import type { IdGenerator } from '@agentx/core/shared-kernel';
 import type { Database, DatabaseTransaction } from '@agentx/platform/db';
@@ -58,8 +58,20 @@ export async function asked<T>(call: () => Promise<T>): Promise<T | 'unavailable
   }
 }
 
-export function createFundingSourceWork(services: {
-  readonly database: Database<FundingSourceTables>;
+/**
+ * Whether a page the partner gave may be sent to a person's browser: its own,
+ * over HTTPS (the S68 audit, isPartnerPage). Anything else is told, and the
+ * caller answers PARTNER_UNAVAILABLE, sending no one anywhere.
+ */
+export function onPartnerPage(url: string, rail: FinancialRailAdapter, log: Logger): boolean {
+  if (isPartnerPage(url, rail.authoriseOrigin)) return true;
+  log.error('funding_sources.partner_page_refused', { partner: rail.identity.partner });
+  return false;
+}
+
+/** The work, over the source's tables and any more its use case needs (a renewal's suppliers and outbox, 5B3b). */
+export function createFundingSourceWork<Tables extends FundingSourceTables>(services: {
+  readonly database: Database<Tables>;
   readonly keys: KeyProvider;
   readonly ids: IdGenerator;
   readonly logger: Logger;

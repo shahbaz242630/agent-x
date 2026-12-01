@@ -59,7 +59,6 @@ import {
   createDatabaseRecords,
   createFakeRail,
   type FakePartnerTables,
-  isPartnerPage,
   type FakeRail,
   type FinancialRailAdapter,
   limitsInAccountCurrency,
@@ -81,6 +80,7 @@ import {
   FundingSourceRefused,
   type FundingSourceTables,
   type FundingSourceTx,
+  onPartnerPage,
   PARTNER_UNAVAILABLE,
   orStillWaiting,
   StillWaiting,
@@ -323,10 +323,7 @@ export function createFundingSourceLinks({
       const session = await asked(() => rail.startSourceLink({ organizationId: member.orgId, linkId }));
       if (session === 'unavailable') return PARTNER_UNAVAILABLE;
       // A page a person is sent to: the partner's own, over HTTPS, or none at all.
-      if (!isPartnerPage(session.authoriseUrl, rail.authoriseOrigin)) {
-        logger.child({ correlationId }).error('funding_sources.partner_page_refused', { partner });
-        return PARTNER_UNAVAILABLE;
-      }
+      if (!onPartnerPage(session.authoriseUrl, rail, logger.child({ correlationId }))) return PARTNER_UNAVAILABLE;
       const done = await write(member, idempotent, correlationId, async (tx, states) => {
         await oneLinkStartAtATime(tx, member.orgId);
         const { id: startedBy } = await adminIn(tx, states, member, LINKING_ROLES);
