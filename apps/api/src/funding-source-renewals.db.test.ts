@@ -397,6 +397,18 @@ describe(`refused before anything reaches the partner (5B3b, Postgres ${server.v
         });
       });
       if (which === 'no-payee') await shared.verified(w, extra);
+      // Not verified, though its payee is registered with the partner: its status alone refuses it.
+      if (which === 'unverified') {
+        const registered = await w.rail.registerBeneficiary({
+          route: 'pass_through',
+          organizationId: w.org,
+          registrationId: ids.next(),
+          payee: { name: 'Desert Paper Trading LLC', iban: IBANS[2] ?? '' },
+        });
+        if (registered.kind !== 'registered') throw new Error(`not registered: ${registered.kind}`);
+        const { beneficiaryRef } = registered.beneficiary;
+        await payeeRegistered(w, { supplierId: extra, beneficiaryRef, payeeKey: 'o'.repeat(32) });
+      }
     }
     const named = which === 'over-limit' ? [...w.suppliers, extra] : [w.suppliers[0] ?? '', extra];
 
