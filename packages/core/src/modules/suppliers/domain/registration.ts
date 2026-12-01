@@ -35,8 +35,12 @@ export type RegistrationRoute = (typeof REGISTRATION_ROUTES)[number];
 export const NAME_CHECKS = ['match', 'partial', 'no_match', 'unavailable'] as const;
 export type NameCheck = (typeof NAME_CHECKS)[number];
 
-/** Why a registration failed: details the rail can't pay, the hosted form not filled in time, or none the partner knows. */
-export const REGISTRATION_FAILURES = ['invalid_details', 'expired', 'unknown'] as const;
+/**
+ * Why a registration failed: details the rail can't pay, an account its bank
+ * says is blocked (5B), the hosted form not filled in time, or none the
+ * partner knows.
+ */
+export const REGISTRATION_FAILURES = ['invalid_details', 'account_blocked', 'expired', 'unknown'] as const;
 export type RegistrationFailure = (typeof REGISTRATION_FAILURES)[number];
 
 /** Where a payee key comes from: the partner's stable identity, our fingerprint of the IBAN, or nowhere. */

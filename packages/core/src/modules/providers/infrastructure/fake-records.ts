@@ -57,7 +57,7 @@ export interface BeneficiaryBody {
 /** A payee registration (ref: our registration ID; alias: its hosted form's reference, none for a pass-through). */
 export interface RegistrationBody {
   readonly form: { readonly formRef: string; readonly expiresAt: string } | null;
-  readonly outcome: 'waiting' | 'invalid_details' | { readonly beneficiary: BeneficiaryBody };
+  readonly outcome: 'waiting' | 'invalid_details' | 'account_blocked' | { readonly beneficiary: BeneficiaryBody };
 }
 
 /**

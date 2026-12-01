@@ -29,6 +29,14 @@ const MAX_NAME = 140;
 export const FORM_ORIGIN = 'https://payees.fake-partner.invalid';
 const FORM_BASE = `${FORM_ORIGIN}/form/`;
 
+/**
+ * The one account the fake bank says is blocked (5B, plan F8): synthetic, with
+ * valid check digits, at no bank and belonging to no one. Registering it as a
+ * payee is refused `account_blocked`, as a real bank's 403 or blocked
+ * `AccountStatus` would be.
+ */
+export const BLOCKED_IBAN = 'AE840330000000000000001';
+
 /** Why the fake bank or the partner's form refused a step asked of it: nothing was changed. */
 export type FakeBankRefusal = 'no_link_waiting' | 'no_such_account' | 'no_form_open' | 'details_refused';
 
@@ -112,9 +120,14 @@ export function createFakePayees(options: FakePayeesOptions): FakePayees {
     return `fake-payee-${letters}`;
   };
 
-  /** The payee registered, or `invalid_details` for an account the rail can't pay or a name no one could read. */
+  /**
+   * The payee registered; `invalid_details` for an account the rail can't pay
+   * or a name no one could read; `account_blocked` for the one account the
+   * fake bank says is blocked (BLOCKED_IBAN).
+   */
   const registered = (organizationId: string, payee: PayeeDetails): RegistrationBody['outcome'] => {
     if (!isUaeIban(payee.iban) || visibleName(payee.name, MAX_NAME).problems.length > 0) return 'invalid_details';
+    if (compact(payee.iban) === BLOCKED_IBAN) return 'account_blocked';
     const holder = holderOf(payee.iban);
     const beneficiary: BeneficiaryBody = {
       beneficiaryRef: `fake-beneficiary-${ids.next()}`,
@@ -133,7 +146,7 @@ export function createFakePayees(options: FakePayeesOptions): FakePayees {
   ): BeneficiaryOutcome => {
     if (registration === undefined) return { kind: 'refused', reason: 'unknown' };
     const { outcome, form } = registration.body;
-    if (outcome === 'invalid_details') return { kind: 'refused', reason: 'invalid_details' };
+    if (outcome === 'invalid_details' || outcome === 'account_blocked') return { kind: 'refused', reason: outcome };
     if (outcome !== 'waiting') {
       // Built from masked parts alone (the hint, the masked holder), so the
       // IBAN check is the last line here: no part of the number is named.

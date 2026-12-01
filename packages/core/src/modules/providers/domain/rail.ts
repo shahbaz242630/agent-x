@@ -208,15 +208,18 @@ export interface BeneficiaryState {
  * How a registration stands, as the partner says server to server:
  * - `registered`: the payee, now the partner's
  * - `waiting`: the hosted form hasn't been filled in yet; send the person to `formUrl`
- * - `refused`: `invalid_details` (not an account this rail can pay),
- *   `expired` (the form wasn't filled in time), or `unknown`: no
+ * - `refused`: `invalid_details` (not an account this rail can pay: the
+ *   standard's 204 to a name check, an unknown account), `account_blocked`
+ *   (the receiving bank says the account is blocked: v2.1's 403, v2.2's
+ *   `AccountStatus`; Phase 5 plan F8), `expired` (the form wasn't filled in
+ *   time), or `unknown`: no
  *   registration of that ID for that organisation (another organisation's
  *   answers the same as none)
  */
 export type BeneficiaryOutcome =
   | { readonly kind: 'registered'; readonly beneficiary: BeneficiaryState }
   | { readonly kind: 'waiting'; readonly formUrl: string; readonly expiresAt: Date }
-  | { readonly kind: 'refused'; readonly reason: 'invalid_details' | 'expired' | 'unknown' };
+  | { readonly kind: 'refused'; readonly reason: 'invalid_details' | 'account_blocked' | 'expired' | 'unknown' };
 
 /** A registration Agent X started for an organisation. */
 export interface BeneficiaryRef {

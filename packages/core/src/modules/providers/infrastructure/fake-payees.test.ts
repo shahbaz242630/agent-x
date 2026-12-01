@@ -14,6 +14,7 @@ import {
   type PayeeDetails,
   RailUnavailable,
 } from '../domain/rail.ts';
+import { BLOCKED_IBAN } from './fake-payees.ts';
 import { createFakeRail, type FakeRailOptions } from './fake-rail.ts';
 import { SANDBOX_ACCOUNTS } from './sandbox-accounts.ts';
 
@@ -93,6 +94,14 @@ describe('a pass-through registration (D1-2)', () => {
       maskedName: 'J****** A* F*****',
       hint: `AE…${JASMINE.slice(-4)}`,
       registeredAt: START,
+    });
+  });
+
+  it('refuses the account its bank says is blocked: account_blocked, never registered (5B)', async () => {
+    const { rail } = setUp();
+    expect(await rail.registerBeneficiary(passThrough({ name: 'Blocked Trading LLC', iban: BLOCKED_IBAN }))).toEqual({
+      kind: 'refused',
+      reason: 'account_blocked',
     });
   });
 
@@ -295,6 +304,14 @@ describe('a hosted-form registration (D1-2)', () => {
     // A page a person may be sent to: the partner's own form origin, over HTTPS (E2-2a).
     expect(isPartnerPage(waiting.formUrl, rail.formOrigin)).toBe(true);
     expect(isPartnerPage(waiting.formUrl, rail.authoriseOrigin)).toBe(false);
+  });
+
+  it('ends refused account_blocked for the account its bank says is blocked, the form closed (5B)', async () => {
+    const { rail, bank } = setUp();
+    const waiting = await rail.registerBeneficiary(hosted);
+    if (waiting.kind !== 'waiting') throw new Error(`not waiting: ${waiting.kind}`);
+    await bank.fillForm(ORG, waiting.formUrl, { name: 'Blocked Trading LLC', iban: BLOCKED_IBAN });
+    expect(await rail.getBeneficiaryState(ref)).toEqual({ kind: 'refused', reason: 'account_blocked' });
   });
 
   it('keeps the form open when it refuses details, until they are right', async () => {
