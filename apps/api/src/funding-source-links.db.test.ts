@@ -285,6 +285,7 @@ describe(`the partner the config names (D2-3b, Postgres ${server.version})`, () 
     }
     const fake = railFor({ mode: 'fake' }, { database: app, clock, ids });
     expect(await fake?.capabilities()).toEqual({
+      idempotentSubmission: true,
       beneficiaryRoutes: ['hosted', 'pass_through'],
       stablePayeeIdentity: true,
     });

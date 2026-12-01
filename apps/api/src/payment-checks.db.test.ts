@@ -295,7 +295,13 @@ describe('a payment finished by the bank’s word (E1a; rail map §4)', () => {
         found.kind === 'found'
           ? {
               kind: 'found',
-              execution: { ...found.execution, providerStatus: 'Rejected', rejectCode: code, noDebitProven: true },
+              execution: {
+                ...found.execution,
+                providerStatus: 'Rejected',
+                state: 'FAILED',
+                rejectCode: code,
+                noDebitProven: true,
+              },
             }
           : found,
       );
@@ -369,7 +375,10 @@ describe('what the bank’s word can’t prove (ADR-007 §11; SEC-PTR-09)', () =
       submitApprovedIntent: async (intent) => {
         const made = await w.rail.submitApprovedIntent(intent);
         return made.kind === 'accepted'
-          ? { ...made, execution: { ...made.execution, providerStatus: 'Rejected', rejectCode: 'AANI.FF01' } }
+          ? {
+              ...made,
+              execution: { ...made.execution, providerStatus: 'Rejected', state: 'UNKNOWN', rejectCode: 'AANI.FF01' },
+            }
           : made;
       },
     };
@@ -613,6 +622,7 @@ describe('what the bank’s word can’t prove (ADR-007 §11; SEC-PTR-09)', () =
               execution: {
                 ...found.execution,
                 providerStatus: 'AcceptedCreditSettlementCompleted',
+                state: 'SUCCEEDED',
                 amountMinor: found.execution.amountMinor + 1n,
               },
             }
@@ -627,6 +637,7 @@ describe('what the bank’s word can’t prove (ADR-007 §11; SEC-PTR-09)', () =
               execution: {
                 ...found.execution,
                 providerStatus: 'AcceptedCreditSettlementCompleted',
+                state: 'SUCCEEDED',
                 instructionId: ids.next(),
               },
             }
@@ -661,7 +672,10 @@ describe('what the bank’s word can’t prove (ADR-007 §11; SEC-PTR-09)', () =
       asking(undefined);
       await release;
       return found.kind === 'found'
-        ? { kind: 'found', execution: { ...found.execution, providerStatus: 'Rejected', rejectCode: 'AANI.FF01' } }
+        ? {
+            kind: 'found',
+            execution: { ...found.execution, providerStatus: 'Rejected', state: 'UNKNOWN', rejectCode: 'AANI.FF01' },
+          }
         : found;
     });
     const late = checksOf(w, rejectedLate).run();
@@ -702,6 +716,7 @@ describe('what the bank’s word can’t prove (ADR-007 §11; SEC-PTR-09)', () =
             execution: {
               ...found.execution,
               providerStatus: bank,
+              state: bank === 'Rejected' ? 'UNKNOWN' : 'PROCESSING',
               rejectCode: bank === 'Rejected' ? 'AANI.FF01' : null,
             },
           }
@@ -789,7 +804,10 @@ describe('what the bank’s word can’t prove (ADR-007 §11; SEC-PTR-09)', () =
       asking(undefined);
       await release;
       return found.kind === 'found'
-        ? { kind: 'found', execution: { ...found.execution, providerStatus: 'Rejected', rejectCode: 'AANI.FF01' } }
+        ? {
+            kind: 'found',
+            execution: { ...found.execution, providerStatus: 'Rejected', state: 'UNKNOWN', rejectCode: 'AANI.FF01' },
+          }
         : found;
     });
     const late = checksOf(w, held).run();
@@ -844,7 +862,7 @@ describe('when and how often (the partner’s rate limits)', () => {
     const rail = answering(w, (found) => {
       asked += 1;
       return found.kind === 'found'
-        ? { kind: 'found', execution: { ...found.execution, providerStatus: 'Pending' } }
+        ? { kind: 'found', execution: { ...found.execution, providerStatus: 'Pending', state: 'PROCESSING' } }
         : found;
     });
     return { rail, asked: () => asked };
@@ -1682,7 +1700,11 @@ describe('on lanes, its lookups the breaker’s way open (4D2e F5)', () => {
         return found.kind === 'found'
           ? {
               kind: 'found',
-              execution: { ...found.execution, providerStatus: 'AcceptedCreditSettlementCompleted' as const },
+              execution: {
+                ...found.execution,
+                providerStatus: 'AcceptedCreditSettlementCompleted',
+                state: 'SUCCEEDED',
+              },
             }
           : found;
       },
@@ -1761,7 +1783,11 @@ describe('on lanes, its lookups the breaker’s way open (4D2e F5)', () => {
         return found.kind === 'found' && ref.instructionId === moved.instructionId
           ? {
               kind: 'found',
-              execution: { ...found.execution, providerStatus: 'AcceptedCreditSettlementCompleted' as const },
+              execution: {
+                ...found.execution,
+                providerStatus: 'AcceptedCreditSettlementCompleted',
+                state: 'SUCCEEDED',
+              },
             }
           : found;
       },

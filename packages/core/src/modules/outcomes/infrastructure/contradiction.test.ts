@@ -3,7 +3,7 @@
 // row's kept word (S196 decision), whatever the bank's proof of no debit.
 import { describe, expect, it } from 'vitest';
 
-import { type PaymentState, PROVIDER_STATUSES } from '../../providers/index.ts';
+import { type PaymentState, UAE_PAYMENT_STATUSES } from '../../providers/index.ts';
 import { isSettled, TRANSACTION } from '../../transactions/index.ts';
 import { CONTRADICTING, contradictedNow, contradicts } from './contradiction.ts';
 
@@ -36,7 +36,7 @@ describe('contradictedNow: the word a row keeps still contradicting it (S196 dec
     expect(contradictedNow('CANCELLED', 'Pending')).toBe(true);
   });
 
-  it('reads none once the bank agrees, before it has spoken, or past what the rail map names', () => {
+  it('reads none once the bank agrees, before it has spoken, or past what any partner’s vocabulary names', () => {
     expect(contradictedNow('SUCCEEDED', 'AcceptedCreditSettlementCompleted')).toBe(false);
     expect(contradictedNow('FAILED', 'Rejected')).toBe(false);
     expect(contradictedNow('SUCCEEDED', null)).toBe(false);
@@ -45,7 +45,7 @@ describe('contradictedNow: the word a row keeps still contradicting it (S196 dec
 
   it('reads none for a payment still under way, whatever the bank says', () => {
     for (const status of TRANSACTION.states.filter((one) => !isSettled(one))) {
-      expect(PROVIDER_STATUSES.filter((word) => contradictedNow(status, word))).toEqual([]);
+      expect(UAE_PAYMENT_STATUSES.filter((word) => contradictedNow(status, word))).toEqual([]);
     }
   });
 

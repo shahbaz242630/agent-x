@@ -3,13 +3,16 @@
 // partner a policy-approved payment intent, and reads back how it stands. The
 // partner executes; Agent X never claims to (ADR-014 §1).
 //
-// - `submitApprovedIntent`: our instruction ID is the partner's idempotency
-//   key (≤ 40 characters, no spaces: a UUID fits), so the same intent
-//   submitted again inside the partner's window answers as the first did and
-//   never makes a second payment (BR-14). It answers accepted (the partner's
-//   instruction, as it stands), or refused with the partner's positive proof
-//   that no payment was made (a 4xx that creates nothing: `FAILED` alone, ADR-007
-//   §9, §11). Anything else (a timeout, no answer, 409, 429, 5xx) throws
+// - `submitApprovedIntent`: where the partner takes an idempotency key
+//   (`RailCapabilities.idempotentSubmission`), our instruction ID is it (≤ 40
+//   characters, no spaces: a UUID fits), so the same intent submitted again
+//   inside the partner's window answers as the first did and never makes a
+//   second payment (BR-14). A partner without one (Spare, plan F1) never sees
+//   the same intent twice: Agent X never resends either way (ADR-007 §10),
+//   and the unknown outcome is found by other means (Phase 5 slice 5D). It
+//   answers accepted (the partner's instruction, as it stands), or refused
+//   with the partner's positive proof that no payment was made (a 4xx that
+//   creates nothing: `FAILED` alone, ADR-007 §9, §11). Anything else (a timeout, no answer, 409, 429, 5xx) throws
 //   RailUnavailable: the outcome is unknown, and the caller never resends; it
 //   looks the payment up by our key, then by its status (rail map §4).
 // - `getExecution`: the payment by our instruction ID (the rail's lookup by
@@ -17,21 +20,12 @@
 //   §11): the caller keeps the payment UNKNOWN.
 //
 // The partner's own status is kept as it said it (`providerStatus`, PRD §6.2),
-// and `paymentStateOf` maps it to the rail-neutral one (rail map §4): only the
-// creditor's account credited is SUCCEEDED (STA-1, until the partner's answer
-// says another status may count); a `Rejected` is FAILED only with the
-// partner's proof that the business's account was never debited (STA-4, or a
-// reject code that proves it), and UNKNOWN otherwise.
-
-/** The rail's five payment statuses (rail map §4, `AEPaymentStatus`). */
-export const PROVIDER_STATUSES = [
-  'Pending',
-  'AcceptedSettlementCompleted',
-  'AcceptedWithoutPosting',
-  'AcceptedCreditSettlementCompleted',
-  'Rejected',
-] as const;
-export type ProviderStatus = (typeof PROVIDER_STATUSES)[number];
+// and its adapter maps it to the rail-neutral `state` with its own status map
+// (rail map §4; the UAE standard's is uae-payment-status.ts): each partner's
+// words stay in its adapter, so moving to another partner touches no other
+// module (partner S225, plug and play). Whatever an adapter says,
+// `paymentStateOf` never reads a FAILED without the partner's proof that the
+// business's account was never debited (STA-4): that one is UNKNOWN.
 
 /** The rail-neutral state a partner's status maps to (PRD §4.3): the transaction's machine decides the rest. */
 export type PaymentState = 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'UNKNOWN';
@@ -62,7 +56,12 @@ export interface PaymentExecution {
   readonly instructionId: string;
   /** The partner's reference for its instruction (PRD §6.2 `paymentInstructionRef`). */
   readonly paymentInstructionRef: string;
-  readonly providerStatus: ProviderStatus;
+  /** The partner's own word for the payment's status, as it gave it (PRD §6.2), kept for evidence. */
+  readonly providerStatus: string;
+  /** What the partner's status means, by its adapter's own status map (rail map §4). */
+  readonly state: PaymentState;
+  /** The rail the partner says carried it, in its own words (`AANI`, `FTS`, `LFI` on the UAE standard), or null. */
+  readonly rail: string | null;
   /** The reject code the partner gave, as it gave it (an `AANI.` code on this rail), or null. */
   readonly rejectCode: string | null;
   /**
@@ -97,20 +96,17 @@ export interface PartnerExecutionRef {
 export type ExecutionLookup =
   { readonly kind: 'found'; readonly execution: PaymentExecution } | { readonly kind: 'not_found' };
 
-/** The rail-neutral state of a partner's answer (rail map §4). */
-export function paymentStateOf(execution: Pick<PaymentExecution, 'providerStatus' | 'noDebitProven'>): PaymentState {
-  switch (execution.providerStatus) {
-    case 'AcceptedCreditSettlementCompleted':
-      return 'SUCCEEDED';
-    case 'Rejected':
-      return execution.noDebitProven ? 'FAILED' : 'UNKNOWN';
-    // Settled at the debtor, or accepted but not yet credited: still on its way (rail map §4).
-    case 'Pending':
-    case 'AcceptedSettlementCompleted':
-    case 'AcceptedWithoutPosting':
-      return 'PROCESSING';
-  }
-}
+/**
+ * The rail-neutral state of a partner's answer (rail map §4): its adapter's,
+ * except a FAILED without the partner's proof of no debit, which is UNKNOWN
+ * (ADR-007 §9, §11): a failure gives the money back, so no adapter's map
+ * alone can decide one.
+ */
+export const paymentStateOf = ({
+  state,
+  noDebitProven,
+}: Pick<PaymentExecution, 'state' | 'noDebitProven'>): PaymentState =>
+  state === 'FAILED' && !noDebitProven ? 'UNKNOWN' : state;
 
 /** The rail's idempotency key, which our instruction ID is: at most 40 characters, no spaces (rail map §3). */
 export const PARTNER_IDEMPOTENCY_KEY = /^[^\s]{1,40}$/;

@@ -260,6 +260,7 @@ const bankAnswering = (
           execution: {
             ...found.execution,
             providerStatus,
+            state: providerStatus === 'Rejected' ? 'UNKNOWN' : 'SUCCEEDED',
             rejectCode: providerStatus === 'Rejected' ? 'AANI.FF01' : null,
           },
         }

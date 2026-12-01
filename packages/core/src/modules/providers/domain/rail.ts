@@ -138,8 +138,19 @@ export class RailUnavailable extends Error {
 export const BENEFICIARY_ROUTES = ['hosted', 'pass_through'] as const;
 export type BeneficiaryRoute = (typeof BENEFICIARY_ROUTES)[number];
 
-/** What this partner offers, which decides how suppliers are registered (0f; BEN-1, BEN-2). */
+/**
+ * What this partner offers (0f; BEN-1, BEN-2): Agent X reads these, never a
+ * partner's name, wherever partners differ (partner S225, plug and play).
+ */
 export interface RailCapabilities {
+  /**
+   * Whether the partner takes our instruction ID as its idempotency key on a
+   * payment, so the same intent sent again makes no second payment (BR-14).
+   * Without one (Spare, Phase 5 plan F1) nothing makes a resend safe: Agent X
+   * never resends either way (ADR-007 §10), and slice 5D finds an unknown
+   * outcome by other means.
+   */
+  readonly idempotentSubmission: boolean;
   readonly beneficiaryRoutes: readonly BeneficiaryRoute[];
   /**
    * Whether the partner gives the same payee identity for the same account

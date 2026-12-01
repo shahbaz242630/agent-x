@@ -2133,6 +2133,7 @@ describe('the answer believed only about this payment, never undoing the bank’
     const rejected = (e: PaymentExecution): PaymentExecution => ({
       ...e,
       providerStatus: 'Rejected',
+      state: 'FAILED',
       noDebitProven: true,
       rejectCode: null,
     });
@@ -2312,6 +2313,7 @@ const answeredAs = (w: World, change: (execution: PaymentExecution) => PaymentEx
 const credited = (execution: PaymentExecution): PaymentExecution => ({
   ...execution,
   providerStatus: 'AcceptedCreditSettlementCompleted',
+  state: 'SUCCEEDED',
 });
 
 /** The world's fake, its accepted answers the creditor's account credited at once, as a faster rail might answer. */

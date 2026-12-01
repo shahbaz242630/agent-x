@@ -370,7 +370,9 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
     formOrigin: FORM_ORIGIN,
 
     capabilities: () =>
-      answer(() => Promise.resolve({ beneficiaryRoutes: [...beneficiaryRoutes], stablePayeeIdentity })),
+      answer(() =>
+        Promise.resolve({ idempotentSubmission: true, beneficiaryRoutes: [...beneficiaryRoutes], stablePayeeIdentity }),
+      ),
 
     startSourceLink: ({ organizationId, linkId }: LinkContext): Promise<PartnerLinkSession> =>
       answer(() => {
