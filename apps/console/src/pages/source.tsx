@@ -14,7 +14,7 @@ import { isIntegrityFailed, isMissing } from '../api.ts';
 import { Confirm } from '../confirm.tsx';
 import { leftText, leftWords, timeText, useTicking } from '../requests.ts';
 import { useActing } from '../session.tsx';
-import { limitText, LINKING, type Source, sourceAt, sourceRefusal, useSource } from '../sources.ts';
+import { bankLimitText, LINKING, type Source, sourceAt, sourceRefusal, useSource } from '../sources.ts';
 import { ask, changeAt } from '../step-up.ts';
 import { t } from '../text.ts';
 import { Said, useChange } from './change.tsx';
@@ -23,7 +23,7 @@ import { Loading, NotShown, Retry } from './failed.tsx';
 /** The account's facts, as the API gives them. */
 function Facts({ source }: { readonly source: Source }) {
   const { controls } = source;
-  const period = t(`sources.period.${controls.period}`);
+  const period = t(`sources.period.${controls.period ?? 'none'}`);
   return (
     <dl className="facts">
       <dt>{t('sources.account')}</dt>
@@ -48,11 +48,11 @@ function Facts({ source }: { readonly source: Source }) {
         </span>
       </dd>
       <dt>{t('sources.maxPayment')}</dt>
-      <dd>{limitText(controls.maxPaymentMinor, controls.currency)}</dd>
+      <dd>{bankLimitText(controls.maxPaymentMinor, controls.currency)}</dd>
       <dt>{t('sources.maxPeriod', { period })}</dt>
-      <dd>{limitText(controls.maxPeriodMinor, controls.currency)}</dd>
+      <dd>{bankLimitText(controls.maxPeriodMinor, controls.currency)}</dd>
       <dt>{t('sources.maxPayments', { period })}</dt>
-      <dd>{String(controls.maxPeriodPayments)}</dd>
+      <dd>{controls.maxPeriodPayments === null ? t('sources.noBankLimit') : String(controls.maxPeriodPayments)}</dd>
     </dl>
   );
 }

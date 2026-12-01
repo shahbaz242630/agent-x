@@ -96,8 +96,8 @@ export const toldAdminsAndApprovers = (orgId: string, kind: NoticeKind, aboutId:
 export const consentOf = ({ controls: { currency, period, maxPaymentMinor, maxPeriodMinor } }: SourceRecord) =>
   ({
     currency,
-    maxPayment: money(maxPaymentMinor, currency),
-    maxPeriod: money(maxPeriodMinor, currency),
+    maxPayment: maxPaymentMinor === null ? null : money(maxPaymentMinor, currency),
+    maxPeriod: maxPeriodMinor === null ? null : money(maxPeriodMinor, currency),
     limitPeriod: period,
   }) satisfies ConsentAllows;
 

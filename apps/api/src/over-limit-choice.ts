@@ -61,7 +61,8 @@ export const overMandateLimit = (reasons: readonly ReasonCode[]): boolean =>
   reasons.some((code) => MANDATE_LIMIT_CODES.includes(code));
 
 /** The bank consent an approval past the mandate's own limits may reach: per payment, and per month only when it counts by the month. */
-export const consentCeilingOf = ({ maxPayment, maxPeriod, limitPeriod }: ConsentAllows): ConsentCeiling => ({
+export const consentCeilingOf = ({ currency, maxPayment, maxPeriod, limitPeriod }: ConsentAllows): ConsentCeiling => ({
+  currency,
   maxPayment,
   maxMonth: limitPeriod === 'month' ? maxPeriod : null,
 });

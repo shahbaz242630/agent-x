@@ -41,13 +41,13 @@ export type LinkOutcomeKind = (typeof LINK_OUTCOMES)[number];
 /** The partner's word for a source, as the adapter gives it (PENDING, ACTIVE, SUSPENDED, UNAVAILABLE). */
 type SourceAvailability = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'UNAVAILABLE';
 
-/** The limits the bank holds the consent to, in minor units of `currency`, per `period`. */
+/** The limits the bank holds the consent to, in minor units of `currency`, per `period`: each null where it set none (5A2). */
 interface SourceControls {
   readonly currency: string;
-  readonly period: 'day' | 'week' | 'month' | 'year';
-  readonly maxPaymentMinor: bigint;
-  readonly maxPeriodMinor: bigint;
-  readonly maxPeriodPayments: number;
+  readonly period: 'day' | 'week' | 'month' | 'year' | null;
+  readonly maxPaymentMinor: bigint | null;
+  readonly maxPeriodMinor: bigint | null;
+  readonly maxPeriodPayments: number | null;
 }
 
 /** What may be shown of the account (BR-02): no account number, no balance. */

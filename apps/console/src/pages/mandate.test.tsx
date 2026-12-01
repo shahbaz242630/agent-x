@@ -936,6 +936,38 @@ describe('drafting a mandate', { timeout: 20_000 }, () => {
     expect(heldDraft({ user: ME, organization: ORG.id, mandate: null })).toBeUndefined();
   });
 
+  it('says each bank account’s limits as the bank set them, any left blank left out (5A2)', async () => {
+    as('admin');
+    const blank = { currency: 'AED', period: null, maxPaymentMinor: null, maxPeriodMinor: null };
+    const listed = (n: number, controls: object) => ({
+      ...SOURCE_LISTED,
+      id: `${SOURCE.slice(0, -1)}${String(n)}`,
+      hint: `AE…000${String(n)}`,
+      controls,
+    });
+    answer('GET /v1/funding-sources', {
+      status: 200,
+      body: {
+        sources: [
+          listed(1, blank),
+          listed(2, { ...blank, maxPaymentMinor: '500000' }),
+          listed(3, { ...blank, period: 'week', maxPeriodMinor: '5000000' }),
+          // A limit per period with no period is weighed by nothing: left out.
+          listed(4, { ...blank, maxPeriodMinor: '5000000' }),
+        ],
+        next: null,
+        unchecked: [],
+      },
+    });
+    open('/more/mandates/new');
+    expect(await screen.findByRole('radio', { name: /AE…0001 · the bank sets no amount limit/ })).toBeDefined();
+    expect(
+      screen.getByRole('radio', { name: /AE…0002 · the bank allows up to AED 5,000.00 a payment$/ }),
+    ).toBeDefined();
+    expect(screen.getByRole('radio', { name: /AE…0003 · the bank allows up to AED 50,000.00 a week/ })).toBeDefined();
+    expect(screen.getByRole('radio', { name: /AE…0004 · the bank sets no amount limit/ })).toBeDefined();
+  });
+
   it('refuses to review amounts in a currency it can’t type them in', async () => {
     as('admin');
     answer('GET /v1/funding-sources', {

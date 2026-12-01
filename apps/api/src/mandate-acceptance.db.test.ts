@@ -363,7 +363,7 @@ describe('what acceptance refuses (B3)', () => {
   it('a draft whose source can no longer fund, or whose consent the bank has since lowered past it', async () => {
     const w = await world();
     const { id, versionId } = await drafted(w);
-    const most = w.state.controls.maxPaymentMinor;
+    const most = w.maxPayment;
     await partnerSays(w, { controls: { ...w.state.controls, maxPaymentMinor: most - 1n } });
     expect(await ask(w.admin, id, versionId)).toEqual(refused(409, 'MANDATE_PAST_CONSENT'));
 

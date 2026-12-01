@@ -115,12 +115,24 @@ const SOURCE = z
     controls: z
       .object({
         currency: z.string().describe('The currency the limits are in.'),
-        period: z.enum(['day', 'week', 'month', 'year']).describe('The period the bank counts over.'),
-        maxPaymentMinor: MINOR_UNITS.describe('The most one payment may be, in minor units.'),
-        maxPeriodMinor: MINOR_UNITS.describe('The most a period’s payments may add up to, in minor units.'),
-        maxPeriodPayments: z.int().describe('The most payments a period may hold.'),
+        period: z
+          .enum(['day', 'week', 'month', 'year'])
+          .nullable()
+          .describe('The period the bank counts over; null where it sets no limit per period.'),
+        maxPaymentMinor: MINOR_UNITS.nullable().describe(
+          'The most one payment may be, in minor units; null where the bank set none.',
+        ),
+        maxPeriodMinor: MINOR_UNITS.nullable().describe(
+          'The most a period’s payments may add up to, in minor units; null where the bank set none.',
+        ),
+        maxPeriodPayments: z
+          .int()
+          .nullable()
+          .describe('The most payments a period may hold; null where the bank set none.'),
       })
-      .describe('The limits the bank holds the consent to, whatever Agent X’s mandates say.'),
+      .describe(
+        'The limits the bank holds the consent to, whatever Agent X’s mandates say. A limit the bank set none of is null: Agent X checks nothing against it, and the bank still holds its own.',
+      ),
   })
   .register(API_SCHEMAS, {
     id: 'FundingSource',
@@ -199,8 +211,8 @@ const sourceOf = (source: SourceRecord) => ({
   controls: {
     currency: source.controls.currency,
     period: source.controls.period,
-    maxPaymentMinor: source.controls.maxPaymentMinor.toString(),
-    maxPeriodMinor: source.controls.maxPeriodMinor.toString(),
+    maxPaymentMinor: source.controls.maxPaymentMinor?.toString() ?? null,
+    maxPeriodMinor: source.controls.maxPeriodMinor?.toString() ?? null,
     maxPeriodPayments: source.controls.maxPeriodPayments,
   },
 });

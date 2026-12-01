@@ -11,8 +11,9 @@
 //
 // - Over the mandate's own per-order or monthly limit: REQUIRE_NEW_MANDATE,
 //   or REQUIRE_APPROVAL (an admin's, decision 23) when its version chose so
-//   and the request is within the bank consent: per payment always, per month
-//   when the consent counts by the month. Past the consent the bank would
+//   and the request is within the bank consent, in its currency: per payment
+//   where it sets a limit, per month where it sets one by the month (a blank
+//   limit, 5A2, is none to be past). Past the consent the bank would
 //   refuse it: REQUIRE_NEW_MANDATE with MANDATE_LIMIT_PAST_CONSENT beside it,
 //   whatever the choice, as no rule the team set made it so (decision 18).
 // - Per-order cap, approval threshold, supplier list: each policy narrows on
@@ -40,9 +41,14 @@ export type OverCap = 'DENY' | 'REQUIRE_APPROVAL';
 /** What the mandate's version does to a request over its own limits (decision 23): the mandates module's OverLimit. */
 export type MandateOverLimit = 'refuse' | 'approval';
 
-/** The bank consent's limits an approval over the mandate's own may go to: per payment, and per month or null when it counts by another period. */
+/**
+ * The bank consent's limits an approval over the mandate's own may go to, in
+ * its currency: per payment, null where the bank set none (slice 5A2), and
+ * per month, null where it set none or counts by another period.
+ */
 export interface ConsentCeiling {
-  readonly maxPayment: Money;
+  readonly currency: string;
+  readonly maxPayment: Money | null;
   readonly maxMonth: Money | null;
 }
 
@@ -255,14 +261,29 @@ function mandateInForce(input: DecisionInput, mandate: MandateInForce): boolean 
   );
 }
 
-/** Within the bank consent, in its currency: per payment always, per month when it counts by the month. */
+/** Within the bank consent, in its currency: per payment where it sets one, per month where it sets one by the month. */
 function withinConsent(consent: ConsentCeiling | null, amount: Money, monthTotal: Money): boolean {
-  if (consent?.maxPayment.currency !== amount.currency) return false;
-  return !over(amount, consent.maxPayment) && (consent.maxMonth === null || !over(monthTotal, consent.maxMonth));
+  if (consent?.currency !== amount.currency) return false;
+  return (
+    (consent.maxPayment === null || !over(amount, consent.maxPayment)) &&
+    (consent.maxMonth === null || !over(monthTotal, consent.maxMonth))
+  );
 }
 
 /** An amount as the evidence keeps it, exact: `500000 AED`. */
 const moneyText = (m: Money | null): string | null => (m === null ? null : `${String(m.minor)} ${m.currency}`);
+
+/**
+ * The consent as the evidence keeps it: its two limits, as since E9; and from
+ * 5A2, a consent with no limit per payment adds its currency, which is weighed
+ * (a request in another currency is past it) and which that limit's money
+ * otherwise names. A decision with a limit per payment keeps E9's text.
+ */
+const consentText = (consent: ConsentCeiling | null): unknown[] | null => {
+  if (consent === null) return null;
+  const limits = [moneyText(consent.maxPayment), moneyText(consent.maxMonth)];
+  return consent.maxPayment === null ? [...limits, consent.currency] : limits;
+};
 
 /** The limits, caps and thresholds, all in the mandate's currency. */
 function amountChecks(
@@ -348,7 +369,7 @@ export function decisionInputText(input: DecisionInput): string {
     input.organizationCapChosen,
     // Last, from E9: a decision sealed before it has no `overLimit` or consent facts, and its text ends above.
     mandate?.overLimit ?? null,
-    input.consent === null ? null : [amount(input.consent.maxPayment), amount(input.consent.maxMonth)],
+    consentText(input.consent),
   ]);
 }
 
@@ -377,5 +398,7 @@ export function decisionFacts(input: DecisionInput): Readonly<Record<string, str
     overLimit: input.mandate?.overLimit ?? null,
     consentMaxPayment: moneyText(input.consent?.maxPayment ?? null),
     consentMaxMonth: moneyText(input.consent?.maxMonth ?? null),
+    // From 5A2: the consent's currency only where it sets no limit per payment (that limit's money names it otherwise).
+    ...(input.consent !== null && input.consent.maxPayment === null ? { consentCurrency: input.consent.currency } : {}),
   };
 }

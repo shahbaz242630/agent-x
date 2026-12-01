@@ -37,10 +37,10 @@ export interface SourceBody {
   readonly controls: {
     readonly currency: string;
     readonly period: ConsentControls['period'];
-    /** Minor units, as decimal text: JSON has no bigint. */
-    readonly maxPaymentMinor: string;
-    readonly maxPeriodMinor: string;
-    readonly maxPeriodPayments: number;
+    /** Minor units, as decimal text: JSON has no bigint. Each limit null where the bank set none (5A2). */
+    readonly maxPaymentMinor: string | null;
+    readonly maxPeriodMinor: string | null;
+    readonly maxPeriodPayments: number | null;
   };
 }
 

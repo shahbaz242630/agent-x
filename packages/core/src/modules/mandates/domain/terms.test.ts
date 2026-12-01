@@ -137,6 +137,22 @@ describe('the terms against the bank consent (partner, S86–S87)', () => {
     });
   });
 
+  it('compares nothing with a limit the bank set none of (5A2), whatever the terms', () => {
+    const huge = { ...TERMS, perOrderLimit: AED(9_000_000), monthlyLimit: AED(90_000_000) };
+    const blank: ConsentAllows = { currency: 'AED', maxPayment: null, maxPeriod: null, limitPeriod: null };
+    expect(consentCheck(huge, blank)).toEqual({ refused: false, problems: [] });
+    expect(consentCheck(huge, { ...blank, limitPeriod: 'month' })).toEqual({ refused: false, problems: [] });
+    // One limit set still holds alone.
+    expect(consentCheck(huge, { ...blank, maxPayment: AED(500_000) })).toEqual({
+      refused: true,
+      problems: ['the per-order limit is above the bank consent’s per payment'],
+    });
+    expect(consentCheck(huge, { ...blank, maxPeriod: AED(2_000_000), limitPeriod: 'month' })).toEqual({
+      refused: true,
+      problems: ['the monthly limit is above the bank consent’s per month'],
+    });
+  });
+
   it('refuses another currency than the consent’s, flexible or not', () => {
     expect(consentCheck({ ...TERMS, consentLimits: 'flexible' }, { ...CONSENT, currency: 'USD' })).toEqual({
       refused: true,

@@ -34,11 +34,12 @@ interface SourcesTable {
   replaces_consent_id: string | null;
   consent_expires_at: Date;
   currency: string;
-  limit_period: string;
+  /** The bank's limits: each null where it set none (0122, slice 5A2). */
+  limit_period: string | null;
   /** Minor units: pg gives a bigint back as text. */
-  max_payment_minor: string | bigint;
-  max_period_minor: string | bigint;
-  max_period_payments: number;
+  max_payment_minor: string | bigint | null;
+  max_period_minor: string | bigint | null;
+  max_period_payments: number | null;
   holder_name: string;
   account_type: string;
   hint: string;
