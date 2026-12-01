@@ -445,6 +445,8 @@ describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-0
     expect(lines('handoff.waiting')).toEqual([
       expect.objectContaining({ requestId: request.id, why: 'bank_approval' }),
     ]);
+    // Its money kept while it waits: reserved, never released.
+    expect(await holdingsOf(w, request.id)).toEqual({ reservation: 'HELD', released: false });
     expect(await stoppedToldOf(w)).toEqual([]);
 
     // The business approves a consent that covers it (here open, as some banks offer): it goes, once.
@@ -452,6 +454,50 @@ describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-0
     await job.run();
     expect(await statusOf(w, request.id)).toBe('HANDED_OFF');
     expect(submitted()).toBe(1);
+  });
+
+  it('goes for a payee its listed consent names: the guard narrows to the list, never to every listed consent (5B)', async () => {
+    const { w, acting } = await ready();
+    const request = await ask(acting, w, { amount: ALLOWED() });
+    const [named] = await database
+      .as('admin')
+      .query<{ beneficiary_ref: string }>(
+        'select beneficiary_ref from suppliers.supplier_versions where org_id = $1 and beneficiary_ref is not null',
+        [w.org],
+      );
+    if (named === undefined) throw new Error('the world has no payee');
+    await consentNow(w, 'fake-consent-listed-named', {
+      kind: 'listed',
+      limit: 2,
+      beneficiaryRefs: [named.beneficiary_ref, 'fake-beneficiary-other'],
+    });
+    const { rail, submitted } = counted(w);
+
+    await handoffOf(w, rail).run();
+
+    expect(await statusOf(w, request.id)).toBe('HANDED_OFF');
+    expect(submitted()).toBe(1);
+  });
+
+  it('is voided at the approval horizon while it waits for the bank, its money given back (AT13d, 5B)', async () => {
+    const { w, acting } = await ready();
+    const request = await ask(acting, w, { amount: ALLOWED() });
+    await consentNow(w, 'fake-consent-listed-never', {
+      kind: 'listed',
+      limit: 1,
+      beneficiaryRefs: ['fake-beneficiary-other'],
+    });
+    const { rail, submitted } = counted(w);
+    const job = handoffOf(w, rail);
+    await job.run();
+    expect(await statusOf(w, request.id)).toBe('APPROVED');
+
+    clock.advanceBy(APPROVAL_HORIZON_MS + 60 * 60_000);
+    await job.run();
+
+    expect(await statusOf(w, request.id)).toBe('DENIED');
+    expect(await holdingsOf(w, request.id)).toEqual({ reservation: 'RELEASED', released: true });
+    expect(submitted()).toBe(0);
   });
 
   it('goes with no early check when no consent payees are kept, a row deleted past the app included: the bank decides (5B)', async () => {
