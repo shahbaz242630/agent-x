@@ -21,6 +21,7 @@
   "directory.orgs",
   "fake_partner.event_keys",
   "fake_partner.records",
+  "funding_sources.consent_payees",
   "funding_sources.links",
   "funding_sources.sources",
   "idempotency.keys",

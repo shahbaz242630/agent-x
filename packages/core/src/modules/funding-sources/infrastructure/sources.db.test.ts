@@ -43,6 +43,7 @@ import {
   sourcesPage,
   updateFromPartner,
 } from './sources.ts';
+import { consentPayeesOf } from './consent-payees.ts';
 import type { FundingSourcesTables } from './tables.ts';
 
 type Tables = FundingSourcesTables & OrganizationsTables & DirectoryTables & AuditTables;
@@ -676,5 +677,69 @@ describe(`what the app may do to the tables (D2-2, Postgres ${server.version})`,
     await expect(as.query('update funding_sources.links set started_by = started_by')).rejects.toThrow(
       'permission denied',
     );
+  });
+});
+
+describe(`whom each consent lets the business pay (5B, 0124, Postgres ${server.version})`, () => {
+  const payeesOf = (orgId: string, sourceId: string, consentId: string) =>
+    withTenant(app, orgId, (tx) => consentPayeesOf(tx, { orgId, sourceId, consentId }));
+
+  it('keeps the first consent’s as the source is added, and a renewal’s as a new row beside it', async () => {
+    const org = await organization();
+    const { id, state, consentId } = await linkedSource(org);
+    expect(await payeesOf(org, id, consentId)).toEqual({ kind: 'open' });
+
+    const listed = { kind: 'listed', limit: 2, beneficiaryRefs: ['fake-beneficiary-1'] } as const;
+    const renewed = await rail.bank.renew(org, state.externalRef, undefined, listed);
+    await refresh(org, id, state.externalRef);
+    await refresh(org, id, state.externalRef);
+
+    expect(await payeesOf(org, id, renewed)).toEqual(listed);
+    expect(await payeesOf(org, id, consentId)).toEqual({ kind: 'open' });
+    expect(await payeesOf(org, id, 'fake-consent-never')).toBeNull();
+  });
+
+  it('is another organisation’s to no one, and the app may only add and read it', async () => {
+    const org = await organization();
+    const other = await organization();
+    const { id, consentId } = await linkedSource(org);
+    expect(await payeesOf(other, id, consentId)).toBeNull();
+
+    await expect(
+      withTenant(app, org, (tx) =>
+        tx.updateTable('funding_sources.consent_payees').set({ kind: 'open' }).where('source_id', '=', id).execute(),
+      ),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      withTenant(app, org, (tx) =>
+        tx.deleteFrom('funding_sources.consent_payees').where('source_id', '=', id).execute(),
+      ),
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it('holds a listed consent to its limit and an open one to none, in the database itself', async () => {
+    const org = await organization();
+    const { id } = await linkedSource(org);
+    const row = (kind: 'open' | 'listed', limit: number | null, refs: string[]) =>
+      withTenant(app, org, (tx) =>
+        tx
+          .insertInto('funding_sources.consent_payees')
+          .values({
+            org_id: org,
+            source_id: id,
+            consent_id: `fake-consent-${kind}-${String(limit)}-${String(refs.length)}`,
+            kind,
+            payee_limit: limit,
+            beneficiary_refs: refs,
+            partner_changed_at: clock.now(),
+          })
+          .execute(),
+      );
+    await expect(row('listed', 1, ['a', 'b'])).rejects.toThrow(/open_lists_none/);
+    await expect(row('listed', null, [])).rejects.toThrow(/open_lists_none/);
+    await expect(row('open', 1, [])).rejects.toThrow(/open_lists_none/);
+    await expect(row('open', null, ['a'])).rejects.toThrow(/open_lists_none/);
+    await expect(row('listed', 0, [])).rejects.toThrow(/payee_limit/);
+    await expect(row('listed', 2, ['a', 'b'])).resolves.toBeDefined();
   });
 });

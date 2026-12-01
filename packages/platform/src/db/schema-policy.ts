@@ -702,6 +702,11 @@ export const SCHEMA_POLICY: SchemaPolicy = {
         "A link Agent X started with the partner (0029): the app settles it once, from the partner's own answer. A link deleted would hide a start from the day's budget; its session, partner or starter changed would point it at another's",
       columns: ['outcome', 'source_id', 'settled_at'],
     },
+    'funding_sources.consent_payees': {
+      reason:
+        'Whom each bank consent lets the business pay (0124, Phase 5 5B): added once as the partner first answers with the consent, never changed or deleted. Not sealed: the hand-off reads it to refuse early what the bank would refuse anyway; one planted widens nothing the bank allows, one deleted only drops the early check',
+      columns: [],
+    },
     'fake_partner.records': {
       reason:
         "The fake partner's own records on staging (0028): it moves a link's or a payee's state and keeps an alias; never a record deleted, nor its reference or organisation changed",

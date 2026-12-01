@@ -27,6 +27,7 @@
   {"table":"fake_partner.event_keys","name":"event_keys_pkey","definition":"PRIMARY KEY (partner)"},
   {"table":"fake_partner.records","name":"one_record_an_alias","definition":"UNIQUE (org_id, kind, alias)"},
   {"table":"fake_partner.records","name":"records_pkey","definition":"PRIMARY KEY (org_id, kind, ref)"},
+  {"table":"funding_sources.consent_payees","name":"consent_payees_pkey","definition":"PRIMARY KEY (org_id, source_id, consent_id)"},
   {"table":"funding_sources.links","name":"links_pkey","definition":"PRIMARY KEY (org_id, id)"},
   {"table":"funding_sources.sources","name":"one_source_a_link","definition":"UNIQUE (org_id, link_id)"},
   {"table":"funding_sources.sources","name":"one_source_a_reference","definition":"UNIQUE (org_id, partner, external_ref)"},
