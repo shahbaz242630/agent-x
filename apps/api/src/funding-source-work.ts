@@ -58,14 +58,27 @@ export async function asked<T>(call: () => Promise<T>): Promise<T | 'unavailable
   }
 }
 
+/** The most a partner's page may be, as 0126 keeps a renewal's (authorise_url): no longer than 2048 characters. */
+const PARTNER_PAGE_MOST = 2048;
+/** What 0126 keeps of it: printable ASCII only, no raw space or control character (`^https://[!-~]+$`). */
+const PARTNER_PAGE_CHARACTERS = /^https:\/\/[!-~]+$/;
+
 /**
  * Whether a page the partner gave may be sent to a person's browser: its own,
- * over HTTPS (the S68 audit, isPartnerPage). Anything else is told, and the
- * caller answers PARTNER_UNAVAILABLE, sending no one anywhere.
+ * over HTTPS (the S68 audit, isPartnerPage), and one Agent X can keep as given
+ * (0126's check on a renewal's page: at most 2048 printable ASCII characters,
+ * no raw space), so a page that can't be kept is refused here, never a failed
+ * write after the partner was asked. A link's page is held to the same rule.
+ * Anything else is told, and the caller answers PARTNER_UNAVAILABLE, sending no
+ * one anywhere.
  */
 export function onPartnerPage(url: string, rail: FinancialRailAdapter, log: Logger): boolean {
-  if (isPartnerPage(url, rail.authoriseOrigin)) return true;
-  log.error('funding_sources.partner_page_refused', { partner: rail.identity.partner });
+  const keepable = url.length <= PARTNER_PAGE_MOST && PARTNER_PAGE_CHARACTERS.test(url);
+  if (keepable && isPartnerPage(url, rail.authoriseOrigin)) return true;
+  log.error('funding_sources.partner_page_refused', {
+    partner: rail.identity.partner,
+    why: keepable ? 'not_its_origin' : 'not_keepable',
+  });
   return false;
 }
 
