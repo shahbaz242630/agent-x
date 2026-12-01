@@ -28,7 +28,8 @@ export const contradicts = (status: TransactionStatus, state: PaymentState): boo
  * the same verdict (SUCCEEDED and REVERSED: both contradict; FAILED and
  * CANCELLED: neither), so it is read as unproven; nor the rail, so an AANI
  * `AcceptedWithoutPosting` reads as on its way, which contradicts only a
- * failure. No word, or one no partner's vocabulary names, contradicts nothing. Once the bank agrees again, it no longer does.
+ * failure. No word, or one no partner's vocabulary names, contradicts
+ * nothing. Once the bank agrees again, it no longer does.
  * Alone, it isn't the exception list's rule: a payment marked failed (or any
  * other move that keeps no facts) keeps the bank's last word from before, which
  * may read as contradicting; the list also asks for the bank check's alert

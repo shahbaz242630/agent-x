@@ -14,7 +14,8 @@
 //   with the partner's positive proof that no payment was made (a 4xx that
 //   creates nothing: `FAILED` alone, ADR-007 §9, §11). Anything else (a timeout, no answer, 409, 429, 5xx) throws
 //   RailUnavailable: the outcome is unknown, and the caller never resends; it
-//   looks the payment up by our key, then by its status (rail map §4).
+//   looks the payment up by our instruction ID, then by its status (rail map
+//   §4).
 // - `getExecution`: the payment by our instruction ID (the rail's lookup by
 //   key), or `not_found`. A "not found" never proves non-acceptance (ADR-007
 //   §11): the caller keeps the payment UNKNOWN.

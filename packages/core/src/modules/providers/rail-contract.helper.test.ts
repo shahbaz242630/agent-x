@@ -19,6 +19,7 @@
 // - A message is verified over its raw body, or refused, never thrown for.
 import { describe, expect, it } from 'vitest';
 
+import { keptWordState } from './domain/kept-status-words.ts';
 import { type ApprovedPaymentIntent, paymentStateOf } from './domain/payments.ts';
 import type { EventHeaders } from './domain/events.ts';
 import type { FinancialRailAdapter, PayeeDetails } from './domain/rail.ts';
@@ -84,6 +85,12 @@ export function railContract(name: string, setUp: () => Promise<RailUnderContrac
       expect(answer.execution.providerStatus).not.toBe('');
       expect(['PROCESSING', 'SUCCEEDED', 'FAILED', 'UNKNOWN']).toContain(answer.execution.state);
       expect(['PROCESSING', 'SUCCEEDED', 'FAILED', 'UNKNOWN']).toContain(paymentStateOf(answer.execution));
+      // Its word is one the kept words know, so the exception list reads it later (kept-status-words.ts);
+      // with no rail and no proof named, the two readings agree.
+      expect(keptWordState(answer.execution.providerStatus)).toBeDefined();
+      if (answer.execution.rail === null && !answer.execution.noDebitProven) {
+        expect(keptWordState(answer.execution.providerStatus)).toBe(paymentStateOf(answer.execution));
+      }
     });
 
     it('answers the same instruction ID again as the first, where it takes a key: one payment, found by it', async (context) => {

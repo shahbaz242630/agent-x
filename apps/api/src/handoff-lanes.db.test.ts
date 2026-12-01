@@ -1419,11 +1419,12 @@ describe('an answer that is no acceptance (H3)', () => {
     ['in another currency', (execution: PaymentExecution) => ({ ...execution, currency: 'USD' })],
     ['of another organisation', (execution: PaymentExecution) => ({ ...execution, organizationId: 'another' })],
     [
-      'Rejected with no proof the money stayed',
+      'Rejected with no proof the money stayed, though its adapter says FAILED',
       (execution: PaymentExecution) => ({
         ...execution,
         providerStatus: 'Rejected',
-        state: 'UNKNOWN' as const,
+        // An adapter's FAILED without the proof of no debit: paymentStateOf reads it UNKNOWN.
+        state: 'FAILED' as const,
         noDebitProven: false,
       }),
     ],

@@ -278,6 +278,27 @@ describe('a payment finished by the bank’s word (E1a; rail map §4)', () => {
     });
   });
 
+  it('marks UNKNOWN one its adapter calls FAILED with no proof the money stayed: no adapter alone gives money back', async () => {
+    const { w, acting } = await ready();
+    const request = await ask(acting, w, { amount: ALLOWED() });
+    await handoffOf(w).run();
+    const failedUnproven = answering(w, (found) =>
+      found.kind === 'found'
+        ? {
+            kind: 'found',
+            execution: { ...found.execution, providerStatus: 'Rejected', state: 'FAILED', noDebitProven: false },
+          }
+        : found,
+    );
+
+    clock.advanceBy(STEP);
+    await checksOf(w, failedUnproven).run();
+
+    expect(await transactionOf(w, request.id)).toMatchObject({ status: 'UNKNOWN', providerStatus: 'Rejected' });
+    expect(await holdingsOf(w, request.id)).toEqual(HOLDS_AFTER.UNKNOWN);
+    expect(lines('payment_check.rejected_unproven')).toHaveLength(1);
+  });
+
   it.each([
     ['its reject code', 'AANI.AM04', { via: 'bank_check' }],
     [
@@ -377,7 +398,8 @@ describe('what the bank’s word can’t prove (ADR-007 §11; SEC-PTR-09)', () =
         return made.kind === 'accepted'
           ? {
               ...made,
-              execution: { ...made.execution, providerStatus: 'Rejected', state: 'UNKNOWN', rejectCode: 'AANI.FF01' },
+              // An adapter's FAILED without the proof of no debit: paymentStateOf reads it UNKNOWN.
+              execution: { ...made.execution, providerStatus: 'Rejected', state: 'FAILED', rejectCode: 'AANI.FF01' },
             }
           : made;
       },

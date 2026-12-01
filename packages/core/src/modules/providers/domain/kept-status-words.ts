@@ -7,11 +7,12 @@
 // earlier payments' words readable).
 //
 // A partner with its own words adds them here beside the standard's; a word
-// two partners share must read the same, which the test holds.
+// two partners share must read the same, which the test holds. The adapter
+// contract refuses an adapter whose words aren't here (rail-contract).
 import type { PaymentState } from './payments.ts';
 import { UAE_PAYMENT_STATUSES, uaePaymentState } from './uae-payment-status.ts';
 
-/** Each kept word, by the partner vocabulary it comes from, with the state it reads as. */
+/** Each kept word, from every partner vocabulary, with the state it reads as. */
 export const KEPT_STATUS_WORDS: readonly (readonly [string, PaymentState])[] = UAE_PAYMENT_STATUSES.map((status) => [
   status,
   uaePaymentState({ status, rail: null, noDebitProven: false }),
