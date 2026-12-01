@@ -518,7 +518,15 @@ export async function startWeb(
       outbox,
       logger,
     }),
-    tradeLicences: createTradeLicences({ database, keys, ids: uuidV7Ids, clock: systemClock, challenges, logger }),
+    tradeLicences: createTradeLicences({
+      database,
+      keys,
+      ids: uuidV7Ids,
+      clock: systemClock,
+      challenges,
+      outbox,
+      logger,
+    }),
     organizationChanges: createOrganizationChanges({
       database,
       keys,

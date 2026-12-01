@@ -13,11 +13,18 @@ import { withSignedStates } from '@agentx/core/modules/audit';
 import { createOutbox } from '@agentx/core/modules/notifications';
 import { requestOf } from '@agentx/core/modules/spend-requests';
 import { createDatabase, type Database } from '@agentx/platform/db';
-import { createTestDatabase, FixedClock, SequentialIds, type TestDatabase, testLogger } from '@agentx/testing';
+import {
+  createTestDatabase,
+  FixedClock,
+  LogCapture,
+  SequentialIds,
+  type TestDatabase,
+  testLogger,
+} from '@agentx/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
 import { bankApprovalIn } from './bank-approval.ts';
-import { ALLOWED, handoffWorld, type HandoffWorldTables, payeeRefOf } from './handoff-world.helper.test.ts';
+import { ALLOWED, handoffWorld, type HandoffWorldTables, payeeRefOf, SMALL } from './handoff-world.helper.test.ts';
 import { createMandateRegistry, type MandateRegistry } from './mandate-registry.ts';
 import { AED, keys, type World } from './mandate-world.helper.test.ts';
 import { createSpendRequestDecisions, type SpendRequestDecisions } from './spend-request-decisions.ts';
@@ -38,6 +45,7 @@ let clock: FixedClock;
 let registry: MandateRegistry;
 let decisions: SpendRequestDecisions;
 let reads: SpendRequestReads;
+let capture: LogCapture;
 
 const shared = spendWorld({
   app: () => app,
@@ -85,7 +93,8 @@ afterAll(async () => {
 beforeEach(() => {
   // The audit chain seals each event's time by the database's clock, so the tests start from now.
   clock = new FixedClock(new Date());
-  const logger = testLogger();
+  capture = new LogCapture();
+  const logger = testLogger(capture);
   registry = createMandateRegistry({ database: app, keys, ids, clock, logger });
   decisions = createSpendRequestDecisions({
     database: app,
@@ -173,10 +182,35 @@ describe('a request whose supplier the business’s bank has yet to approve says
   });
 });
 
+describe('a decision under a listed consent: its notice read after it commits, never in the supplier’s lock (4D2d)', () => {
+  /** The trips the latest decision made, in all and from the supplier's lock to its commit. */
+  const tripsOfLast = () => {
+    const line = capture
+      .lines()
+      .filter(({ event }) => event === 'spend_request.decided')
+      .at(-1);
+    return { trips: line?.trips, inLock: (line?.trips as number) - (line?.supplierLockTrip as number) + 1 };
+  };
+
+  it('makes the same trips, in all and inside the lock, as one under an open consent, and still tells', async () => {
+    const { w, acting } = await ready();
+    await consentNow(w, 'fake-consent-open-trips', { kind: 'open' });
+    await decide(acting, w, { amount: SMALL() });
+    expect(await decide(acting, w, { amount: SMALL() })).toMatchObject({ notices: [] });
+    const open = tripsOfLast();
+
+    await consentNow(w, 'fake-consent-listed-trips', OTHERS_ONLY);
+    const listed = await decide(acting, w, { amount: SMALL() });
+
+    expect(listed).toMatchObject({ request: { status: 'APPROVED' }, notices: WAITS });
+    expect(tripsOfLast()).toEqual(open);
+  });
+});
+
 describe('the notice read alone (bankApprovalIn)', () => {
   const noticeIn = (w: World, request: { supplierId: string; fundingSourceId: string }) =>
     withSignedStates(app, w.org, quiet(), (tx, states) =>
-      bankApprovalIn(tx, states, w.org, { status: 'APPROVED', ...request }),
+      bankApprovalIn(tx, states, w.org, { id: ids.next(), status: 'APPROVED', ...request }),
     );
 
   it('says nothing for a source or supplier not found, or a supplier with no payee yet (it waits for one first)', async () => {

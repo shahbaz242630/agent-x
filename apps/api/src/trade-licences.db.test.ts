@@ -18,6 +18,7 @@ import {
   type Role,
   userForSubject,
 } from '@agentx/core/modules/identity';
+import { createOutbox, type NotificationsTables } from '@agentx/core/modules/notifications';
 import { createOrganization, type OrganizationsTables } from '@agentx/core/modules/organizations';
 import { createDatabase, type Database, type IdempotentRequest, withTenant } from '@agentx/platform/db';
 import { createKeyProvider, PURPOSES } from '@agentx/platform/keys';
@@ -33,7 +34,7 @@ import {
 } from './trade-licences.ts';
 import type { SessionMember } from './use-case-work.ts';
 
-type Tables = IdentityTables & OrganizationsTables & DirectoryTables & AuditTables;
+type Tables = IdentityTables & OrganizationsTables & DirectoryTables & AuditTables & NotificationsTables;
 
 const server = inject('postgres');
 let database: TestDatabase;
@@ -146,6 +147,17 @@ const events = (org: string) =>
       .execute(),
   );
 
+/** The organisation's notices of a changed trade licence number. */
+const noticesOf = (org: string) =>
+  withTenant(app, org, (tx) =>
+    tx
+      .selectFrom('notifications.outbox')
+      .select(['kind', 'recipient_user_id', 'about_id'])
+      .where('org_id', '=', org)
+      .where('kind', '=', 'organization_trade_licence_changed')
+      .execute(),
+  );
+
 const versions = (org: string) =>
   withTenant(app, org, (tx) =>
     tx.selectFrom('organizations.trade_licences').select(['id', 'licence']).orderBy('set_at').execute(),
@@ -164,7 +176,15 @@ afterAll(async () => {
 beforeEach(() => {
   // The audit chain seals each event's time by the database's clock, so the tests start from now.
   clock = new FixedClock(new Date());
-  licences = createTradeLicences({ database: app, keys, ids, clock, challenges: challenges(), logger: testLogger() });
+  licences = createTradeLicences({
+    database: app,
+    keys,
+    ids,
+    clock,
+    challenges: challenges(),
+    outbox: createOutbox({ ids, clock, keys }),
+    logger: testLogger(),
+  });
 });
 
 describe('an admin sets the trade licence number, with a passkey (5B3c; P5-6, Rule Book §1.9)', () => {
@@ -184,6 +204,10 @@ describe('an admin sets the trade licence number, with a passkey (5B3c; P5-6, Ru
       actor_type: 'user',
       actor_id: admin.userId,
     });
+    // Every admin told, found as it is sent: one notice about the organisation, to no one person.
+    expect(await noticesOf(org)).toEqual([
+      { kind: 'organization_trade_licence_changed', recipient_user_id: null, about_id: org },
+    ]);
     expect(JSON.parse(event?.details ?? '{}')).toMatchObject({
       tradeLicence: 'CN-1234567',
       methods: PASSKEY.join(' '),
@@ -246,6 +270,7 @@ describe('an admin sets the trade licence number, with a passkey (5B3c; P5-6, Ru
 
     expect((await versions(org)).map(({ licence }) => licence)).toEqual(['CN-2222222']);
     expect(await events(org)).toHaveLength(1);
+    expect(await noticesOf(org)).toHaveLength(1);
   });
 
   it.each(['approver', 'developer', 'viewer'] as const)('refuses a %s: only an admin sets it', async (role) => {

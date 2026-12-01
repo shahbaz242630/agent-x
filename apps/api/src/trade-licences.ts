@@ -16,7 +16,9 @@
 //   admins confirming at once take turns; the same reads; the challenge
 //   consumed with a passkey (SEC-HA-12); then the new version, and
 //   `organization.trade_licence_set` on the organisation's audit chain with
-//   the number and the step-up's evidence (partner S119: everything logged).
+//   the number and the step-up's evidence (partner S119: everything logged),
+//   and `organization_trade_licence_changed` written for every admin, in the
+//   same transaction: the number goes to the bank on every payment.
 //
 // Account types: Agent X keeps no personal or organisation type yet (the
 // Personal-mode proposal, partner S113, is undecided), so no account is
@@ -24,9 +26,11 @@
 //
 // Lock order (ADR-006 §6): the idempotency key, the brake (1a), the step-up
 // challenge's session, the admin's membership (2a), the versions (a plain
-// read), the challenge consumed, the new version, then the chain head.
+// read), the challenge consumed, the new version, the chain head, then the
+// notice, a new row that waits on nothing.
 import { createAuditTrail, type SignedStates } from '@agentx/core/modules/audit';
 import { changeHashOf, type StepUpChallenges, stepUpDetails } from '@agentx/core/modules/identity';
+import type { NotificationsTables, Outbox } from '@agentx/core/modules/notifications';
 import {
   addTradeLicence,
   type OrganizationsTables,
@@ -66,7 +70,7 @@ export const TRADE_LICENCE_ROLES = ['admin'] as const;
 /** The brake two admins' confirms take turns at, so each confirms from the version standing. */
 const TRADE_LICENCE_BRAKE = 'trade-licence';
 
-type TradeLicenceTables = UseCaseTables & OrganizationsTables;
+type TradeLicenceTables = UseCaseTables & OrganizationsTables & NotificationsTables;
 type TradeLicenceTx = DatabaseTransaction<TradeLicenceTables>;
 
 /** Refused inside a trade licence's work, so its transaction ends there. */
@@ -113,6 +117,7 @@ export function createTradeLicences({
   ids,
   clock,
   challenges,
+  outbox,
   logger,
 }: {
   readonly database: Database<TradeLicenceTables>;
@@ -120,6 +125,7 @@ export function createTradeLicences({
   readonly ids: IdGenerator;
   readonly clock: Clock;
   readonly challenges: StepUpChallenges;
+  readonly outbox: Outbox;
   readonly logger: Logger;
 }): TradeLicences {
   const work = createUseCaseWork({ database, keys, ids, logger, Refusal: TradeLicenceRefused });
@@ -178,6 +184,17 @@ export function createTradeLicences({
           subject: { type: 'trade_licence', id: version.id, version: 1 },
           details: { tradeLicence: licence, ...stepUpDetails(consumed) },
         });
+        // Every admin told, the one who set it too: found as it is sent (the outbox's fan-out).
+        await outbox.add(tx, [
+          {
+            orgId: member.orgId,
+            recipientUserId: null,
+            kind: 'organization_trade_licence_changed',
+            membershipId: null,
+            role: null,
+            aboutId: member.orgId,
+          },
+        ]);
         return { status: 200, resourceId: version.id };
       });
       return setAfter(member.orgId, correlationId, done);

@@ -356,6 +356,8 @@ export function createSpendRequestReads({
   readonly logger: Logger;
 }): SpendRequestReads {
   const work = createUseCaseWork({ database, keys, ids, logger, Refusal: RequestReadRefused });
+  /** Where a request's notices are read, after its answer (bank-approval.ts, 5B3c). */
+  const noticeReading = { inOrganisation: work.inOrganisation, logger };
 
   return {
     async list(orgId, page, which, correlationId) {
@@ -440,7 +442,7 @@ export function createSpendRequestReads({
           ...denial,
         };
       });
-      return withNotices(work.inOrganisation, orgId, correlationId, found, ({ shown }) => shown.request);
+      return withNotices(noticeReading, orgId, correlationId, found, ({ shown }) => shown.request);
     },
 
     async ofAgent(orgId, agentId, requestId, correlationId) {
@@ -459,7 +461,7 @@ export function createSpendRequestReads({
           payment: await paymentIn(tx, states, orgId, read.request),
         };
       });
-      return withNotices(work.inOrganisation, orgId, correlationId, found, ({ request }) => request);
+      return withNotices(noticeReading, orgId, correlationId, found, ({ request }) => request);
     },
   };
 }

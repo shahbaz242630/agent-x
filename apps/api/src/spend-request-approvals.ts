@@ -532,6 +532,8 @@ export function createSpendRequestApprovals({
 }): SpendRequestApprovals {
   // The decisions' refusal: the request is weighed through their reads.
   const work = createUseCaseWork({ database, keys, ids, logger, Refusal: MandateRefused });
+  /** Where a request's notices are read, after its answer (bank-approval.ts, 5B3c). */
+  const noticeReading = { inOrganisation: work.inOrganisation, logger };
   const stepUps = createStepUps({ challenges, Refusal: MandateRefused });
 
   /**
@@ -659,7 +661,7 @@ export function createSpendRequestApprovals({
         const outcome = request.status === 'DENIED' ? ('rejected' as const) : ('approved' as const);
         return { outcome, request };
       });
-      return withNotices(work.inOrganisation, member.orgId, correlationId, answer, ({ request }) => request);
+      return withNotices(noticeReading, member.orgId, correlationId, answer, ({ request }) => request);
     },
   };
 }
