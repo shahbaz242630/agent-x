@@ -8,7 +8,7 @@
 // before it. A version drafted before E9 keeps none: it refuses, shown as not
 // chosen.
 import type { AuditDetails } from '@agentx/core/modules/audit';
-import { type ConsentAllows, OVER_LIMIT, type OverLimit } from '@agentx/core/modules/mandates';
+import { type ConsentAllows, mostOnePayment, OVER_LIMIT, type OverLimit } from '@agentx/core/modules/mandates';
 import { type ConsentCeiling, MANDATE_LIMIT_CODES } from '@agentx/core/modules/policies';
 import type { ReasonCode } from '@agentx/core/shared-kernel';
 import { z } from 'zod';
@@ -63,6 +63,7 @@ export const overMandateLimit = (reasons: readonly ReasonCode[]): boolean =>
 /** The bank consent an approval past the mandate's own limits may reach: per payment, and per month only when it counts by the month. */
 export const consentCeilingOf = ({ currency, maxPayment, maxPeriod, limitPeriod }: ConsentAllows): ConsentCeiling => ({
   currency,
-  maxPayment,
+  // One payment past a period's whole limit never fits, whatever the period (5A2 review).
+  maxPayment: mostOnePayment({ maxPayment, maxPeriod }),
   maxMonth: limitPeriod === 'month' ? maxPeriod : null,
 });

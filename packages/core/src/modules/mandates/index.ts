@@ -18,6 +18,7 @@ export {
 export {
   type ConsentAllows,
   consentCheck,
+  mostOnePayment,
   type MandateTerms,
   mandateTerms,
   MandateTermsRefused,

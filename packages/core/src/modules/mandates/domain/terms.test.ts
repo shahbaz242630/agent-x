@@ -3,7 +3,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { money } from '../../../shared-kernel/index.ts';
-import { type ConsentAllows, consentCheck, type MandateTerms, mandateTerms, MandateTermsRefused } from './terms.ts';
+import {
+  type ConsentAllows,
+  consentCheck,
+  type MandateTerms,
+  mandateTerms,
+  MandateTermsRefused,
+  mostOnePayment,
+} from './terms.ts';
 
 const NOW = new Date('2026-10-06T08:00:00Z');
 const AED = (minor: number) => money(BigInt(minor), 'AED');
@@ -149,8 +156,25 @@ describe('the terms against the bank consent (partner, S86–S87)', () => {
     });
     expect(consentCheck(huge, { ...blank, maxPeriod: AED(2_000_000), limitPeriod: 'month' })).toEqual({
       refused: true,
-      problems: ['the monthly limit is above the bank consent’s per month'],
+      problems: [
+        'the per-order limit is above the bank consent’s per payment',
+        'the monthly limit is above the bank consent’s per month',
+      ],
     });
+  });
+
+  it('holds one payment to a period’s whole limit, whatever the period, where that is lower (5A2 review)', () => {
+    const weekly: ConsentAllows = { currency: 'AED', maxPayment: null, maxPeriod: AED(10_000), limitPeriod: 'week' };
+    expect(consentCheck({ ...TERMS, perOrderLimit: AED(50_000) }, weekly)).toEqual({
+      refused: true,
+      problems: ['the per-order limit is above the bank consent’s per payment'],
+    });
+    expect(consentCheck({ ...TERMS, perOrderLimit: AED(10_000) }, weekly)).toMatchObject({ refused: false });
+    expect(mostOnePayment(weekly)).toEqual(AED(10_000));
+    expect(mostOnePayment({ maxPayment: AED(5_000), maxPeriod: AED(10_000) })).toEqual(AED(5_000));
+    expect(mostOnePayment({ maxPayment: AED(20_000), maxPeriod: AED(10_000) })).toEqual(AED(10_000));
+    expect(mostOnePayment({ maxPayment: AED(5_000), maxPeriod: null })).toEqual(AED(5_000));
+    expect(mostOnePayment({ maxPayment: null, maxPeriod: null })).toBeNull();
   });
 
   it('refuses another currency than the consent’s, flexible or not', () => {
