@@ -803,6 +803,7 @@ beforeAll(async () => {
       startedBy: aAdmin.membershipId,
       partner: 'fake',
       sessionRef: 'fake-renewal-sweep',
+      authoriseUrl: 'https://bank.fake-partner.invalid/authorise/fake-renewal-sweep',
       payees: [{ supplierId: a.suppliers[0] ?? '', beneficiaryRef: 'fake-beneficiary-sweep' }],
       expiresAt: new Date(now.getTime() + 15 * 60_000),
       createdAt: now,

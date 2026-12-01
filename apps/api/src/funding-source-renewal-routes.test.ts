@@ -33,6 +33,7 @@ const OPEN: RenewalRecord = {
   startedBy: STARTER,
   partner: 'fake',
   sessionRef: 'fake-renewal-1',
+  authoriseUrl: AUTHORISE_URL,
   payees: [
     { supplierId: SUPPLIER, beneficiaryRef: 'fake-beneficiary-1' },
     { supplierId: ANOTHER, beneficiaryRef: 'fake-beneficiary-2' },

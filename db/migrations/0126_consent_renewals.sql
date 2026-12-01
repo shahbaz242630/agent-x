@@ -7,7 +7,9 @@
 -- server to server, never from anything the browser brings back.
 --
 -- It names the source, the consent in force when it was started (the one the
--- new consent replaces), the member who started it, the suppliers chosen and
+-- new consent replaces), the member who started it, the partner's page the
+-- admin was sent to (a retry of the start answers it again, never asking the
+-- partner twice), the suppliers chosen and
 -- the partner's references of their payees, as sent: a renewal replaces the
 -- whole list. Linked, it names the new consent; the source itself moves to it
 -- through its signed state (0029), and the new consent's payees are kept in
@@ -32,6 +34,7 @@ CREATE TABLE funding_sources.renewals (
   started_by uuid NOT NULL,
   partner text NOT NULL CHECK (partner ~ '^[a-z][a-z0-9_]{0,31}$'),
   session_ref text NOT NULL CHECK (session_ref ~ '^[!-~]{1,128}$'),
+  authorise_url text NOT NULL CHECK (authorise_url ~ '^https://[!-~]+$' AND pg_catalog.char_length(authorise_url) <= 2048),
   supplier_ids uuid[] NOT NULL CHECK (pg_catalog.array_position(supplier_ids, NULL) IS NULL),
   beneficiary_refs text[] NOT NULL CHECK (pg_catalog.array_position(beneficiary_refs, NULL) IS NULL),
   expires_at timestamptz NOT NULL,

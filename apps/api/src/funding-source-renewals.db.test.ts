@@ -535,6 +535,48 @@ describe(`refused before anything reaches the partner (5B3b, Postgres ${server.v
 });
 
 describe(`one at a time, and the step-up bound to exactly the list (5B3b, Postgres ${server.version})`, () => {
+  /** The start sent again with its key and body, as a client's retry would: a step-up of its own, never needed. */
+  const retried = (w: World, renewals: FundingSourceRenewals, supplierIds: readonly string[], key: string) =>
+    renewals.start(
+      w.admin,
+      keyed(w.admin, RENEWAL_CONFIRM_OPERATION, key),
+      w.source,
+      { stepUpChallengeId: ids.next(), supplierIds },
+      CORRELATION,
+    );
+
+  it('replays a settled start’s answer to its retry, with its own page and no second call to the partner', async () => {
+    const { w } = await renewalWorld();
+    const [first = ''] = w.suppliers;
+    const { rail, asked } = counted(w);
+    const renewals = renewalsOf(w, rail);
+    const one = startedOf(await started(w, renewals, [first], { key: 'K-settled' }));
+    await w.rail.bank.approveRenewal(w.org, sessionOf(one.authoriseUrl));
+    expect(await refresh(w, renewals, one.renewal.id)).toMatchObject({ renewal: { outcome: 'linked' } });
+
+    // The source now stands on the new consent, so the retry's change would name another ID: never asked for.
+    const again = startedOf(await retried(w, renewals, [first], 'K-settled'));
+
+    expect(asked()).toBe(1);
+    expect(again.authoriseUrl).toBe(one.authoriseUrl);
+    expect(again.renewal).toMatchObject({ id: one.renewal.id, outcome: 'linked' });
+    expect(await renewals.list(w.org, w.source, CORRELATION)).toMatchObject({ renewals: [{ id: one.renewal.id }] });
+  });
+
+  it('replays an open start’s answer to its retry after its change moved, never RENEWAL_ALREADY_OPEN', async () => {
+    const { w } = await renewalWorld();
+    const [first = ''] = w.suppliers;
+    const { rail, asked } = counted(w);
+    const renewals = renewalsOf(w, rail);
+    const one = await started(w, renewals, [first], { key: 'K-rotated' });
+    // What the retry's change is read against moves: the bank's consent renewed as another of its own meanwhile.
+    await w.rail.bank.renew(w.org, w.state.externalRef, undefined, { kind: 'listed', limit: 2, beneficiaryRefs: [] });
+    await refreshed(w);
+
+    expect(await retried(w, renewals, [first], 'K-rotated')).toEqual(one);
+    expect(asked()).toBe(1);
+  });
+
   it('never answers a key used again for another list with the earlier list’s session (the 5B3b review)', async () => {
     const { w, refs } = await renewalWorld();
     const [first = '', second = ''] = w.suppliers;
@@ -592,7 +634,7 @@ describe(`one at a time, and the step-up bound to exactly the list (5B3b, Postgr
     expect(await noticesAbout(w)).toEqual([]);
   });
 
-  it('refuses a second while one is open; the first’s retry answers it again, the partner asked for the same session', async () => {
+  it('refuses a second while one is open; the first’s retry answers it again, the partner never asked twice', async () => {
     const { w } = await renewalWorld();
     const [first = '', second = ''] = w.suppliers;
     const { rail, asked } = counted(w);
@@ -610,7 +652,7 @@ describe(`one at a time, and the step-up bound to exactly the list (5B3b, Postgr
       CORRELATION,
     );
     expect(again).toEqual(one);
-    expect(asked()).toBe(2);
+    expect(asked()).toBe(1);
     expect(await noticesAbout(w)).toEqual(['consent_renewal_started']);
   });
 
