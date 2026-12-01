@@ -158,6 +158,19 @@ describe('a request whose supplier the business’s bank has yet to approve says
 
     expect(denied).toMatchObject({ request: { status: 'DENIED' }, notices: [] });
   });
+
+  it('says nothing of a request ended for the very supplier the bank has yet to approve: a duplicate order denied', async () => {
+    const { w, acting } = await ready();
+    await consentNow(w, 'fake-consent-listed-duplicate', OTHERS_ONLY);
+    const first = await decide(acting, w, { amount: ALLOWED(), orderReference: 'INV-5B3C-TWICE' });
+
+    const again = await decide(acting, w, { amount: ALLOWED(), orderReference: 'INV-5B3C-TWICE' });
+
+    expect(first).toMatchObject({ request: { status: 'APPROVED' }, notices: WAITS });
+    expect(again).toMatchObject({ request: { status: 'DENIED' }, notices: [] });
+    if (again.outcome !== 'decided') throw new Error('not decided');
+    expect(await noticesOf(w, acting.agentId, again.request.id)).toEqual({ own: [], shown: [] });
+  });
 });
 
 describe('the notice read alone (bankApprovalIn)', () => {
