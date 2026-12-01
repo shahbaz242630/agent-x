@@ -102,6 +102,7 @@ describe('confirming a link, server to server (D1-1)', () => {
       statusChangedAt: START,
       consentExpiresAt: new Date(START.getTime() + 365 * DAY_MS),
       controls: USUAL_CONTROLS,
+      payees: { kind: 'open' },
       summary: { holderName: 'Jasmine AI FZ-LLC', accountType: 'sme', currency: 'AED', hint: 'AE…6026' },
     });
     expect(consentId).toBe('fake-consent-00000000-0000-7000-8000-000000000003');

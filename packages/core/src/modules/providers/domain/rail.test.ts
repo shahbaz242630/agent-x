@@ -2,7 +2,7 @@
 // the partner's own, over HTTPS, naming no one's credentials.
 import { describe, expect, it } from 'vitest';
 
-import { isPartnerPage, limitsInAccountCurrency } from './rail.ts';
+import { isPartnerPage, limitsInAccountCurrency, payeeCovered } from './rail.ts';
 
 const ORIGIN = 'https://bank.partner.example';
 
@@ -45,5 +45,15 @@ describe('limitsInAccountCurrency (the S68 audit)', () => {
 
   it('compares the codes exactly: a lower-case one from an adapter fails safe', () => {
     expect(limitsInAccountCurrency({ summary, controls: { ...controls, currency: 'usd' } })).toBe(false);
+  });
+});
+
+describe('payeeCovered: whom a consent lets the business pay (5B, plan F2)', () => {
+  it('covers any payee when open, and only those it lists when listed', () => {
+    expect(payeeCovered({ kind: 'open' }, 'fake-beneficiary-1')).toBe(true);
+    const listed = { kind: 'listed', limit: 10, beneficiaryRefs: ['fake-beneficiary-1'] } as const;
+    expect(payeeCovered(listed, 'fake-beneficiary-1')).toBe(true);
+    expect(payeeCovered(listed, 'fake-beneficiary-2')).toBe(false);
+    expect(payeeCovered({ kind: 'listed', limit: 1, beneficiaryRefs: [] }, 'fake-beneficiary-1')).toBe(false);
   });
 });

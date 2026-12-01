@@ -641,6 +641,7 @@
   "suppliers.bank.formWaiting": "The bank partner doesn't have the details yet. Finish on its page, then check again.",
   "suppliers.bank.registered": "The bank partner has the new bank details. Confirm them under New bank details waiting to start the 24-hour cooling-off.",
   "suppliers.bank.failed.invalid_details": "The bank partner couldn't use these bank details, so nothing was changed. Check them with the supplier by phone and try again.",
+  "suppliers.bank.failed.account_blocked": "The supplier's bank says this account is blocked, so nothing was changed. Ask the supplier by phone for another account.",
   "suppliers.bank.failed.expired": "The bank partner's page closed before the details were entered, so nothing was changed. Start again.",
   "suppliers.bank.failed.unknown": "The bank partner refused these bank details without saying why, so nothing was changed.",
   "suppliers.verify.title": "Verify",

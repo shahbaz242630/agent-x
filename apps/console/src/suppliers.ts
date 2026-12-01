@@ -57,7 +57,7 @@ export interface Registration {
   readonly nameCheck: NameCheck | null;
   readonly maskedName: string | null;
   readonly payeeHint: string | null;
-  readonly failure: 'invalid_details' | 'expired' | 'unknown' | null;
+  readonly failure: 'invalid_details' | 'account_blocked' | 'expired' | 'unknown' | null;
   readonly form: { readonly url: string; readonly expiresAt: string } | null;
 }
 

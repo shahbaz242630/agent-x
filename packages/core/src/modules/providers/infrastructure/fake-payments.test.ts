@@ -191,6 +191,48 @@ describe('what the rail refuses before making anything', () => {
     expect(refused).toEqual({ kind: 'refused', code: FAKE_REJECT_CODES.overLimit });
   });
 
+  it('pays only the payees a listed consent names, refusing any other before a debit; a renewal names them anew (5B)', async () => {
+    const clock = new FixedClock(START);
+    const rail = createFakeRail({ clock, ids: new SequentialIds() });
+    const session = await rail.startSourceLink({ organizationId: ORG, linkId: LINK });
+    const listed = { kind: 'listed', limit: 2, beneficiaryRefs: ['fake-payee-1'] } as const;
+    const consentId = await rail.bank.approve(ORG, session.sessionRef, ACCOUNT, { payees: listed });
+    const second = '0199a0f0-0000-7000-8000-00000000f0f3';
+
+    expect((await rail.submitApprovedIntent(intentOf(consentId))).kind).toBe('accepted');
+    expect(
+      await rail.submitApprovedIntent(intentOf(consentId, { instructionId: second, beneficiaryRef: 'fake-payee-2' })),
+    ).toEqual({ kind: 'refused', code: FAKE_REJECT_CODES.payeeNotInConsent });
+
+    const source = await rail.confirmSourceLink({ organizationId: ORG, linkId: LINK });
+    if (source.kind !== 'linked') throw new Error(`not linked: ${source.kind}`);
+    expect(source.source.payees).toEqual(listed);
+    const both = { ...listed, beneficiaryRefs: ['fake-payee-1', 'fake-payee-2'] };
+    const renewed = await rail.bank.renew(ORG, source.source.externalRef, undefined, both);
+    expect(
+      (await rail.submitApprovedIntent(intentOf(renewed, { instructionId: second, beneficiaryRef: 'fake-payee-2' })))
+        .kind,
+    ).toBe('accepted');
+    // A renewal naming no payees keeps the listed ones: the first payee is still paid, the second refused again.
+    const kept = await rail.bank.renew(ORG, source.source.externalRef);
+    expect(
+      await rail.submitApprovedIntent(
+        intentOf(kept, { instructionId: '0199a0f0-0000-7000-8000-00000000f0f4', beneficiaryRef: 'fake-payee-3' }),
+      ),
+    ).toEqual({ kind: 'refused', code: FAKE_REJECT_CODES.payeeNotInConsent });
+    // A bank takes no more payees than its limit, and a listed consent at least one.
+    const another = await rail.startSourceLink({ organizationId: ORG, linkId: '0199a0f0-0000-7000-8000-00000000f0f5' });
+    await expect(
+      rail.bank.approve(ORG, another.sessionRef, ACCOUNT, { payees: { ...listed, limit: 0 } }),
+    ).rejects.toThrow('at least one payee');
+    await expect(
+      rail.bank.approve(ORG, another.sessionRef, ACCOUNT, { payees: { ...listed, beneficiaryRefs: ['a', 'b', 'c'] } }),
+    ).rejects.toThrow('at most 2 payees');
+    await expect(
+      rail.bank.renew(ORG, source.source.externalRef, undefined, { ...both, beneficiaryRefs: ['a', 'b', 'c'] }),
+    ).rejects.toThrow('at most 2 payees');
+  });
+
   it('refuses a consent not the organisation’s, not in use, in another currency or below the amount', async () => {
     const { rail, consentId } = await linked();
     const refusedFor = (intent: ApprovedPaymentIntent) =>

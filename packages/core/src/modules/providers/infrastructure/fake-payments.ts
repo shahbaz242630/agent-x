@@ -12,8 +12,9 @@
 // - The consent must be the organisation's, in use (Authorized), in the
 //   payment's currency, not past its expiry, and within its per-payment
 //   limit, the amount above nothing; otherwise the rail refuses with a 4xx
-//   that creates nothing (a code, no record). Not checked by the fake: the
-//   payee (it keeps no index of its references) and the consent's limits per
+//   that creates nothing (a code, no record); a listed consent (5B) refuses a
+//   payee it doesn't list. Not checked by the fake: whether the payee is
+//   registered (it keeps no index of its references) and the consent's limits per
 //   period (it keeps no index of payments by consent); the free sandboxes
 //   check both before Phase 5.
 // - What the rail answers is chosen by the amount's fils, so anyone can show
@@ -35,6 +36,7 @@ import type {
   PaymentExecution,
   SubmissionResult,
 } from '../domain/payments.ts';
+import { payeeCovered } from '../domain/rail.ts';
 import { availabilityOf } from '../domain/uae-consent.ts';
 import { type UaePaymentStatus, uaePaymentState } from '../domain/uae-payment-status.ts';
 import type { FakeRecord, FakeRecords, PaymentBody } from './fake-records.ts';
@@ -54,6 +56,8 @@ export const FAKE_REJECT_CODES = {
   overLimit: 'AANI.AM02',
   /** A rejection after the account was debited: proves nothing. */
   afterDebit: 'AANI.FF01',
+  /** The payee isn't one the consent lists (5B): the bank refuses it before any debit. */
+  payeeNotInConsent: 'Consent.BeneficiaryNotInConsent',
 } as const;
 
 /** What the amount's fils ask of the fake (decision 5): a payment made keeps the one it was made by. */
@@ -131,6 +135,10 @@ export function createFakePayments({ clock }: { readonly clock: Clock }): FakePa
       availabilityOf(source.body.status) === 'ACTIVE' &&
       clock.now() < new Date(source.body.expiresAt);
     if (!inUse) return FAKE_REJECT_CODES.consent;
+    // A listed consent pays only the payees the bank approved in it (5B); one kept before 5B is open.
+    if (!payeeCovered(source.body.payees ?? { kind: 'open' }, intent.beneficiaryRef)) {
+      return FAKE_REJECT_CODES.payeeNotInConsent;
+    }
     const { currency, maxPaymentMinor, maxPeriodMinor } = source.body.controls;
     if (currency !== intent.currency) return FAKE_REJECT_CODES.consent;
     // A consent with no limit per payment (5A2) holds none here; the rest of the bank's checks still run.

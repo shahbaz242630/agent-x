@@ -411,7 +411,7 @@
   {"table":"suppliers.beneficiary_registrations","name":"a_reference_or_a_failure","expression":"((beneficiary_ref IS NULL) OR (failure IS NULL))"},
   {"table":"suppliers.beneficiary_registrations","name":"beneficiary_registrations_beneficiary_ref_check","expression":"(beneficiary_ref ~ '^[!-~]{1,128}$'::text)"},
   {"table":"suppliers.beneficiary_registrations","name":"beneficiary_registrations_created_at_check","expression":"isfinite(created_at)"},
-  {"table":"suppliers.beneficiary_registrations","name":"beneficiary_registrations_failure_check","expression":"(failure = ANY (ARRAY['invalid_details'::text, 'expired'::text, 'unknown'::text]))"},
+  {"table":"suppliers.beneficiary_registrations","name":"beneficiary_registrations_failure_check","expression":"(failure = ANY (ARRAY['invalid_details'::text, 'account_blocked'::text, 'expired'::text, 'unknown'::text]))"},
   {"table":"suppliers.beneficiary_registrations","name":"beneficiary_registrations_masked_name_check","expression":"(((char_length(masked_name) >= 1) AND (char_length(masked_name) <= 140)) AND (masked_name !~ '[[:cntrl:]]'::text))"},
   {"table":"suppliers.beneficiary_registrations","name":"beneficiary_registrations_name_check_check","expression":"(name_check = ANY (ARRAY['match'::text, 'partial'::text, 'no_match'::text, 'unavailable'::text]))"},
   {"table":"suppliers.beneficiary_registrations","name":"beneficiary_registrations_partner_check","expression":"(partner ~ '^[a-z][a-z0-9_]{0,31}$'::text)"},

@@ -46,6 +46,7 @@ export {
   type BeneficiaryRoute,
   type BeneficiaryState,
   type ConsentControls,
+  type ConsentPayees,
   type FinancialRailAdapter,
   type FundingSourceState,
   isPartnerPage,
@@ -53,6 +54,7 @@ export {
   type LinkContext,
   type LinkOutcome,
   PARTNER_NAME,
+  payeeCovered,
   type PartnerIdentity,
   type PartnerLinkSession,
   type PayeeDetails,
@@ -77,6 +79,7 @@ export {
   USUAL_CONTROLS,
 } from './infrastructure/fake-rail.ts';
 export { type RailAccount, SANDBOX_ACCOUNTS } from './infrastructure/sandbox-accounts.ts';
+export { BLOCKED_IBAN } from './infrastructure/fake-payees.ts';
 export {
   FAKE_EVENT_WINDOW_MS,
   FAKE_SIGNATURE_HEADER,

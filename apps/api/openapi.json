@@ -3197,6 +3197,7 @@
                 "type": "string",
                 "enum": [
                   "invalid_details",
+                  "account_blocked",
                   "expired",
                   "unknown"
                 ]

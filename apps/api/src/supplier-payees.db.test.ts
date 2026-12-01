@@ -10,7 +10,13 @@ import type { DirectoryTables } from '@agentx/core/modules/directory';
 import { addMembership, type IdentityTables, type Role, userForSubject } from '@agentx/core/modules/identity';
 import type { LimitReservationsTables } from '@agentx/core/modules/limit-reservations';
 import { createOrganization, type OrganizationsTables } from '@agentx/core/modules/organizations';
-import { createFakeRail, type FakeRail, RailUnavailable, SANDBOX_ACCOUNTS } from '@agentx/core/modules/providers';
+import {
+  BLOCKED_IBAN,
+  createFakeRail,
+  type FakeRail,
+  RailUnavailable,
+  SANDBOX_ACCOUNTS,
+} from '@agentx/core/modules/providers';
 import type { SpendRequestsTables } from '@agentx/core/modules/spend-requests';
 import {
   confirmPayeeChange,
@@ -1040,6 +1046,16 @@ describe(`registering a payee with its details passed through (E2-2d, Postgres $
       answered(await passThrough(admin, id, { key: 'one-key', using: refusing }), 'started').registration,
     ).toMatchObject({ id: refused.registration.id, status: 'FAILED' });
     expect(await passThrough(admin, id, { key: 'one-key', iban: ibanOf(OTHER) })).toEqual({ outcome: 'conflict' });
+  });
+
+  it('ends one whose account its bank says is blocked FAILED, account_blocked, kept as the reason (5B)', async () => {
+    const org = await organization();
+    const admin = await member(org, 'admin');
+    const id = await added(admin);
+
+    const blocked = answered(await passThrough(admin, id, { key: 'blocked-key', iban: BLOCKED_IBAN }), 'started');
+
+    expect(blocked.registration).toMatchObject({ status: 'FAILED', failure: 'account_blocked' });
   });
 
   it('AG7 a removal ends its starter’s registrations left UNKNOWN, a form’s and one passed through, and no one else’s', async () => {
