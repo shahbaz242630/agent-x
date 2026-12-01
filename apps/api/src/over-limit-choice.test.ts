@@ -60,6 +60,10 @@ describe('the over-limit choice (decision 23)', () => {
       limitPeriod: 'week',
     } as const;
     expect(consentCeilingOf(weekly)).toEqual({ currency: 'AED', maxPayment: money(1_000_000n, 'AED'), maxMonth: null });
+    // Both set, the period's whole limit lower: that bounds one payment.
+    expect(consentCeilingOf({ ...weekly, maxPayment: money(2_000_000n, 'AED') })).toMatchObject({
+      maxPayment: money(1_000_000n, 'AED'),
+    });
     expect(consentCeilingOf({ ...weekly, maxPeriod: null, limitPeriod: null })).toEqual({
       currency: 'AED',
       maxPayment: null,

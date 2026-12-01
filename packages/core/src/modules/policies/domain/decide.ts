@@ -396,6 +396,7 @@ export function decisionFacts(input: DecisionInput): Readonly<Record<string, str
     organizationCapChosen: input.organizationCapChosen,
     // From E9 (decision 23): what the version chose over its limits, and the consent an approval past them may reach.
     overLimit: input.mandate?.overLimit ?? null,
+    // The most one payment may be under the consent (since 5A2 the lower of its limit per payment and a period's).
     consentMaxPayment: moneyText(input.consent?.maxPayment ?? null),
     consentMaxMonth: moneyText(input.consent?.maxMonth ?? null),
     // From 5A2: the consent's currency only where it sets no limit per payment (that limit's money names it otherwise).
