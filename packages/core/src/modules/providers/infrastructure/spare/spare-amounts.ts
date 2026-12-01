@@ -26,8 +26,8 @@ export function decimalOf(amountMinor: bigint, currency: string): string | undef
   return SPARE_AMOUNT.test(decimal) ? decimal : undefined;
 }
 
-/** Canada's English writes a date as ISO 8601 does, `YYYY-MM-DD`: the form Spare's dates take. */
-const DAY_FORMAT = new Intl.DateTimeFormat('en-CA', {
+/** The parts of a date in the UAE: each read by its name, so no locale's order or separators matter. */
+const DAY_PARTS = new Intl.DateTimeFormat('en-US', {
   timeZone: DEFAULT_TIME_ZONE,
   year: 'numeric',
   month: '2-digit',
@@ -39,4 +39,10 @@ const DAY_FORMAT = new Intl.DateTimeFormat('en-CA', {
  * `executionDate` must be today or later at Spare, and "today" for a business
  * in Dubai is its own, not UTC's (between 20:00 and 24:00 UTC they differ).
  */
-export const uaeDayOf = (at: Date): string => DAY_FORMAT.format(at);
+export function uaeDayOf(at: Date): string {
+  const parts = Object.fromEntries(DAY_PARTS.formatToParts(at).map(({ type, value }) => [type, value])) as Record<
+    'year' | 'month' | 'day',
+    string
+  >;
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}

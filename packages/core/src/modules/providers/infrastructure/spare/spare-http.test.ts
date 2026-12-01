@@ -208,6 +208,11 @@ describe('a call to Spare and what its answer means (research §9)', () => {
     expect(refusedBeforeCreating({ status: 422, code: 'failed_precondition' })).toBe(true);
     expect(refusedBeforeCreating({ status: 409, code: 'already_exists' })).toBe(false);
     expect(refusedBeforeCreating({ status: 409, code: 'failed_precondition' })).toBe(false);
+    for (const status of [401, 403, 404, 408, 413, 423, 425]) {
+      for (const code of ['invalid_argument', 'failed_precondition']) {
+        expect(refusedBeforeCreating({ status, code })).toBe(false);
+      }
+    }
     expect(refusedBeforeCreating({ status: 429, code: 'invalid_argument' })).toBe(false);
     expect(refusedBeforeCreating({ status: 429, code: 'resource_exhausted' })).toBe(false);
     expect(refusedBeforeCreating({ status: 500, code: 'invalid_argument' })).toBe(false);

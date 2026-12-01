@@ -466,6 +466,12 @@ describe('paying through Spare: a debit on the mandate (research §3, §4)', () 
       { status: 409, code: 'already_exists' },
       { status: 409, code: 'failed_precondition' },
       { status: 429, code: 'invalid_argument' },
+      { status: 403, code: 'invalid_argument' },
+      { status: 403, code: 'failed_precondition' },
+      { status: 404, code: 'invalid_argument' },
+      { status: 404, code: 'failed_precondition' },
+      { status: 408, code: 'invalid_argument' },
+      { status: 408, code: 'failed_precondition' },
       { status: 429, code: 'resource_exhausted' },
       { status: 403, code: 'permission_denied' },
     ] as const) {

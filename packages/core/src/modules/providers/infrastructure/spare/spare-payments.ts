@@ -145,6 +145,7 @@ export function createSparePayments({ http, records, clock, mandateOf }: SparePa
     async submit(intent: ApprovedPaymentIntent): Promise<SubmissionResult> {
       const { organizationId, instructionId, accountConsentId, beneficiaryRef, amountMinor, currency } = intent;
       // Never sent twice from here: an instruction already at Spare answers as it was taken (ADR-007 §10).
+      // Read then add is not atomic: it relies on the hand-off's per-instruction lock; 5F's table must reserve the row before the POST.
       const sent = await records.get('instruction', organizationId, instructionId);
       if (sent !== undefined) {
         return {

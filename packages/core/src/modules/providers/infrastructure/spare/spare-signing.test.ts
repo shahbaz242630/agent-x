@@ -79,5 +79,9 @@ describe("amounts and days as Spare's wire takes them", () => {
     expect(uaeDayOf(new Date('2026-12-01T19:59:59Z'))).toBe('2026-12-01');
     expect(uaeDayOf(new Date('2026-12-01T20:00:00Z'))).toBe('2026-12-02');
     expect(uaeDayOf(new Date('2026-12-31T23:00:00Z'))).toBe('2027-01-01');
+    // Dubai's midnight is 20:00 UTC: a millisecond either side, and the form exactly YYYY-MM-DD.
+    expect(uaeDayOf(new Date('2027-03-04T19:59:59.999Z'))).toBe('2027-03-04');
+    expect(uaeDayOf(new Date('2027-03-04T20:00:00.000Z'))).toBe('2027-03-05');
+    expect(uaeDayOf(new Date('2027-03-04T20:00:00.000Z'))).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });

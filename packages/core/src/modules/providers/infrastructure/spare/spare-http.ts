@@ -201,15 +201,14 @@ export function dataOf(answer: SpareAnswer): unknown {
 
 /**
  * Whether Spare refused a write before creating anything (its error codes,
- * Spare's docs quickstart/error-codes): a 4xx naming the request as wrong
- * (`invalid_argument`) or the state as not allowing it (`failed_precondition`,
- * as a consent's limits are refused at schedule). Anything else, 409 and 429
- * among them, proves nothing either way.
+ * Spare's docs quickstart/error-codes): a 400 or 422 naming the request as
+ * wrong (`invalid_argument`) or the state as not allowing it
+ * (`failed_precondition`, as a consent's limits are refused at schedule).
+ * An allow-list: any other status (403, 404, 408, 409, 429...) proves nothing
+ * whatever code it carries, and our own 401/403/429 must never reach the
+ * hand-off as a refusal (handoff.ts), so they stay unknown: RailUnavailable.
  */
+const REFUSING_STATUSES: ReadonlySet<number> = new Set([400, 422]);
+
 export const refusedBeforeCreating = ({ status, code }: { readonly status: number; readonly code: string }): boolean =>
-  status >= 400 &&
-  status < 500 &&
-  // A 409 or 429 proves nothing whatever code it carries: Spare may be working on the call, or did it.
-  status !== 409 &&
-  status !== 429 &&
-  (code === 'invalid_argument' || code === 'failed_precondition');
+  REFUSING_STATUSES.has(status) && (code === 'invalid_argument' || code === 'failed_precondition');
