@@ -33,6 +33,8 @@ export interface NewRenewal {
   readonly partner: string;
   /** The partner's session for it. */
   readonly sessionRef: string;
+  /** The partner's page for it, as the start answered it: a retry answers it again, never asking the partner. */
+  readonly authoriseUrl: string;
   /** Every supplier the new consent is to name: a renewal replaces the whole list. */
   readonly payees: readonly RenewalPayee[];
   readonly expiresAt: Date;
@@ -73,6 +75,7 @@ export async function addRenewal(tx: RenewalsTransaction, renewal: NewRenewal): 
       started_by: renewal.startedBy,
       partner: renewal.partner,
       session_ref: renewal.sessionRef,
+      authorise_url: renewal.authoriseUrl,
       supplier_ids: renewal.payees.map((payee) => payee.supplierId),
       beneficiary_refs: renewal.payees.map((payee) => payee.beneficiaryRef),
       expires_at: renewal.expiresAt,
@@ -88,6 +91,7 @@ const COLUMNS = [
   'started_by',
   'partner',
   'session_ref',
+  'authorise_url',
   'supplier_ids',
   'beneficiary_refs',
   'expires_at',
@@ -113,6 +117,7 @@ function renewalFrom(row: RenewalRow): RenewalRecord {
     startedBy: row.started_by,
     partner: row.partner,
     sessionRef: row.session_ref,
+    authoriseUrl: row.authorise_url,
     payees: row.supplier_ids.map((supplierId, index) => ({
       supplierId,
       beneficiaryRef: row.beneficiary_refs[index] ?? '',

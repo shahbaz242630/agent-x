@@ -98,6 +98,7 @@
   {"table":"funding_sources.renewals","name":"one_payee_a_supplier","expression":"((cardinality(supplier_ids) = cardinality(beneficiary_refs)) AND ((cardinality(supplier_ids) >= 1) AND (cardinality(supplier_ids) <= 500)))"},
   {"table":"funding_sources.renewals","name":"renewal_expires_after_it_was_made","expression":"((expires_at > created_at) AND isfinite(expires_at))"},
   {"table":"funding_sources.renewals","name":"renewal_settled_once_with_its_end","expression":"(((outcome IS NULL) AND (settled_at IS NULL) AND (consent_id IS NULL)) OR ((outcome = 'linked'::text) AND (settled_at IS NOT NULL) AND (consent_id IS NOT NULL)) OR ((outcome = ANY (ARRAY['rejected'::text, 'expired'::text, 'unknown'::text])) AND (settled_at IS NOT NULL) AND (consent_id IS NULL)))"},
+  {"table":"funding_sources.renewals","name":"renewals_authorise_url_check","expression":"((authorise_url ~ '^https://[!-~]+$'::text) AND (char_length(authorise_url) <= 2048))"},
   {"table":"funding_sources.renewals","name":"renewals_beneficiary_refs_check","expression":"(array_position(beneficiary_refs, NULL::text) IS NULL)"},
   {"table":"funding_sources.renewals","name":"renewals_consent_id_check","expression":"(consent_id ~ '^[!-~]{1,128}$'::text)"},
   {"table":"funding_sources.renewals","name":"renewals_outcome_check","expression":"(outcome = ANY (ARRAY['linked'::text, 'rejected'::text, 'expired'::text, 'unknown'::text]))"},

@@ -75,6 +75,8 @@ interface RenewalsTable {
   started_by: string;
   partner: string;
   session_ref: string;
+  /** The partner's page the admin was sent to, held to its own origin when the renewal was started. */
+  authorise_url: string;
   /** The suppliers chosen, and their payees' references as sent, one for one. */
   supplier_ids: string[];
   beneficiary_refs: string[];

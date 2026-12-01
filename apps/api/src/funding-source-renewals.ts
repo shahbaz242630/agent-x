@@ -29,7 +29,10 @@
 //    moved meanwhile), the step-up used for exactly this list, the renewal
 //    added (one open a source, checked under the source's lock, 0126's key
 //    behind it), an event on the source's chain and a notice to every admin.
-//    201 with the partner's page.
+//    201 with the partner's page, kept with the renewal. A retry with a key
+//    that holds an answer replays it before anything else, the renewal's own
+//    kept page with it, and never asks the partner (the 5B3b review: a retry
+//    after the consent moved would otherwise open a session nothing keeps).
 //    A step-up refused after the partner was asked leaves a session at the
 //    partner nobody is sent to: no money moves without the bank's approval,
 //    and it lapses.
@@ -346,6 +349,52 @@ export function createFundingSourceRenewals({
     return { startedBy, found, payees, changeHash, renewalId };
   };
 
+  /** The early check's plan, thrown out of a write whose key no request holds yet, so nothing of the write is kept. */
+  class FirstWithKey extends Error {
+    readonly plan: Awaited<ReturnType<typeof renewalPlan>>;
+
+    constructor(plan: Awaited<ReturnType<typeof renewalPlan>>) {
+      super('the first request with its key');
+      this.name = 'FirstWithKey';
+      this.plan = plan;
+    }
+  }
+
+  /**
+   * The start's early check, run inside a write as the start's own would be (its key claimed first), then undone: a
+   * key holding an answer replays it (`replayed`), another request's key its refusal (`conflict`, `busy`), a refused
+   * check its refusal; the first request with the key gets the plan, with nothing kept.
+   */
+  const earlyOrReplay = async (
+    member: SessionMember,
+    idempotent: IdempotentRequest,
+    correlationId: string,
+    asking: Parameters<typeof renewalPlan>[3],
+  ) => {
+    try {
+      return await work.write(member, idempotent, correlationId, async (tx, states) => {
+        throw new FirstWithKey(await renewalPlan(tx, states, member, asking, 'share'));
+      });
+    } catch (error) {
+      if (error instanceof FirstWithKey) return error.plan;
+      throw error;
+    }
+  };
+
+  /** A start's answer: the renewal its key names, with the partner's page it was started with, as kept. */
+  const startedAnswer = async (
+    orgId: string,
+    sourceId: string,
+    renewalId: string,
+    correlationId: string,
+  ): Promise<RenewalStartWrite> => {
+    const read = await work.answered(orgId, correlationId, (tx) =>
+      renewalIn(tx, { orgId, sourceId, id: renewalId }, 'share'),
+    );
+    if (read.outcome === 'refused') return read;
+    return { outcome: 'started', renewal: read, authoriseUrl: read.authoriseUrl };
+  };
+
   /** The partner's session for the renewal, on its own page; or why not, with nothing started there. */
   const sessionFor = async (
     partnerRail: FinancialRailAdapter,
@@ -493,11 +542,11 @@ export function createFundingSourceRenewals({
       if ('outcome' in partnerRail) return partnerRail;
       const named = supplierIds.map((id) => id.toLowerCase());
       const asking = { sourceId, supplierIds: named, idempotent };
-      // Checked before the partner is asked, so a renewal that would be refused opens no session there.
-      const early = await work.answered(member.orgId, correlationId, (tx, states) =>
-        renewalPlan(tx, states, member, asking, 'share'),
-      );
-      if ('outcome' in early) return early;
+      const answer = (resourceId: string) => startedAnswer(member.orgId, sourceId, resourceId, correlationId);
+      // Before the partner is asked: a key answered already replays that answer, nothing asked of the partner (the
+      // 5B3b review); a renewal that would be refused opens no session there.
+      const early = await earlyOrReplay(member, idempotent, correlationId, asking);
+      if ('outcome' in early) return isUnwritten(early) ? early : answer(early.result.resourceId);
       const { renewalId } = early;
       const log = logger.child({ correlationId, orgId: member.orgId });
       const session = await sessionFor(
@@ -529,6 +578,7 @@ export function createFundingSourceRenewals({
             startedBy: plan.startedBy,
             partner,
             sessionRef: session.sessionRef,
+            authoriseUrl: session.authoriseUrl,
             payees: plan.payees,
             expiresAt: session.expiresAt,
             createdAt: clock.now(),
@@ -546,11 +596,8 @@ export function createFundingSourceRenewals({
         return { status: 201, resourceId: renewalId };
       });
       if (isUnwritten(done)) return done;
-      const read = await work.answered(member.orgId, correlationId, (tx) =>
-        renewalIn(tx, { orgId: member.orgId, sourceId, id: done.result.resourceId }, 'share'),
-      );
-      if (read.outcome === 'refused') return read;
-      return { outcome: 'started', renewal: read, authoriseUrl: session.authoriseUrl };
+      // A request with the key answered meanwhile replays its renewal, whose page is its own, never this call's.
+      return answer(done.result.resourceId);
     },
 
     async refresh(member, idempotent, sourceId, renewalId, correlationId) {
