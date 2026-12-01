@@ -348,6 +348,29 @@ describe(`a new list of suppliers approved at the bank (5B3b, Postgres ${server.
     expect(await holdingsOf(w, request.id)).toEqual({ reservation: 'RELEASED', released: true });
   });
 
+  it('answers a refresh crossing another as the first left it: settled once, nothing recorded twice', async () => {
+    const { w } = await renewalWorld();
+    const renewals = renewalsOf(w);
+    const { renewal, authoriseUrl } = startedOf(await started(w, renewals, [w.suppliers[0] ?? '']));
+    await w.rail.bank.approveRenewal(w.org, sessionOf(authoriseUrl));
+    // The second refresh finds the renewal open and asks the partner; meanwhile the first settles it.
+    const crossing = railWith(w, {
+      confirmSourceLink: async (input) => {
+        await refresh(w, renewals, renewal.id);
+        return w.rail.confirmSourceLink(input);
+      },
+    });
+
+    expect(await refresh(w, renewalsOf(w, crossing), renewal.id)).toMatchObject({
+      outcome: 'refreshed',
+      renewal: { outcome: 'linked' },
+    });
+    expect((await renewalEvents(w)).map((event) => event.action)).toEqual([
+      'funding_source.renewal_started',
+      'funding_source.renewal_approved',
+    ]);
+  });
+
   it('settles one the bank let run out, or the partner doesn’t know, as such; another may then start', async () => {
     const { w } = await renewalWorld();
     const [first = ''] = w.suppliers;
