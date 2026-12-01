@@ -7,6 +7,8 @@
 // change the consent-expiry choice, in the API's `consent_expiry` words with
 // none picked. Neither asks a passkey of the API today; if it ever does, the
 // shared step-up takes it (ask). Buttons show by role; the API checks again.
+// For a consent that lists the suppliers it lets the business pay, which ones
+// and sending the bank a new list (5B4, source-renewal.tsx).
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
@@ -19,6 +21,7 @@ import { ask, changeAt } from '../step-up.ts';
 import { t } from '../text.ts';
 import { Said, useChange } from './change.tsx';
 import { Loading, NotShown, Retry } from './failed.tsx';
+import { BankApproval } from './source-renewal.tsx';
 
 /** The account's facts, as the API gives them. */
 function Facts({ source }: { readonly source: Source }) {
@@ -157,6 +160,7 @@ function SourceShown({ source }: { readonly source: Source }) {
       {!admin && <p className="muted">{t('sources.viewOnly')}</p>}
       {admin && source.status !== 'ENDED' && <Refresh source={source} />}
       <ConsentExpiry source={source} />
+      <BankApproval source={source} />
     </>
   );
 }

@@ -8,6 +8,7 @@ import { useState } from 'react';
 
 import { isRefusal, isSignedOut } from '../api.ts';
 import { endSession } from '../session.tsx';
+import { t } from '../text.ts';
 import { useEndStepped } from './stepped-up.tsx';
 
 interface Sending {
@@ -62,5 +63,31 @@ export function Said({ said }: { readonly said: string | null }) {
     <p className="notice" role="status">
       {said}
     </p>
+  );
+}
+
+/** A change typed or chosen in place (a trade licence, a bank's new list; 5B4): Cancel, and send once it is ready. */
+export function CancelOrSend({
+  busy,
+  ready,
+  label,
+  onCancel,
+  onSend,
+}: {
+  readonly busy: boolean;
+  readonly ready: boolean;
+  readonly label: string;
+  readonly onCancel: () => void;
+  readonly onSend: () => void;
+}) {
+  return (
+    <div className="actions">
+      <button type="button" className="secondary" disabled={busy} onClick={onCancel}>
+        {t('confirm.cancel')}
+      </button>
+      <button type="button" className="primary" disabled={busy || !ready} onClick={onSend}>
+        {label}
+      </button>
+    </div>
   );
 }

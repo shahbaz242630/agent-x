@@ -87,6 +87,11 @@ function as(role: string, shown: Record<string, unknown> = source()) {
     body: { hold: { status: 'CLEAR', version: 1, since: PAST, reason: null, foundOn: null } },
   });
   answer(`GET /v1/funding-sources/${SOURCE}`, { status: 200, body: shown });
+  // A consent that lists no suppliers: its approved suppliers aren't shown (5B4, source-renewal.test.tsx).
+  answer(`GET /v1/funding-sources/${SOURCE}/renewals`, {
+    status: 200,
+    body: { renewals: [], consent: { kind: 'open', limit: null, used: null, coveredSupplierIds: [] } },
+  });
   answer('GET /v1/funding-sources', { status: 200, body: { sources: [shown], next: null, unchecked: [] } });
 }
 

@@ -1,5 +1,6 @@
 // What a screen keeps in this tab's sessionStorage for the person signed in
-// (6D4a): a bank link started and waiting at the bank (sources.ts), and the
+// (6D4a): a bank link started and waiting at the bank (sources.ts), a new
+// list of suppliers sent to the bank's page (renewals.ts, 5B4), and the
 // hold's investigations recorded here (hold.ts). Nothing secret, but it is
 // the person's own work, so it goes when they sign out (More), as a step-up's
 // kept changes do (forgetAll). Never on a 401 alone (endSession): each is kept
@@ -7,6 +8,8 @@
 
 /** Where a started bank link is kept, by person and organisation. */
 export const SOURCE_LINK_KEY = 'agentx.source-link.';
+/** Where a renewal's bank page is kept, by renewal (5B4). */
+export const SOURCE_RENEWAL_KEY = 'agentx.source-renewal.';
 /** Where the hold's investigations recorded in this tab are kept, by person and organisation. */
 export const HOLD_INVESTIGATIONS_KEY = 'agentx.hold-investigations.';
 
@@ -24,5 +27,5 @@ export function dropStartingWith(prefixes: readonly string[]): void {
 
 /** Forgets everything kept here for anyone: the session is gone. */
 export function dropKept(): void {
-  dropStartingWith([SOURCE_LINK_KEY, HOLD_INVESTIGATIONS_KEY]);
+  dropStartingWith([SOURCE_LINK_KEY, SOURCE_RENEWAL_KEY, HOLD_INVESTIGATIONS_KEY]);
 }

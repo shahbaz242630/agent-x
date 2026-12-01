@@ -20,7 +20,6 @@ import { timeText } from '../requests.ts';
 import { useActing } from '../session.tsx';
 import {
   decides,
-  isBankPage,
   keepLink,
   type Link as BankLink,
   LINKING,
@@ -31,6 +30,7 @@ import {
   startedLink,
 } from '../sources.ts';
 import { t, type TextKey } from '../text.ts';
+import { BankPage } from './bank-page.tsx';
 import { Said, useChange } from './change.tsx';
 
 /** What the confirm answered: the link, and the account it made once linked. */
@@ -81,13 +81,7 @@ function AtBank({
   return (
     <>
       <p>{t('sources.link.atBank', { time: timeText(started.link.expiresAt) })}</p>
-      {isBankPage(started.authoriseUrl) ? (
-        <a className="link" href={started.authoriseUrl} target="_blank" rel="noopener noreferrer">
-          {t('sources.link.open')}
-        </a>
-      ) : (
-        <p className="notice">{t('sources.link.badPage')}</p>
-      )}
+      <BankPage url={started.authoriseUrl} bad="sources.link.badPage" />
       <div className="actions">
         <button type="button" className="secondary" disabled={busy} onClick={onForget}>
           {t('sources.link.forget')}
