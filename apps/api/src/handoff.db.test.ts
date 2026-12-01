@@ -29,15 +29,9 @@ import { checkStatesWith, createAuditTrail, holdOrganisation, withSignedStates }
 import { INSTRUCTIONS } from '@agentx/core/modules/instructions';
 import { MANDATE_VERSIONS } from '@agentx/core/modules/mandates';
 import { createOutbox } from '@agentx/core/modules/notifications';
-import { ORGANIZATIONS } from '@agentx/core/modules/organizations';
+import { addTradeLicence, ORGANIZATIONS } from '@agentx/core/modules/organizations';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
-import { sourceOf, updateFromPartner } from '@agentx/core/modules/funding-sources';
-import {
-  type FakeRail,
-  type FundingSourceState,
-  type PaymentExecution,
-  RailUnavailable,
-} from '@agentx/core/modules/providers';
+import { type FakeRail, type PaymentExecution, RailUnavailable } from '@agentx/core/modules/providers';
 import {
   APPROVAL_HORIZON_MS,
   approveRequest,
@@ -144,7 +138,7 @@ const shared = spendWorld({
   decisions: () => decisions,
 });
 const { quiet, ask, statusOf, holdingsOf, spentOf, signed, moved, STOPS, mandateIdOf } = shared;
-const { ready, paymentOf, alertsOf } = handoffWorld({
+const { ready, paymentOf, alertsOf, consentNow } = handoffWorld({
   app: () => app,
   clock: () => clock,
   ids,
@@ -403,27 +397,41 @@ describe('an approved request handed to the partner once (B4)', () => {
 
     expect(await statusOf(w, request.id)).toBe('APPROVED');
   });
+
+  it('puts the organisation’s trade licence standing then on the intent, or none when none is set (5B3c, P5-6)', async () => {
+    const { w, acting } = await ready();
+    const sent: (string | null | undefined)[] = [];
+    const rail: FakeRail = {
+      ...w.rail,
+      submitApprovedIntent: (intent) => {
+        sent.push(intent.payerTradeLicence);
+        return w.rail.submitApprovedIntent(intent);
+      },
+    };
+    const job = handoffOf(w, rail);
+    const licence = (text: string, minutes: number) =>
+      withTenant(app, w.org, (tx) =>
+        addTradeLicence(tx, w.org, {
+          id: ids.next(),
+          licence: text,
+          setBy: w.admin.userId,
+          setAt: new Date(clock.now().getTime() + minutes * 60_000),
+        }),
+      );
+
+    await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    await licence('CN-1234567', 0);
+    await licence('CN-7654321', 1);
+    await ask(acting, w, { amount: SMALL() });
+    await job.run();
+
+    // The newest version, as the bank receives it (the fake keeps it on its payment: fake-payments.test.ts).
+    expect(sent).toEqual([null, 'CN-7654321']);
+  });
 });
 
 describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-007 §14)', () => {
-  /** The partner's answer for the world's source, with a new consent naming `payees` (5B), brought in as a refresh would. */
-  const consentNow = (w: World, consentId: string, payees: FundingSourceState['payees']) =>
-    withSignedStates(app, w.org, quiet(), async (tx, states) => {
-      const key = { orgId: w.org, id: w.source };
-      const read = await sourceOf(tx, states, key, 'change');
-      if (read.outcome !== 'found') throw new Error('the source was not found');
-      await updateFromPartner(tx, states, key, read, {
-        state: {
-          ...w.state,
-          accountConsentId: consentId,
-          replacesConsentId: w.state.accountConsentId,
-          payees,
-          statusChangedAt: clock.now(),
-        },
-        actor: OPERATOR,
-      });
-    });
-
   it('waits, never sent, for a payee its listed consent doesn’t name; goes once the bank approves one that does (5B)', async () => {
     const { w, acting } = await ready();
     const request = await ask(acting, w, { amount: ALLOWED() });

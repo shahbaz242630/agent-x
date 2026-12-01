@@ -74,6 +74,8 @@ export interface PaymentBody {
   readonly amountMinor: string;
   readonly currency: string;
   readonly paymentReference: string;
+  /** The payer's trade licence number the intent carried (5B3c); absent on a payment kept before it. */
+  readonly payerTradeLicence?: string | null;
   readonly submittedAt: string;
   readonly script: 'lost' | 'duplicate' | 'unknown' | 'succeeds';
 }

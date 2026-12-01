@@ -133,7 +133,7 @@ import {
   type SpendRequestsTables,
 } from '@agentx/core/modules/spend-requests';
 import { SUPPLIERS, supplierOf } from '@agentx/core/modules/suppliers';
-import { type Clock, type IdGenerator, type Money, money, periodOf } from '@agentx/core/shared-kernel';
+import { type Clock, type IdGenerator, type Money, money, periodOf, type ReasonCode } from '@agentx/core/shared-kernel';
 import {
   AGENT_BRAKE,
   brakeShared,
@@ -156,6 +156,7 @@ import type { KeyProvider } from '@agentx/platform/keys';
 import type { Logger } from '@agentx/platform/observability';
 
 import { TurnWaitExceeded } from './agent-turns.ts';
+import { listsPayees, withNotices } from './bank-approval.ts';
 import { createDecisionEntry, type DecisionEntry, type EntryWaits, SupplierTurnExceeded } from './decision-entry.ts';
 import { DecisionGateRefused } from './decision-gate.ts';
 import { EVERY_LINE, type LogSample, timersKept } from './log-sample.ts';
@@ -209,7 +210,14 @@ export interface SpendAskedByAgent extends SpendWeighed {
 }
 
 export type SpendRequestDecided =
-  | { readonly outcome: 'decided'; readonly request: SpendRequestRecord }
+  | {
+      readonly outcome: 'decided';
+      readonly request: SpendRequestRecord;
+      /** What to know of where it stands, read after the decision and never sealed with it (bank-approval.ts). */
+      readonly notices: readonly ReasonCode[];
+      /** Its notices couldn't be read just now, for busy-ness alone: not "nothing to wait for" (5B3c). */
+      readonly noticesUnread?: true;
+    }
   | { readonly outcome: 'conflict' }
   | { readonly outcome: 'busy' }
   | Refused;
@@ -946,6 +954,8 @@ export function createSpendRequestDecisions({
 }): SpendRequestDecisions {
   // The mandates' refusal: the decision reads mandates, versions and policies through their reads.
   const work = createUseCaseWork({ database, keys, ids, logger, Refusal: MandateRefused });
+  /** Where a request's notices are read, after its answer (bank-approval.ts, 5B3c). */
+  const noticeReading = { inOrganisation: work.inOrganisation, logger };
 
   /**
    * The request inserted with its reservation, order claim, month's total (its amount added, GM-1a), payee windows
@@ -1073,7 +1083,14 @@ export function createSpendRequestDecisions({
     acting: AgentActing,
     idempotencyKey: string,
     asked: SpendAskedByAgent,
-  ): Promise<{ readonly id: string; readonly answer: SpendRequestRecord } & Pick<NewRequest, 'decision' | 'reasons'>> {
+  ): Promise<
+    {
+      readonly id: string;
+      readonly answer: SpendRequestRecord;
+      /** Whether its source's kept consent lists payees: only then are its notices read after it (5B3c). */
+      readonly listsPayees: boolean;
+    } & Pick<NewRequest, 'decision' | 'reasons'>
+  > {
     const { orgId, agentId } = acting;
     // Read before the lock waits below (each at most 5 s), so a request can be weighed seconds past a mandate's
     // `endsAt`; the sealed instant is this one, so the evidence shows it as it was weighed.
@@ -1081,6 +1098,8 @@ export function createSpendRequestDecisions({
     const { agent, keyId, mandateId, orderKey } = await rowsBeforeTheSupplier(tx, states, acting, asked, now);
     const { mandate, ...policies } = await authorityIn(tx, states, orgId, agentId, 'inForce', { id: mandateId });
     const source = await sourceIn(tx, states, orgId, asked);
+    // Whether its consent lists payees, a plain read before the supplier's lock (5B3c, bank-approval.ts): told, never weighed.
+    const listed = await listsPayees(tx, orgId, source.outcome === 'found' ? source.source : null);
     // Under a mandate: none without one, as no month is then weighed.
     const zoneRead = mandate === null ? null : await keptZoneOf(tx, states, { orgId, agentId });
     if (zoneRead?.outcome === 'tampered') throw new MandateRefused(503, 'INTEGRITY_FAILED');
@@ -1172,7 +1191,7 @@ export function createSpendRequestDecisions({
     if (made.decision === 'REQUIRE_APPROVAL') {
       await outbox.add(tx, toldAdminsAndApprovers(orgId, 'spend_request_waiting', requestId));
     }
-    return { id: requestId, answer, decision: made.decision, reasons: made.reasons };
+    return { id: requestId, answer, listsPayees: listed, decision: made.decision, reasons: made.reasons };
   }
 
   /** A decision its entry turned away, logged: nothing of it was made, its key unclaimed, so the agent sends it again (partner, S161: busy, never a 500). */
@@ -1210,7 +1229,6 @@ export function createSpendRequestDecisions({
       const log = logger.child({ correlationId, orgId: agent.orgId });
       // Each attempt sets it; only the one that committed is returned, so it is that attempt's decision.
       let made: Awaited<ReturnType<typeof decided>> | undefined;
-      let fresh: SpendRequestRecord | undefined;
       // The whole decision, its turn's wait, lock waits and retries too, for the Pilot's policy target (PL-38).
       const started = performance.now();
       // Where its time goes (4D2d): logged with it, so a slow one can be read on Azure.
@@ -1219,7 +1237,6 @@ export function createSpendRequestDecisions({
       const attempt = () =>
         work.write(agent, idempotent, correlationId, async (tx, states) => {
           made = await decided(tx, states, agent, idempotent.key, asked);
-          fresh = made.answer;
           return { status: 201, resourceId: made.id };
         });
       // Through its entry, so decisions waiting on one agent's month or one supplier's lock can't hold every connection.
@@ -1257,16 +1274,24 @@ export function createSpendRequestDecisions({
       // A fresh decision answers as its own transaction sealed it (4D2d P4 and P8, partner decision 2);
       // a replay of its key has given its turns and slot back, and reads it in a transaction of its own, as it is
       // now, outside the gate: it can be answered busy, safely, and sent again (PL-63 item 5).
-      if (done.outcome === 'done' && fresh !== undefined) return { outcome: 'decided' as const, request: fresh };
-      return work.answered(agent.orgId, correlationId, async (tx, states) => ({
-        outcome: 'decided' as const,
-        request: await answerOf(
-          tx,
-          states,
-          { orgId: agent.orgId, id: done.result.resourceId },
-          'A decided spend request',
-        ),
-      }));
+      const fresh = done.outcome === 'done' ? made : undefined;
+      // Its notices, told beside its decision, never in its place (bank-approval.ts, 5B3c): a fresh one under a consent
+      // that lists no payees has none, read from nothing more; any other's are read once it is committed, in a
+      // transaction of their own, never inside the supplier's lock.
+      if (fresh?.listsPayees === false) return { outcome: 'decided', request: fresh.answer, notices: [] };
+      const answer =
+        fresh === undefined
+          ? await work.answered(agent.orgId, correlationId, async (tx, states) => ({
+              outcome: 'decided' as const,
+              request: await answerOf(
+                tx,
+                states,
+                { orgId: agent.orgId, id: done.result.resourceId },
+                'A decided spend request',
+              ),
+            }))
+          : { outcome: 'decided' as const, request: fresh.answer };
+      return withNotices(noticeReading, agent.orgId, correlationId, answer, ({ request }) => request);
     },
   };
 }

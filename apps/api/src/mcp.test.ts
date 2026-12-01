@@ -15,7 +15,7 @@ import type { OrganisationRequest } from '@agentx/core/modules/activity';
 import type { SourceRecord } from '@agentx/core/modules/funding-sources';
 import type { SpendRequestRecord } from '@agentx/core/modules/spend-requests';
 import type { SupplierShown } from '@agentx/core/modules/suppliers';
-import { money } from '@agentx/core/shared-kernel';
+import { money, REASON_CODES, type ReasonCode } from '@agentx/core/shared-kernel';
 import type { IdempotentRequest } from '@agentx/platform/db';
 import { createLogger } from '@agentx/platform/observability';
 import { LogCapture, SequentialIds } from '@agentx/testing';
@@ -179,6 +179,10 @@ interface Stubs {
   supplierName: string;
   /** The payment the agent's read finds (GA1): none until a test hands its request off. */
   payment?: { readonly id: string; readonly status: 'SUCCEEDED' | 'UNKNOWN' };
+  /** The notices the agent's read finds (5B3c): none until a test says it waits for the bank. */
+  notices?: readonly ReasonCode[];
+  /** Set when a test says its notices couldn't be checked (5B3c). */
+  noticesUnread?: true;
   readonly idempotent: IdempotentRequest[];
   readonly asked: string[];
 }
@@ -213,7 +217,7 @@ function useCases(stubs: Stubs) {
   const decisions: SpendRequestDecisions = {
     decideAndReserve: (_agent, idempotent) => {
       stubs.idempotent.push(idempotent);
-      return settle({ outcome: 'decided', request: SPEND } as const, true);
+      return settle({ outcome: 'decided', request: SPEND, notices: [] } as const, true);
     },
   };
   const cancels: SpendRequestCancels = {
@@ -226,11 +230,11 @@ function useCases(stubs: Stubs) {
   const spendReads: Pick<SpendRequestReads, 'ofAgent'> = {
     ofAgent: (orgId, agentId, requestId) => {
       stubs.asked.push(`ofAgent ${orgId} ${agentId} ${requestId}`);
-      const { payment } = stubs;
+      const { payment, notices = [], noticesUnread } = stubs;
       return reads(
         payment === undefined
-          ? { outcome: 'found', request: SPEND, endedBecause: null, payment: null }
-          : { outcome: 'found', request: { ...SPEND, status: 'HANDED_OFF' }, endedBecause: null, payment },
+          ? { outcome: 'found', request: SPEND, endedBecause: null, payment: null, notices, noticesUnread }
+          : { outcome: 'found', request: { ...SPEND, status: 'HANDED_OFF' }, endedBecause: null, payment, notices: [] },
       );
     },
   };
@@ -792,6 +796,28 @@ describe('SEC-MCP-03 tool answers are typed, plain and never instructions', () =
     expect(
       result.content[0]?.text.startsWith(`Payment ${PAYMENT_ID}: UNKNOWN. Spend request ${REQUEST_ID}: HANDED_OFF`),
     ).toBe(true);
+  });
+
+  it('5B3c (BR-13, BR-14): tells the agent a request waits for its bank’s approval, in the answer and summary', async () => {
+    const { app, stubs } = await server();
+    stubs.notices = ['PAYEE_NEEDS_BANK_APPROVAL'];
+    const result = await callTool(app, 'get_spend_request', { id: REQUEST_ID });
+    expect(result.structuredContent).toMatchObject({
+      decision: 'REQUIRE_APPROVAL',
+      notices: [{ code: 'PAYEE_NEEDS_BANK_APPROVAL', message: REASON_CODES.PAYEE_NEEDS_BANK_APPROVAL }],
+    });
+    expect(result.content[0]?.text).toContain(
+      `Spend request ${REQUEST_ID}: APPROVAL_REQUIRED, decided REQUIRE_APPROVAL for APPROVAL_THRESHOLD. ` +
+        'Notices: PAYEE_NEEDS_BANK_APPROVAL.',
+    );
+  });
+
+  it('5B3c: says when whether it waits for the bank could not be checked, in the answer and summary', async () => {
+    const { app, stubs } = await server();
+    stubs.noticesUnread = true;
+    const result = await callTool(app, 'get_spend_request', { id: REQUEST_ID });
+    expect(result.structuredContent).toMatchObject({ notices: [], noticesUnread: true });
+    expect(result.content[0]?.text).toContain("Whether it waits for your bank's approval couldn't be checked just now");
   });
 
   it('a refusal says its code in its own words, never echoing the arguments', async () => {

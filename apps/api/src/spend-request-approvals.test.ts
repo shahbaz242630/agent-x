@@ -78,7 +78,7 @@ async function withApprovals(
     },
     confirm: (member, idempotent, requestId, stepUpChallengeId, recheck) => {
       asked.push({ member, idempotent, requestId, stepUpChallengeId, recheck });
-      return Promise.resolve(answers.confirm ?? { outcome: 'approved', request: APPROVED });
+      return Promise.resolve(answers.confirm ?? { outcome: 'approved', request: APPROVED, notices: [] });
     },
   };
   const app = await routeServer({
@@ -150,6 +150,19 @@ describe('POST /v1/spend-requests/{id}/approve and …/confirm: an admin or appr
     },
   );
 
+  it('says one approved now waits for the business’s bank to approve its supplier (5B3c)', async () => {
+    const { app } = await withApprovals({
+      confirm: { outcome: 'approved', request: APPROVED, notices: ['PAYEE_NEEDS_BANK_APPROVAL'] },
+    });
+
+    const confirming = await app.inject(confirm({ stepUpChallengeId: CHALLENGE_ID }));
+    expect(confirming.statusCode).toBe(200);
+    expect(confirming.json()).toMatchObject({
+      status: 'APPROVED',
+      notices: [{ code: 'PAYEE_NEEDS_BANK_APPROVAL', message: expect.any(String) as unknown }],
+    });
+  });
+
   it('takes an ask with an empty JSON body as with none', async () => {
     const { app, asked } = await withApprovals();
 
@@ -186,7 +199,7 @@ describe('POST /v1/spend-requests/{id}/approve and …/confirm: an admin or appr
         recheck: null,
         rejection: ['POLICY_MONTHLY_CAP'],
       },
-      confirm: { outcome: 'rejected', request: { ...APPROVED, status: 'DENIED' } },
+      confirm: { outcome: 'rejected', request: { ...APPROVED, status: 'DENIED' }, notices: [] },
     });
 
     const asking = await app.inject(ask());

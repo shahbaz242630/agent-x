@@ -118,8 +118,11 @@ export function spendWorld({
   }
 
   let keysUsed = 0;
-  /** The agent's request, decided: AED 2,000 to the first supplier by default, so it waits for approval. */
-  const ask = async (acting: AgentActing, w: World, overrides: Partial<SpendAskedByAgent> = {}) => {
+  /**
+   * The agent's request, decided, the use case's whole answer: AED 2,000 to the first supplier by default, so it
+   * waits for approval; under a new key, or `key` to send one again (with the same order reference).
+   */
+  const decide = (acting: AgentActing, w: World, overrides: Partial<SpendAskedByAgent> = {}, key?: string) => {
     keysUsed += 1;
     const asked: SpendAskedByAgent = {
       amount: AED(200_000n),
@@ -129,18 +132,23 @@ export function spendWorld({
       purpose: 'Printer paper',
       ...overrides,
     };
-    const answer = await decisions().decideAndReserve(
+    return decisions().decideAndReserve(
       acting,
       {
         orgId: acting.orgId,
         client: { kind: 'agent', id: acting.agentId },
         operation: DECIDE_OPERATION,
-        key: `${name}-${String(keysUsed)}`,
+        key: key ?? `${name}-${String(keysUsed)}`,
         payload: JSON.stringify({ ...asked, amount: String(asked.amount.minor) }),
       },
       asked,
       CORRELATION,
     );
+  };
+
+  /** The agent's request, decided (decide's), as its decision recorded it. */
+  const ask = async (acting: AgentActing, w: World, overrides: Partial<SpendAskedByAgent> = {}) => {
+    const answer = await decide(acting, w, overrides);
     if (answer.outcome !== 'decided') throw new Error(`not decided: ${JSON.stringify(answer)}`);
     return answer.request;
   };
@@ -337,6 +345,7 @@ export function spendWorld({
   return {
     ...shared,
     ready,
+    decide,
     ask,
     statusOf,
     holdingsOf,

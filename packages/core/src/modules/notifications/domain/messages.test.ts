@@ -305,6 +305,19 @@ describe('a notice’s email (B5-1b)', () => {
       expect(message.text).toContain("You're told because you're an admin or approver of this organisation.");
       expect(message.text).toContain('emergency brake');
     });
+
+    it('tells every admin the trade licence number changed, naming the organisation by ID alone (0125, 5B3c)', () => {
+      const message = messageFor(
+        { ...NOTICE, kind: 'organization_trade_licence_changed', membershipId: null, role: null, aboutId: org },
+        'a@example.test',
+      );
+
+      expect(message.subject).toBe("Agent X: the organisation's trade licence number was changed");
+      expect(message.text).toContain('goes to the bank with every payment');
+      expect(message.text).toContain(`Organisation: ${org}`);
+      expect(message.text).not.toContain('admin or approver of this organisation');
+      expect(message.text).toContain('the bank checks it on every payment');
+    });
   });
 
   describe('E10c our team’s export of the audit log for a case (0050, Phase 3; ADR-005 §6)', () => {

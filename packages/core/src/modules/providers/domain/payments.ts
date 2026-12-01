@@ -49,6 +49,12 @@ export interface ApprovedPaymentIntent {
   readonly currency: string;
   /** The rail's payment reference (1–35 characters of its set, rail map §5), made at hand-off. */
   readonly paymentReference: string;
+  /**
+   * The paying organisation's trade licence number as it stands at hand-off (5B3c; plan F6, P5-6): v2.2 of the
+   * standard carries it on every payment under a long-lived consent. Null for none set; left out by a caller that
+   * has none to give (an adapter's own tests).
+   */
+  readonly payerTradeLicence?: string | null;
 }
 
 /** The payment as the partner holds it now, normalised: its own words kept for evidence (PRD §6.2). */

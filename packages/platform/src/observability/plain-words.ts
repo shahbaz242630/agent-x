@@ -1699,6 +1699,12 @@ export const PLAIN_WORDS = {
     broke: 'That cancel was refused; the request stays open.',
     next: 'An admin or approver can cancel it. Check why the agent is cancelling so many.',
   },
+  'spend_request.notices_unread': {
+    happened:
+      "A payment request was decided or read, but whether it waits for the bank's approval of its supplier could not be read.",
+    broke: 'The answer went without that note; the request and its money are as they were.',
+    next: 'Nothing to do if rare: the next read says it. If often, check how busy the database is.',
+  },
   'status.change_not_applied': {
     happened: "A record's status change did not stick: the record ended up in a different state from the one decided.",
     broke: 'The action was refused and undone. Something outside the app may be changing the database.',

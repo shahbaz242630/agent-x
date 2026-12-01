@@ -80,6 +80,7 @@
   {"table":"oauth.flows","name":"flows_pkey","definition":"PRIMARY KEY (id)"},
   {"table":"oauth.flows","name":"flows_user_code_hash_key","definition":"UNIQUE (user_code_hash)"},
   {"table":"organizations.organizations","name":"organizations_pkey","definition":"PRIMARY KEY (org_id, id)"},
+  {"table":"organizations.trade_licences","name":"trade_licences_pkey","definition":"PRIMARY KEY (org_id, id)"},
   {"table":"platform_controls.audit_events","name":"audit_events_id_key","definition":"UNIQUE (id)"},
   {"table":"platform_controls.audit_events","name":"audit_events_pkey","definition":"PRIMARY KEY (seq)"},
   {"table":"platform_controls.audit_head","name":"audit_head_pkey","definition":"PRIMARY KEY (only_row)"},
