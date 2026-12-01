@@ -850,6 +850,7 @@
   "sources.renewal.chooseHint": "The new list replaces the whole one: keep ticked the suppliers it names now that should stay. Up to {limit}; only verified suppliers can be on it.",
   "sources.renewal.noSuppliers": "No verified supplier to choose yet. Verify one under More, Suppliers.",
   "sources.renewal.chosen": "{n} of {limit} chosen.",
+  "sources.renewal.lapsed": "Named now but no longer verified, so not on the new list: {names}. Verify them again to add them.",
   "sources.renewal.full": "The list is full: untick one to choose another.",
   "sources.renewal.send": "Send to my bank",
   "sources.renewal.label": "Send a new list of {n} suppliers for {name} to your bank",

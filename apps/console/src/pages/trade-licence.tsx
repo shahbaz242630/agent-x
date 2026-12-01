@@ -44,7 +44,17 @@ function Edit({ standing, onClose }: { readonly standing: string | null; readonl
   const number = typed.trim();
   const broken = number !== '' && !NUMBER.test(number) ? t('tradeLicence.bad') : undefined;
   const save = () =>
-    run(() => byPasskey(PATH, t('tradeLicence.label', { number }), { tradeLicence: number }, organization.id));
+    run(async () => {
+      const sent = await byPasskey(
+        PATH,
+        t('tradeLicence.label', { number }),
+        { tradeLicence: number },
+        organization.id,
+      );
+      // Sent: the form is done with, whether the passkey is next or not.
+      onClose();
+      return sent;
+    });
   return (
     <>
       <LineField

@@ -96,23 +96,29 @@ function Choose({
 }) {
   const { organization } = useActing();
   const { busy, said, run } = useChange(sourceRefusal);
-  const [chosen, setChosen] = useState<readonly string[]>(consent.coveredSupplierIds);
+  const [ticked, setChosen] = useState<readonly string[]>(consent.coveredSupplierIds);
   const { limit } = consent;
   const { listed, more } = suppliers;
+  // Named now but no longer verified: never ticked or offered, so the bank's list isn't refused after the passkey.
+  const lapsed = listed.filter((supplier) => supplier.verified !== true && ticked.includes(supplier.id));
+  const chosen = ticked.filter((id) => !lapsed.some((supplier) => supplier.id === id));
   const offered = [
     ...chosen.filter((id) => !listed.some((supplier) => supplier.id === id)).map((id) => ({ id, name: undefined })),
-    ...listed.filter((supplier) => supplier.verified === true || chosen.includes(supplier.id)),
+    ...listed.filter((supplier) => supplier.verified === true),
   ];
   const full = chosen.length >= limit;
   const send = () =>
-    run(() =>
-      byPasskey(
+    run(async () => {
+      const sent = await byPasskey(
         renewalsAt(source.id),
         t('sources.renewal.label', { n: String(chosen.length), name: source.holderName }),
         { supplierIds: chosen },
         organization.id,
-      ),
-    );
+      );
+      // Sent: the form is done with, whether the passkey is next or not.
+      onClose();
+      return sent;
+    });
   return (
     <>
       <fieldset className="options">
@@ -140,6 +146,11 @@ function Choose({
           </button>
         )}
       </fieldset>
+      {lapsed.length > 0 && (
+        <p className="notice">
+          {t('sources.renewal.lapsed', { names: lapsed.map((supplier) => supplier.name).join(', ') })}
+        </p>
+      )}
       <p role="status">
         {t('sources.renewal.chosen', { n: String(chosen.length), limit: String(limit) })}{' '}
         {full && <span className="muted">{t('sources.renewal.full')}</span>}

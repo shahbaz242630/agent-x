@@ -222,6 +222,20 @@ describe('sending the bank a new list (5B4)', () => {
     expect(screen.getByText('2 of 3 chosen.')).toBeDefined();
   });
 
+  it('never ticks or offers a supplier named now but no longer verified, saying why', async () => {
+    as('admin', listed({ consent: { kind: 'listed', limit: 3, used: 2, coveredSupplierIds: [ACME, DRAFT] } }));
+    answer(`POST ${at}/renewals`, { status: 202, body: { stepUpChallengeId: CHALLENGE } });
+    open(page);
+    await press('Re-approve at your bank');
+    expect(await screen.findByText(/no longer verified, so not on the new list: Not Yet Verified Co/)).toBeDefined();
+    expect(screen.queryByRole('checkbox', { name: /Not Yet Verified/ })).toBeNull();
+    expect(screen.getByText('1 of 3 chosen.')).toBeDefined();
+    await press('Send to my bank');
+    await vi.waitFor(() => {
+      expect(posts()[0]?.body).toEqual({ supplierIds: [ACME] });
+    });
+  });
+
   it('stops ticking past the limit', async () => {
     as('admin', listed({ consent: { kind: 'listed', limit: 2, used: 2, coveredSupplierIds: [ACME, BETA] } }));
     open(page);
@@ -267,6 +281,9 @@ describe('sending the bank a new list (5B4)', () => {
       expect(goTo).toHaveBeenCalledWith(expect.stringContaining(`/v1/auth/step-up?challenge=${CHALLENGE}`));
     });
     expect(posts()[0]?.body).toEqual({ supplierIds: [ACME, BETA, GULF] });
+    // Sent: the form closes.
+    expect(await screen.findByRole('button', { name: 'Re-approve at your bank' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Send to my bank' })).toBeNull();
     const kept: unknown = JSON.parse(sessionStorage.getItem(`agentx.step-up.${CHALLENGE}`) ?? 'null');
     expect(kept).toMatchObject({
       label: 'Send a new list of 3 suppliers for Staging Test Org 1 LLC to your bank',

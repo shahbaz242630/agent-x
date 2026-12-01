@@ -138,6 +138,9 @@ describe('the organisation’s trade licence number (5B4)', () => {
       expect(goTo).toHaveBeenCalledWith(expect.stringContaining(`/v1/auth/step-up?challenge=${CHALLENGE}`));
     });
     expect(posts()[0]?.body).toEqual({ tradeLicence: 'CN-1234567' });
+    // Sent: the form closes.
+    expect(await screen.findByRole('button', { name: 'Change it' })).toBeDefined();
+    expect(screen.queryByRole('textbox', { name: 'Trade licence number' })).toBeNull();
     expect(JSON.parse(sessionStorage.getItem(`agentx.step-up.${CHALLENGE}`) ?? 'null')).toMatchObject({
       label: 'Set the trade licence number to CN-1234567',
       confirmPath: `${PATH}/confirm`,
