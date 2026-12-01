@@ -124,6 +124,13 @@ const WALK: Readonly<Record<string, Walked>> = {
       'SEC-HA-02 refuses a step-up signed in with an app code: STEP_UP_FAILED (a passkey, SEC-HA-12)',
     ],
   },
+  'organization.trade-licence': {
+    confirmed: { body: { tradeLicence: 'CN-1234567' } },
+    proof: [
+      `${API}trade-licences.db.test.ts`,
+      'SEC-HA-02 refuses a step-up signed in with an app code, for another number, or from where it no longer stands',
+    ],
+  },
   'spend-requests.approve': {
     confirmed: NOTHING,
     proof: [
@@ -410,6 +417,7 @@ const USE_CASES: Partial<ServerOptions> = {
   acceptanceConfirmations: STAND_IN,
   holdClearings: STAND_IN,
   organizationChanges: STAND_IN,
+  tradeLicences: STAND_IN,
   contactChanges: STAND_IN,
   spendRequestApprovals: STAND_IN,
   spendRequestRejects: STAND_IN,

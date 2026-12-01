@@ -13,6 +13,7 @@ import { type ApprovedPaymentIntent, paymentStateOf } from '../domain/payments.t
 import { RailUnavailable } from '../domain/rail.ts';
 import { FAKE_REJECT_CODES, scriptOf } from './fake-payments.ts';
 import { createFakeRail, USUAL_CONTROLS } from './fake-rail.ts';
+import { createMemoryRecords } from './fake-records.ts';
 
 const ORG = '00000000-0000-7000-8000-00000000aaaa';
 const OTHER_ORG = '00000000-0000-7000-8000-00000000bbbb';
@@ -115,6 +116,24 @@ describe('a payment that succeeds', () => {
     expect(again.execution.paymentInstructionRef).not.toBe(first.execution.paymentInstructionRef);
     // The lookup by key gives the newest.
     expect(found.execution.paymentInstructionRef).toBe(again.execution.paymentInstructionRef);
+  });
+
+  it('keeps the payer’s trade licence the intent carried, as the bank receives it; none for one carrying none (5B3c)', async () => {
+    const clock = new FixedClock(START);
+    const records = createMemoryRecords();
+    const rail = createFakeRail({ clock, ids: new SequentialIds(), records });
+    const session = await rail.startSourceLink({ organizationId: ORG, linkId: LINK });
+    const consentId = await rail.bank.approve(ORG, session.sessionRef, ACCOUNT);
+    const second = '00000000-0000-7000-8000-0000000000d2';
+
+    await rail.submitApprovedIntent(intentOf(consentId, { payerTradeLicence: 'CN-1234567' }));
+    await rail.submitApprovedIntent(intentOf(consentId, { instructionId: second }));
+
+    const kept = await records.within(ORG, async (held) => [
+      (await held.get('payment', INSTRUCTION))?.body.payerTradeLicence,
+      (await held.get('payment', second))?.body.payerTradeLicence,
+    ]);
+    expect(kept).toEqual(['CN-1234567', null]);
   });
 });
 

@@ -707,6 +707,11 @@ export const SCHEMA_POLICY: SchemaPolicy = {
         'Whom each bank consent lets the business pay (0124, Phase 5 5B): added once as the partner first answers with the consent, never changed or deleted. Not sealed: the hand-off reads it to refuse early what the bank would refuse anyway; one planted widens nothing the bank allows, one deleted only drops the early check',
       columns: [],
     },
+    'organizations.trade_licences': {
+      reason:
+        "The organisation's trade licence number (0125, Phase 5 5B3c): each version added once as an admin sets it, never changed or deleted, the newest standing. Not sealed: the bank checks the number against the business it knows; one planted can only make it refuse, one deleted sends an older number or none",
+      columns: [],
+    },
     'funding_sources.renewals': {
       reason:
         "A request Agent X started with the partner for a new bank consent naming the business's suppliers (0126, Phase 5 5B3b): settled once, from the partner's own answer. Not sealed: one planted or changed moves no source, as only the partner's answer does; deleting one would hide a renewal from its source's history and let a second open beside it",

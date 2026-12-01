@@ -223,6 +223,8 @@ export const REASON_CODES = {
     'This link for adding a passkey has run out, or was used already, so nothing was changed. Go back to Agent X and start adding the passkey again.',
   PAYEE_CHANGE_NOT_YOURS:
     'Only the admin who registered these bank details can confirm them, so nothing was changed. Ask them to confirm it, or withdraw the change and register the details again.',
+  PAYEE_NEEDS_BANK_APPROVAL:
+    "The business's bank hasn't yet approved paying this supplier from this account, so once the request is approved it waits: it isn't sent to the bank, and its money stays held. It goes by itself once the business approves this supplier at its bank. If that doesn't happen within 7 days of the request's approval, it is voided and its money freed. Don't ask to pay the same order again while it waits.",
   PAYEE_REGISTRATIONS_SPENT:
     "The organisation has registered as many suppliers' bank details as it may in 24 hours, so this one wasn't started. Try again tomorrow; if no one at the organisation started them, tell its admins at once.",
   PAYEE_ROUTE_NOT_OFFERED:
@@ -354,6 +356,8 @@ export const REASON_CODES = {
     "The organisation has more registered contact records than Agent X checks at once, so its contacts can't be read or changed. Contact Agent X support.",
   TOO_MANY_RESETS:
     "The organisation has more reset records than Agent X checks at once, so this reset can't be asked for. Contact Agent X support.",
+  TRADE_LICENCE_UNCHANGED:
+    "This is the organisation's trade licence number already, so nothing was changed and no sign-in is needed.",
   UNAUTHENTICATED:
     'This address answers only a signed-in person or an agent with its key, and the request came from neither, so it is refused.',
   UNSUPPORTED_MEDIA_TYPE: "The request body's content type isn't accepted at this address, so it is refused.",

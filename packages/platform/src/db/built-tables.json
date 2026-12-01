@@ -56,6 +56,7 @@
   "oauth.clients",
   "oauth.flows",
   "organizations.organizations",
+  "organizations.trade_licences",
   "platform_controls.audit_events",
   "platform_controls.audit_head",
   "platform_controls.handoff_pause",

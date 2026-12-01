@@ -208,7 +208,7 @@ describe('GET /v1/approvals: the requests waiting, oldest first (Phase 3 B3)', (
 describe('GET /v1/spend-requests/{id}: one in full (Phase 3 B3)', () => {
   it('shows it to any member with the agent’s own words apart, labelled, exactly as written (SEC-AG-10)', async () => {
     const { app, asked } = await withReads(
-      { found: { outcome: 'found', shown: SHOWN, payment: null, rejection: null, voiding: null } },
+      { found: { outcome: 'found', shown: SHOWN, payment: null, rejection: null, voiding: null, notices: [] } },
       'viewer',
     );
     const reply = await app.inject(get(`/v1/spend-requests/${REQUEST_ID}`));
@@ -220,16 +220,53 @@ describe('GET /v1/spend-requests/{id}: one in full (Phase 3 B3)', () => {
       rejection: null,
       voiding: null,
       payment: null,
+      notices: [],
     });
     expect(reply.headers['content-type']).toMatch(/^application\/json/);
     expect(asked).toEqual([[ORG, REQUEST_ID, expect.any(String)]]);
+  });
+
+  it('shows one waiting for the business’s bank to approve its supplier with that notice (5B3c)', async () => {
+    const { app } = await withReads({
+      found: {
+        outcome: 'found',
+        shown: SHOWN,
+        payment: null,
+        rejection: null,
+        voiding: null,
+        notices: ['PAYEE_NEEDS_BANK_APPROVAL'],
+      },
+    });
+
+    expect((await app.inject(get(`/v1/spend-requests/${REQUEST_ID}`))).json()).toMatchObject({
+      notices: [{ code: 'PAYEE_NEEDS_BANK_APPROVAL', message: REASON_CODES.PAYEE_NEEDS_BANK_APPROVAL }],
+    });
+  });
+
+  it('marks one whose notices could not be checked just now (5B3c)', async () => {
+    const { app } = await withReads({
+      found: {
+        outcome: 'found',
+        shown: SHOWN,
+        payment: null,
+        rejection: null,
+        voiding: null,
+        notices: [],
+        noticesUnread: true,
+      },
+    });
+
+    expect((await app.inject(get(`/v1/spend-requests/${REQUEST_ID}`))).json()).toMatchObject({
+      notices: [],
+      noticesUnread: true,
+    });
   });
 
   it('shows one rejected with its reject: who, when and why (B4a)', async () => {
     const rejection = { byUserId: LIVE.userId, at: new Date('2026-10-13T09:00:00.000Z'), reason: 'Not this month' };
     const denied = { ...SHOWN, request: { ...SHOWN.request, status: 'DENIED' as const }, expiresAt: null };
     const { app } = await withReads({
-      found: { outcome: 'found', shown: denied, payment: null, rejection, voiding: null },
+      found: { outcome: 'found', shown: denied, payment: null, rejection, voiding: null, notices: [] },
     });
 
     expect((await app.inject(get(`/v1/spend-requests/${REQUEST_ID}`))).json()).toMatchObject({
@@ -243,7 +280,7 @@ describe('GET /v1/spend-requests/{id}: one in full (Phase 3 B3)', () => {
     const voiding = { at: new Date('2026-10-14T09:00:00.000Z'), causes: ['AGENT_SUSPENDED'] as const };
     const denied = { ...SHOWN, request: { ...SHOWN.request, status: 'DENIED' as const }, expiresAt: null };
     const { app } = await withReads({
-      found: { outcome: 'found', shown: denied, payment: null, rejection: null, voiding },
+      found: { outcome: 'found', shown: denied, payment: null, rejection: null, voiding, notices: [] },
     });
 
     expect((await app.inject(get(`/v1/spend-requests/${REQUEST_ID}`))).json()).toMatchObject({
@@ -260,7 +297,7 @@ describe('GET /v1/spend-requests/{id}: one in full (Phase 3 B3)', () => {
     const handedOff = { ...SHOWN, request: { ...SHOWN.request, status: 'HANDED_OFF' as const }, expiresAt: null };
     const payment = { id: PAYMENT_ID, status: 'SUCCEEDED' as const };
     const { app } = await withReads({
-      found: { outcome: 'found', shown: handedOff, payment, rejection: null, voiding: null },
+      found: { outcome: 'found', shown: handedOff, payment, rejection: null, voiding: null, notices: [] },
     });
 
     expect((await app.inject(get(`/v1/spend-requests/${REQUEST_ID}`))).json()).toMatchObject({
@@ -296,7 +333,7 @@ describe('GET /v1/agent/spend-requests/{id}: the agent reads its own (Phase 3 B4
 
   it('asks for the agent’s own, by its key, and shows it as it stands, with no team-only field', async () => {
     const { app, asked } = await withReads({
-      own: { outcome: 'found', request: WAITING, endedBecause: null, payment: null },
+      own: { outcome: 'found', request: WAITING, endedBecause: null, payment: null, notices: [] },
     });
     const reply = await app.inject(asAgent());
 
@@ -315,7 +352,13 @@ describe('GET /v1/agent/spend-requests/{id}: the agent reads its own (Phase 3 B4
     async (status) => {
       const handedOff = { ...WAITING, status: 'HANDED_OFF' as const };
       const { app } = await withReads({
-        own: { outcome: 'found', request: handedOff, endedBecause: null, payment: { id: PAYMENT_ID, status } },
+        own: {
+          outcome: 'found',
+          request: handedOff,
+          endedBecause: null,
+          payment: { id: PAYMENT_ID, status },
+          notices: [],
+        },
       });
       const reply = await app.inject(asAgent());
 
@@ -326,10 +369,28 @@ describe('GET /v1/agent/spend-requests/{id}: the agent reads its own (Phase 3 B4
     },
   );
 
+  it('tells the agent one waits for its business’s bank to approve the supplier, its reasons as decided (5B3c)', async () => {
+    const { app } = await withReads({
+      own: {
+        outcome: 'found',
+        request: WAITING,
+        endedBecause: null,
+        payment: null,
+        notices: ['PAYEE_NEEDS_BANK_APPROVAL'],
+      },
+    });
+    const reply = await app.inject(asAgent());
+
+    expect(codes(reply)).toEqual(['APPROVAL_THRESHOLD']);
+    expect(reply.json()).toMatchObject({
+      notices: [{ code: 'PAYEE_NEEDS_BANK_APPROVAL', message: REASON_CODES.PAYEE_NEEDS_BANK_APPROVAL }],
+    });
+  });
+
   it('shows one a person rejected as DENIED with APPROVAL_REJECTED alone (decision 6)', async () => {
     const denied = { ...WAITING, status: 'DENIED' as const };
     const { app } = await withReads({
-      own: { outcome: 'found', request: denied, endedBecause: ['APPROVAL_REJECTED'], payment: null },
+      own: { outcome: 'found', request: denied, endedBecause: ['APPROVAL_REJECTED'], payment: null, notices: [] },
     });
     const reply = await app.inject(asAgent());
 
@@ -340,7 +401,9 @@ describe('GET /v1/agent/spend-requests/{id}: the agent reads its own (Phase 3 B4
   it('shows one voided as DENIED with REQUEST_VOIDED, then its causes (C2b)', async () => {
     const denied = { ...WAITING, status: 'DENIED' as const };
     const endedBecause = ['REQUEST_VOIDED', 'MANDATE_NOT_IN_FORCE'] as const;
-    const { app } = await withReads({ own: { outcome: 'found', request: denied, endedBecause, payment: null } });
+    const { app } = await withReads({
+      own: { outcome: 'found', request: denied, endedBecause, payment: null, notices: [] },
+    });
 
     expect(codes(await app.inject(asAgent()))).toEqual(['REQUEST_VOIDED', 'MANDATE_NOT_IN_FORCE']);
   });
@@ -352,7 +415,9 @@ describe('GET /v1/agent/spend-requests/{id}: the agent reads its own (Phase 3 B4
       reasons: ['DUPLICATE_ORDER_REFERENCE', 'APPROVAL_THRESHOLD'] as const,
       status: 'DENIED' as const,
     };
-    const { app } = await withReads({ own: { outcome: 'found', request: refused, endedBecause: null, payment: null } });
+    const { app } = await withReads({
+      own: { outcome: 'found', request: refused, endedBecause: null, payment: null, notices: [] },
+    });
 
     expect(codes(await app.inject(asAgent()))).toEqual(['DUPLICATE_ORDER_REFERENCE']);
   });

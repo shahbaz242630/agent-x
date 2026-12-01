@@ -160,6 +160,8 @@ const POLICIES_CHECK =
   "If you didn't expect this, sign in to Agent X and check the organisation's policies, and tell its admins at once: a policy sets how much, and whom, its AI agents may pay.";
 const FREEZE_CHECK =
   "If you didn't expect this, sign in to Agent X and check the organisation's state, and tell its admins at once: a freeze is the organisation's emergency brake on its AI agents' spending.";
+const TRADE_LICENCE_CHECK =
+  "If you didn't expect this, sign in to Agent X and check the organisation's trade licence number, and tell its other admins at once: the bank checks it on every payment.";
 /** What an admin can check of a pause or resume of every hand-off to the bank (0057): its entry, with its reason. */
 const HANDOFF_CHECK =
   "Sign in to Agent X and open the audit log to see this entry and its reason. If you have questions about it, tell the organisation's other admins and contact us.";
@@ -399,6 +401,13 @@ const WORDING: Readonly<Record<NoticeKind, Wording>> = {
     firstLine: () =>
       'An admin of one of your Agent X organisations unfroze it, signing in again with a passkey and giving a reason: its AI agents can make spend requests again under their mandates.',
     check: FREEZE_CHECK,
+  },
+  // About the organisation's trade licence number (0125, 5B3c): to every admin, as it goes on every payment.
+  organization_trade_licence_changed: {
+    subject: () => "Agent X: the organisation's trade licence number was changed",
+    firstLine: () =>
+      'An admin of one of your Agent X organisations changed its trade licence number, signing in again with a passkey: the new number goes to the bank with every payment from now on.',
+    check: TRADE_LICENCE_CHECK,
   },
   // About a spend request (0045): one waiting for a person's decision. B2 adds its amount, supplier and agent and the
   // console's address (partner decision 2): never a token or anything that decides (SEC-HA-11).

@@ -88,6 +88,12 @@ const ORGANIZATION_NOTICE_KINDS = [
   'organization_unfrozen',
 ] as const;
 
+/**
+ * The kinds about the organisation as a whole told to every admin alone, `aboutId` its ID: its trade licence number
+ * changed (0125, Phase 5 5B3c), which goes on every payment to the bank.
+ */
+const ORGANIZATION_ADMIN_NOTICE_KINDS = ['organization_trade_licence_changed'] as const;
+
 /** The kinds about a spend request, `aboutId` its ID (0045): one waiting for approval, told to every admin and approver (partner decision 2, S104). */
 const SPEND_REQUEST_NOTICE_KINDS = ['spend_request_waiting'] as const;
 
@@ -171,6 +177,7 @@ export const NOTICE_KINDS = [
   ...AGENT_NOTICE_KINDS,
   ...MANDATE_NOTICE_KINDS,
   ...ORGANIZATION_NOTICE_KINDS,
+  ...ORGANIZATION_ADMIN_NOTICE_KINDS,
   ...SPEND_REQUEST_NOTICE_KINDS,
   ...SPEND_REQUEST_ADMIN_NOTICE_KINDS,
   ...AUDIT_LOG_NOTICE_KINDS,
@@ -213,9 +220,10 @@ export const isAboutAnAgent = (kind: NoticeKind): boolean => AGENT_NOTICE_KINDS.
 /** Whether a kind is about a mandate, `aboutId` its ID (0036, 0038). */
 export const isAboutAMandate = (kind: NoticeKind): boolean => MANDATE_NOTICE_KINDS.some((each) => each === kind);
 
-/** Whether a kind is about the organisation as a whole, `aboutId` its ID (0038). */
+/** Whether a kind is about the organisation as a whole, `aboutId` its ID (0038, 0125). */
 export const isAboutTheOrganization = (kind: NoticeKind): boolean =>
-  ORGANIZATION_NOTICE_KINDS.some((each) => each === kind);
+  ORGANIZATION_NOTICE_KINDS.some((each) => each === kind) ||
+  ORGANIZATION_ADMIN_NOTICE_KINDS.some((each) => each === kind);
 
 /** Whether a kind is about a spend request, `aboutId` its ID (0045, 0059). */
 export const isAboutASpendRequest = (kind: NoticeKind): boolean =>
@@ -239,7 +247,9 @@ export const isAboutABankAccount = (kind: NoticeKind): boolean =>
 
 /** Whether a kind is told to every admin and approver: what lets an agent spend, and what waits on them (0036, 0038, 0045). */
 export const isToAdminsAndApprovers = (kind: NoticeKind): boolean =>
-  isAboutAMandate(kind) || isAboutTheOrganization(kind) || SPEND_REQUEST_NOTICE_KINDS.some((each) => each === kind);
+  isAboutAMandate(kind) ||
+  ORGANIZATION_NOTICE_KINDS.some((each) => each === kind) ||
+  SPEND_REQUEST_NOTICE_KINDS.some((each) => each === kind);
 
 /**
  * The roles a person a notice is sent to must hold in its organisation as it is sent (AG10, 6F1), so one removed, or
