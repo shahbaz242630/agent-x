@@ -171,6 +171,14 @@ describe('POST /v1/spend-requests: an agent asks to pay (D4r)', () => {
     });
   });
 
+  it('marks an answer whose notices could not be checked, never as nothing to wait for (5B3c)', async () => {
+    const { app } = await withDecisions({ outcome: 'decided', request: ALLOWED, notices: [], noticesUnread: true });
+    const response = await app.inject(asAgent(BODY));
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ status: 'APPROVED', notices: [], noticesUnread: true });
+  });
+
   it('answers a request denied with each reason and what it means, as 201: it is recorded', async () => {
     const denied: SpendRequestRecord = {
       ...ALLOWED,

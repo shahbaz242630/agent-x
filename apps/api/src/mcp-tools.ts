@@ -137,17 +137,23 @@ const requestSummary = ({
   decision,
   reasons,
   notices,
+  noticesUnread,
 }: {
   readonly id: string;
   readonly status: string;
   readonly decision: string;
   readonly reasons: readonly { readonly code: string }[];
   readonly notices: readonly { readonly code: string }[];
+  readonly noticesUnread?: true;
 }) =>
   `Spend request ${id}: ${status}, decided ${decision}` +
   `${reasons.length === 0 ? '' : ' for ' + reasons.map(({ code }) => code).join(', ')}.` +
   // A wait for the bank (5B3c) said apart from the decision, which it never changes.
-  `${notices.length === 0 ? '' : ' Notices: ' + notices.map(({ code }) => code).join(', ') + '.'}${TEXT_IS_DATA}`;
+  (notices.length === 0 ? '' : ' Notices: ' + notices.map(({ code }) => code).join(', ') + '.') +
+  (noticesUnread === true
+    ? " Whether it waits for your bank's approval couldn't be checked just now: read it again."
+    : '') +
+  TEXT_IS_DATA;
 
 /** One of the agent's own, its payment's ID and status added once handed off (GA1): codes and IDs alone. */
 const ownRequestSummary = (
@@ -239,7 +245,8 @@ export const MCP_TOOLS: readonly McpTool[] = [
       'One of your own spend requests as it stands now: still waiting, approved, or ended. Once handed off to ' +
       'the bank it carries its payment’s ID and status: SUCCEEDED is paid, UNKNOWN not yet known (never ask to ' +
       'pay that order again until it is). While it waits for your business’s bank to approve its supplier it ' +
-      'carries the notice PAYEE_NEEDS_BANK_APPROVAL. The same as GET /v1/agent/spend-requests/{id}.',
+      'carries the notice PAYEE_NEEDS_BANK_APPROVAL; `noticesUnread` says that couldn’t be checked just now, so read ' +
+      'it again. The same as GET /v1/agent/spend-requests/{id}.',
     twin: { method: 'GET', url: '/v1/agent/spend-requests/:id' },
     inputs: { params: SPEND_REQUEST_ID },
     hints: READS,

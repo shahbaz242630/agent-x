@@ -183,6 +183,8 @@ export type Approved =
       readonly request: SpendRequestRecord;
       /** What to know of where it stands now, read once it is approved (bank-approval.ts); none for one rejected. */
       readonly notices: readonly ReasonCode[];
+      /** Its notices couldn't be read just now, for busy-ness alone (bank-approval.ts). */
+      readonly noticesUnread?: true;
     }
   | { readonly outcome: 'conflict' }
   | { readonly outcome: 'busy' }

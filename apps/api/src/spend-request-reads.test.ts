@@ -243,6 +243,25 @@ describe('GET /v1/spend-requests/{id}: one in full (Phase 3 B3)', () => {
     });
   });
 
+  it('marks one whose notices could not be checked just now (5B3c)', async () => {
+    const { app } = await withReads({
+      found: {
+        outcome: 'found',
+        shown: SHOWN,
+        payment: null,
+        rejection: null,
+        voiding: null,
+        notices: [],
+        noticesUnread: true,
+      },
+    });
+
+    expect((await app.inject(get(`/v1/spend-requests/${REQUEST_ID}`))).json()).toMatchObject({
+      notices: [],
+      noticesUnread: true,
+    });
+  });
+
   it('shows one rejected with its reject: who, when and why (B4a)', async () => {
     const rejection = { byUserId: LIVE.userId, at: new Date('2026-10-13T09:00:00.000Z'), reason: 'Not this month' };
     const denied = { ...SHOWN, request: { ...SHOWN.request, status: 'DENIED' as const }, expiresAt: null };

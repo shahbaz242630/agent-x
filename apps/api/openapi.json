@@ -2064,6 +2064,10 @@
               ],
               "additionalProperties": false
             }
+          },
+          "noticesUnread": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -2187,6 +2191,10 @@
               ],
               "additionalProperties": false
             }
+          },
+          "noticesUnread": {
+            "type": "boolean",
+            "const": true
           },
           "payment": {
             "anyOf": [
@@ -2671,6 +2679,10 @@
               ],
               "additionalProperties": false
             }
+          },
+          "noticesUnread": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [

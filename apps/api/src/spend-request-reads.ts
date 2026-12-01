@@ -138,6 +138,8 @@ export type RequestFound =
       readonly payment: RequestPayment | null;
       /** What to know of where it stands now (bank-approval.ts); none for most. */
       readonly notices: readonly ReasonCode[];
+      /** Its notices couldn't be read just now, for busy-ness alone (bank-approval.ts). */
+      readonly noticesUnread?: true;
     } & Denial)
   | Refused;
 
@@ -151,6 +153,8 @@ export type OwnRequestFound =
       readonly payment: RequestPayment | null;
       /** What to know of where it stands now (bank-approval.ts); none for most. */
       readonly notices: readonly ReasonCode[];
+      /** Its notices couldn't be read just now, for busy-ness alone (bank-approval.ts). */
+      readonly noticesUnread?: true;
     }
   | Refused;
 

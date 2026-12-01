@@ -181,6 +181,8 @@ interface Stubs {
   payment?: { readonly id: string; readonly status: 'SUCCEEDED' | 'UNKNOWN' };
   /** The notices the agent's read finds (5B3c): none until a test says it waits for the bank. */
   notices?: readonly ReasonCode[];
+  /** Set when a test says its notices couldn't be checked (5B3c). */
+  noticesUnread?: true;
   readonly idempotent: IdempotentRequest[];
   readonly asked: string[];
 }
@@ -228,10 +230,10 @@ function useCases(stubs: Stubs) {
   const spendReads: Pick<SpendRequestReads, 'ofAgent'> = {
     ofAgent: (orgId, agentId, requestId) => {
       stubs.asked.push(`ofAgent ${orgId} ${agentId} ${requestId}`);
-      const { payment, notices = [] } = stubs;
+      const { payment, notices = [], noticesUnread } = stubs;
       return reads(
         payment === undefined
-          ? { outcome: 'found', request: SPEND, endedBecause: null, payment: null, notices }
+          ? { outcome: 'found', request: SPEND, endedBecause: null, payment: null, notices, noticesUnread }
           : { outcome: 'found', request: { ...SPEND, status: 'HANDED_OFF' }, endedBecause: null, payment, notices: [] },
       );
     },
@@ -808,6 +810,14 @@ describe('SEC-MCP-03 tool answers are typed, plain and never instructions', () =
       `Spend request ${REQUEST_ID}: APPROVAL_REQUIRED, decided REQUIRE_APPROVAL for APPROVAL_THRESHOLD. ` +
         'Notices: PAYEE_NEEDS_BANK_APPROVAL.',
     );
+  });
+
+  it('5B3c: says when whether it waits for the bank could not be checked, in the answer and summary', async () => {
+    const { app, stubs } = await server();
+    stubs.noticesUnread = true;
+    const result = await callTool(app, 'get_spend_request', { id: REQUEST_ID });
+    expect(result.structuredContent).toMatchObject({ notices: [], noticesUnread: true });
+    expect(result.content[0]?.text).toContain("Whether it waits for your bank's approval couldn't be checked just now");
   });
 
   it('a refusal says its code in its own words, never echoing the arguments', async () => {

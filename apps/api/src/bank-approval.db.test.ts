@@ -192,18 +192,46 @@ describe('a decision under a listed consent: its notice read after it commits, n
     return { trips: line?.trips, inLock: (line?.trips as number) - (line?.supplierLockTrip as number) + 1 };
   };
 
-  it('makes the same trips, in all and inside the lock, as one under an open consent, and still tells', async () => {
+  it('opens one transaction under an open consent; under a listed one the same trips inside the lock, then reads its notice', async () => {
     const { w, acting } = await ready();
+    let opened = 0;
+    // The same pool, each transaction it opens counted (as spend-request-decisions.db.test.ts's 4D2d P4).
+    const counted = new Proxy(app, {
+      get: (target, name): unknown => {
+        if (name === 'transaction') opened += 1;
+        const value = Reflect.get(target, name, target) as unknown;
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    decisions = createSpendRequestDecisions({
+      database: counted,
+      outbox: createOutbox({ ids, clock, keys }),
+      keys,
+      ids,
+      clock,
+      logger: testLogger(capture),
+    });
+    /** A decision of SMALL, with the transactions it opened and its trips. */
+    const decided = async () => {
+      const before = opened;
+      const answer = await decide(acting, w, { amount: SMALL() });
+      return { answer, transactions: opened - before, trips: tripsOfLast() };
+    };
     await consentNow(w, 'fake-consent-open-trips', { kind: 'open' });
-    await decide(acting, w, { amount: SMALL() });
-    expect(await decide(acting, w, { amount: SMALL() })).toMatchObject({ notices: [] });
-    const open = tripsOfLast();
+    await decided();
+    const open = await decided();
 
     await consentNow(w, 'fake-consent-listed-trips', OTHERS_ONLY);
-    const listed = await decide(acting, w, { amount: SMALL() });
+    const listed = await decided();
 
-    expect(listed).toMatchObject({ request: { status: 'APPROVED' }, notices: WAITS });
-    expect(tripsOfLast()).toEqual(open);
+    // Under an open consent: its one transaction, and no notice read.
+    expect(open).toMatchObject({ answer: { notices: [] }, transactions: 1 });
+    // Under a listed one: the same trips, in all and inside the supplier's lock, then its notice read after, timed.
+    expect(listed).toMatchObject({ answer: { request: { status: 'APPROVED' }, notices: WAITS }, transactions: 2 });
+    expect(listed.trips).toEqual(open.trips);
+    expect(capture.lines().filter(({ event }) => event === 'spend_request.notices_read')).toEqual([
+      expect.objectContaining({ level: 'info', durationMs: expect.any(Number) as unknown }),
+    ]);
   });
 });
 

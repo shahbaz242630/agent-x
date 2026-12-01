@@ -66,7 +66,9 @@
 // business to approve its supplier at its bank (a wait, not a denial: it
 // goes by itself once approved there). Worked out as answered, never sealed
 // (bank-approval.ts): on the decision, the agent's read, the team's read in
-// full and an approval's confirm; an ended request has none.
+// full and an approval's confirm; an ended request has none. `noticesUnread`
+// marks an answer whose notices couldn't be checked for busy-ness, so an
+// empty list never reads as nothing to wait for.
 import type { AcceptedKey } from '@agentx/core/modules/agents';
 import { DECISIONS, reasonsShownToAgent } from '@agentx/core/modules/policies';
 import {
@@ -82,7 +84,7 @@ import {
   type SpendRequestRecord,
 } from '@agentx/core/modules/spend-requests';
 import { TRANSACTION } from '@agentx/core/modules/transactions';
-import { moneyFromJson, type ReasonCode } from '@agentx/core/shared-kernel';
+import { moneyFromJson } from '@agentx/core/shared-kernel';
 import { type IdempotentRequest, isUnwritten } from '@agentx/platform/db';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -91,6 +93,7 @@ import { z } from 'zod';
 import { agentOf, EVERY_MEMBER, memberInSessionOf, need } from './access.ts';
 import { API_SCHEMAS } from './api-schemas.ts';
 import type { RuleDenial } from './approval-rejections.ts';
+import type { Noticed } from './bank-approval.ts';
 import { answerAsked, answerRefusal, idempotentRequest } from './idempotent-writes.ts';
 import { type AgentAnswer, answered } from './refused.ts';
 import {
@@ -172,6 +175,21 @@ const NOTICES = z
       'supplier at its bank, never sent and its money held, and goes by itself once approved there. Empty otherwise.',
   );
 
+/** Set when a request's notices couldn't be checked just now (5B3c): never "nothing to wait for". */
+const NOTICES_UNREAD = z
+  .literal(true)
+  .optional()
+  .describe(
+    'Present, true, only when Agent X was too busy to check whether it waits for the bank just now: `notices` is ' +
+      'then empty because it could not be checked, not because there is nothing to wait for. Read it again shortly.',
+  );
+
+/** An answer's notices as shown: `noticesUnread` only when they couldn't be read. */
+const noticesShown = ({ notices, noticesUnread }: Noticed) => ({
+  notices: reasonsOf(notices),
+  ...(noticesUnread === true ? { noticesUnread } : {}),
+});
+
 const SPEND_REQUEST_SHOWN = z
   .object({
     id: z.uuid().describe('The request, by its ID.'),
@@ -199,6 +217,7 @@ const SPEND_REQUEST_SHOWN = z
         "What the bank’s payment reference will read, when it differs from the order reference: the rail carries 1 to 35 ASCII letters, digits, spaces and /?:().,'+- only. Null when it reads the same.",
       ),
     notices: NOTICES,
+    noticesUnread: NOTICES_UNREAD,
   })
   .register(API_SCHEMAS, { id: 'SpendRequest', description: 'A spend request, with its decision.' });
 
@@ -347,6 +366,7 @@ const SPEND_REQUEST_DETAILS = SPEND_REQUEST_LISTED.extend({
     'Where the payment stands, as GET /v1/payments/{id} says: SUCCEEDED is paid.',
   ),
   notices: NOTICES,
+  noticesUnread: NOTICES_UNREAD,
 }).register(API_SCHEMAS, { id: 'SpendRequestDetails', description: 'A spend request in full, as the team sees it.' });
 
 const LIST_SCHEMA = {
@@ -434,7 +454,7 @@ const listed = ({ request, changedAt, expiresAt, agentName, supplierName, needsR
  * The request as answered: to its agent, a refusal's own reasons alone (reasonsShownToAgent); to a person, all. With
  * its notices, none for one a cancel or a reject has just ended.
  */
-const shown = (request: SpendRequestRecord, to: 'agent' | 'member', notices: readonly ReasonCode[] = []) => {
+const shown = (request: SpendRequestRecord, to: 'agent' | 'member', noticed: Noticed = { notices: [] }) => {
   const bankReference = bankReferenceOf(request.orderReference, request.id);
   return {
     id: request.id,
@@ -448,7 +468,7 @@ const shown = (request: SpendRequestRecord, to: 'agent' | 'member', notices: rea
     mandateId: request.mandateId,
     orderReference: request.orderReference,
     bankReference: bankReference === request.orderReference ? null : bankReference,
-    notices: reasonsOf(notices),
+    ...noticesShown(noticed),
   };
 };
 
@@ -555,7 +575,7 @@ export async function askToSpend(
     ...askedText(body),
   };
   const decided = await decisions.decideAndReserve({ orgId, agentId, keyId }, idempotent, asked, correlationId);
-  return isUnwritten(decided) ? decided : answered(shown(decided.request, 'agent', decided.notices));
+  return isUnwritten(decided) ? decided : answered(shown(decided.request, 'agent', decided));
 }
 
 /** `GET /v1/agent/spend-requests/{id}`: one of the agent's own, as it stands now (its route and its MCP tool). */
@@ -567,7 +587,7 @@ export async function agentSpendRequest(
 ) {
   const found = await reads.ofAgent(orgId, agentId, requestId, correlationId);
   if (found.outcome === 'refused') return found;
-  const shownToAgent = { ...shown(found.request, 'agent', found.notices), payment: found.payment };
+  const shownToAgent = { ...shown(found.request, 'agent', found), payment: found.payment };
   // Ended by a person or a brake: the reasons the decision gave no longer explain where it stands.
   return answered(
     found.endedBecause === null ? shownToAgent : { ...shownToAgent, reasons: reasonsOf(found.endedBecause) },
@@ -636,11 +656,11 @@ export function registerSpendRequests(
       const found = await need(reads).show(orgId, request.params.id, request.id);
       if (found.outcome === 'refused') return answerRefusal(found, request, reply);
       const { purpose, orderReference } = found.shown.request;
-      const { rejection, voiding, payment, notices } = found;
+      const { rejection, voiding, payment } = found;
       return {
         ...listed(found.shown),
         payment,
-        notices: reasonsOf(notices),
+        ...noticesShown(found),
         agentWrote: { purpose, orderReference },
         rejection: rejection === null ? null : { ...rejection, at: rejection.at.toISOString() },
         voiding: voiding === null ? null : { at: voiding.at.toISOString(), reasons: reasonsOf(voiding.causes) },
@@ -775,7 +795,7 @@ export function registerSpendRequests(
         request.id,
       );
       if (isUnwritten(approved)) return answerRefusal(approved, request, reply);
-      return reply.code(200).send(shown(approved.request, 'member', approved.notices));
+      return reply.code(200).send(shown(approved.request, 'member', approved));
     },
   );
 
