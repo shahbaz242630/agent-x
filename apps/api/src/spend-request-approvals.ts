@@ -90,6 +90,7 @@ import type { KeyProvider } from '@agentx/platform/keys';
 import type { Logger } from '@agentx/platform/observability';
 
 import { rejectedFor, rejectionNote, type RuleDenial } from './approval-rejections.ts';
+import { withNotices } from './bank-approval.ts';
 import { MandateRefused } from './mandate-reads.ts';
 import { overMandateLimit } from './over-limit-choice.ts';
 import type { Refused, StepUpAsked } from './refused.ts';
@@ -177,7 +178,12 @@ export type ApproveAsked =
 
 export type Approved =
   /** Approved; or rejected, the engine now refusing it under rules the team set (E5b). */
-  | { readonly outcome: 'approved' | 'rejected'; readonly request: SpendRequestRecord }
+  | {
+      readonly outcome: 'approved' | 'rejected';
+      readonly request: SpendRequestRecord;
+      /** What to know of where it stands now, read once it is approved (bank-approval.ts); none for one rejected. */
+      readonly notices: readonly ReasonCode[];
+    }
   | { readonly outcome: 'conflict' }
   | { readonly outcome: 'busy' }
   | Refused;
@@ -647,12 +653,13 @@ export function createSpendRequestApprovals({
       });
       if (isUnwritten(done)) return expiredIfDue(done, member.orgId, requestId, correlationId);
       // The request as it now stands, once approved or answered for its key.
-      return work.answered(member.orgId, correlationId, async (tx, states) => {
+      const answer = await work.answered(member.orgId, correlationId, async (tx, states) => {
         const key = { orgId: member.orgId, id: done.result.resourceId };
         const request = await answerOf(tx, states, key, 'An approved spend request');
         const outcome = request.status === 'DENIED' ? ('rejected' as const) : ('approved' as const);
         return { outcome, request };
       });
+      return withNotices(work.inOrganisation, member.orgId, correlationId, answer, ({ request }) => request);
     },
   };
 }

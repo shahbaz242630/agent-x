@@ -31,13 +31,7 @@ import { MANDATE_VERSIONS } from '@agentx/core/modules/mandates';
 import { createOutbox } from '@agentx/core/modules/notifications';
 import { ORGANIZATIONS } from '@agentx/core/modules/organizations';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
-import { sourceOf, updateFromPartner } from '@agentx/core/modules/funding-sources';
-import {
-  type FakeRail,
-  type FundingSourceState,
-  type PaymentExecution,
-  RailUnavailable,
-} from '@agentx/core/modules/providers';
+import { type FakeRail, type PaymentExecution, RailUnavailable } from '@agentx/core/modules/providers';
 import {
   APPROVAL_HORIZON_MS,
   approveRequest,
@@ -144,7 +138,7 @@ const shared = spendWorld({
   decisions: () => decisions,
 });
 const { quiet, ask, statusOf, holdingsOf, spentOf, signed, moved, STOPS, mandateIdOf } = shared;
-const { ready, paymentOf, alertsOf } = handoffWorld({
+const { ready, paymentOf, alertsOf, consentNow } = handoffWorld({
   app: () => app,
   clock: () => clock,
   ids,
@@ -406,24 +400,6 @@ describe('an approved request handed to the partner once (B4)', () => {
 });
 
 describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-007 §14)', () => {
-  /** The partner's answer for the world's source, with a new consent naming `payees` (5B), brought in as a refresh would. */
-  const consentNow = (w: World, consentId: string, payees: FundingSourceState['payees']) =>
-    withSignedStates(app, w.org, quiet(), async (tx, states) => {
-      const key = { orgId: w.org, id: w.source };
-      const read = await sourceOf(tx, states, key, 'change');
-      if (read.outcome !== 'found') throw new Error('the source was not found');
-      await updateFromPartner(tx, states, key, read, {
-        state: {
-          ...w.state,
-          accountConsentId: consentId,
-          replacesConsentId: w.state.accountConsentId,
-          payees,
-          statusChangedAt: clock.now(),
-        },
-        actor: OPERATOR,
-      });
-    });
-
   it('waits, never sent, for a payee its listed consent doesn’t name; goes once the bank approves one that does (5B)', async () => {
     const { w, acting } = await ready();
     const request = await ask(acting, w, { amount: ALLOWED() });

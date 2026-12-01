@@ -219,6 +219,8 @@ export const REASON_CODES = {
     'This link for adding a passkey has run out, or was used already, so nothing was changed. Go back to Agent X and start adding the passkey again.',
   PAYEE_CHANGE_NOT_YOURS:
     'Only the admin who registered these bank details can confirm them, so nothing was changed. Ask them to confirm it, or withdraw the change and register the details again.',
+  PAYEE_NEEDS_BANK_APPROVAL:
+    "The business's bank hasn't yet approved paying this supplier from this account, so once the request is approved it waits: it isn't sent to the bank, and its money stays held. It goes by itself once the business approves this supplier at its bank. If that doesn't happen within 7 days of the request's approval, it is voided and its money freed. Don't ask to pay the same order again while it waits.",
   PAYEE_REGISTRATIONS_SPENT:
     "The organisation has registered as many suppliers' bank details as it may in 24 hours, so this one wasn't started. Try again tomorrow; if no one at the organisation started them, tell its admins at once.",
   PAYEE_ROUTE_NOT_OFFERED:

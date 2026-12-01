@@ -683,7 +683,8 @@ describe('deciding a spend request and reserving it (D4)', () => {
     const replayed = decidedOf(await ask(acting, asking(w), 'fresh-answer'));
 
     expect(freshOpened).toBe(1);
-    expect(opened - freshOpened).toBe(2);
+    // The replay: its key's, its read, and its notices' (5B3c: a wait for the bank, read as it stands now).
+    expect(opened - freshOpened).toBe(3);
     expect(replayed).toEqual(fresh);
     expect(fresh).toMatchObject({ decision: 'ALLOW', status: 'APPROVED' });
   });
@@ -975,8 +976,9 @@ describe('its writes on one trip, one forced to fail (4D2d P16)', () => {
       .filter(({ event }) => event === 'spend_request.decided')
       .at(-1);
     // An agent's later decision made 25 before P16, whose two trips took 3 off it; P17's two take 3 more; C6's zone
-    // read in the gather takes 1, and C7's month and totals on one trip 1 more.
-    expect(line?.trips).toBe(17);
+    // read in the gather takes 1, and C7's month and totals on one trip 1 more; 5B3c's kept consent payees, read
+    // before the supplier's lock, add 1 (its notice, told with the decision), none inside the lock.
+    expect(line?.trips).toBe(18);
     // From the supplier's lock to the commit, both counted: 16 with the lock in the gather, 13 after C6.
     expect((line?.trips as number) - (line?.supplierLockTrip as number) + 1).toBe(12);
   });
@@ -1010,7 +1012,7 @@ describe('its writes on one trip, one forced to fail (4D2d P16)', () => {
       .lines()
       .filter(({ event }) => event === 'spend_request.decided')
       .at(-1);
-    expect(line?.trips).toBe(17);
+    expect(line?.trips).toBe(18);
     expect((line?.trips as number) - (line?.supplierLockTrip as number) + 1).toBe(12);
     expect(capture.lines().filter(({ event }) => event === 'audit.integrity_failed')).toEqual([]);
   });
@@ -1025,8 +1027,8 @@ describe('its writes on one trip, one forced to fail (4D2d P16)', () => {
       .at(-1);
     expect(line).toBeDefined();
     expect(await waitingNotices(w.org)).toHaveLength(2);
-    // The allowed decision's 17 and one: the notice and its record on the chain, from the head the request's own left.
-    expect(line?.trips).toBe(18);
+    // The allowed decision's 18 and one: the notice and its record on the chain, from the head the request's own left.
+    expect(line?.trips).toBe(19);
   });
 
   it("makes an agent's first decision's zone after the supplier's lock, its trips all held", async () => {
@@ -1037,11 +1039,12 @@ describe('its writes on one trip, one forced to fail (4D2d P16)', () => {
       .filter(({ event }) => event === 'spend_request.decided')
       .at(-1);
     // Its gather reads the zone as not there, the insert comes after the supplier's lock, and the zone's seal adds trips.
-    expect(line?.supplierLockTrip).toBe(6);
+    // 5B3c's kept consent payees are read before the lock, so it comes a trip later.
+    expect(line?.supplierLockTrip).toBe(7);
     // Its month has no signed total yet, so one more read of the organisation's log says it holds nothing (GM-1a). Its
     // order has no slot yet either: the slots' cutover, gathered ahead with the decision's histories (TR-2), says so
     // with no trip of its own.
-    expect(line?.trips).toBe(24);
+    expect(line?.trips).toBe(25);
     expect((line?.trips as number) - (line?.supplierLockTrip as number) + 1).toBe(19);
     // The month it added, dated the instant it was asked.
     const periods = await withTenant(app, w.org, (tx) =>

@@ -59,6 +59,14 @@
 // shows its payment's ID and status (GA1; BR-19, BR-20), so the agent learns
 // how it came out, paid, failed, unknown or under way, and never pays again
 // blindly; null before hand-off, as in the team's read.
+//
+// Each answer about a request carries its `notices` (5B3c; BR-13, BR-14),
+// apart from its decision and reasons, which they never change:
+// PAYEE_NEEDS_BANK_APPROVAL while one still headed to the bank waits for the
+// business to approve its supplier at its bank (a wait, not a denial: it
+// goes by itself once approved there). Worked out as answered, never sealed
+// (bank-approval.ts): on the decision, the agent's read, the team's read in
+// full and an approval's confirm; an ended request has none.
 import type { AcceptedKey } from '@agentx/core/modules/agents';
 import { DECISIONS, reasonsShownToAgent } from '@agentx/core/modules/policies';
 import {
@@ -74,7 +82,7 @@ import {
   type SpendRequestRecord,
 } from '@agentx/core/modules/spend-requests';
 import { TRANSACTION } from '@agentx/core/modules/transactions';
-import { moneyFromJson } from '@agentx/core/shared-kernel';
+import { moneyFromJson, type ReasonCode } from '@agentx/core/shared-kernel';
 import { type IdempotentRequest, isUnwritten } from '@agentx/platform/db';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -155,6 +163,15 @@ export const ASKED = z
   })
   .describe('The payment to ask for.');
 
+/** A request's notices (5B3c): what to know of where it stands now, beside its decision and never changing it. */
+const NOTICES = z
+  .array(z.object({ code: z.string(), message: z.string() }))
+  .describe(
+    'What to know of where it stands now, each a code with what it means, worked out as it is read. ' +
+      'PAYEE_NEEDS_BANK_APPROVAL: allowed or waiting for a person, it then waits for the business to approve this ' +
+      'supplier at its bank, never sent and its money held, and goes by itself once approved there. Empty otherwise.',
+  );
+
 const SPEND_REQUEST_SHOWN = z
   .object({
     id: z.uuid().describe('The request, by its ID.'),
@@ -181,6 +198,7 @@ const SPEND_REQUEST_SHOWN = z
       .describe(
         "What the bank’s payment reference will read, when it differs from the order reference: the rail carries 1 to 35 ASCII letters, digits, spaces and /?:().,'+- only. Null when it reads the same.",
       ),
+    notices: NOTICES,
   })
   .register(API_SCHEMAS, { id: 'SpendRequest', description: 'A spend request, with its decision.' });
 
@@ -328,6 +346,7 @@ const SPEND_REQUEST_DETAILS = SPEND_REQUEST_LISTED.extend({
     'The payment, by its ID: GET /v1/payments/{id} shows it in full.',
     'Where the payment stands, as GET /v1/payments/{id} says: SUCCEEDED is paid.',
   ),
+  notices: NOTICES,
 }).register(API_SCHEMAS, { id: 'SpendRequestDetails', description: 'A spend request in full, as the team sees it.' });
 
 const LIST_SCHEMA = {
@@ -411,8 +430,11 @@ const listed = ({ request, changedAt, expiresAt, agentName, supplierName, needsR
   needsRecheck,
 });
 
-/** The request as answered: to its agent, a refusal's own reasons alone (reasonsShownToAgent); to a person, all. */
-const shown = (request: SpendRequestRecord, to: 'agent' | 'member') => {
+/**
+ * The request as answered: to its agent, a refusal's own reasons alone (reasonsShownToAgent); to a person, all. With
+ * its notices, none for one a cancel or a reject has just ended.
+ */
+const shown = (request: SpendRequestRecord, to: 'agent' | 'member', notices: readonly ReasonCode[] = []) => {
   const bankReference = bankReferenceOf(request.orderReference, request.id);
   return {
     id: request.id,
@@ -426,6 +448,7 @@ const shown = (request: SpendRequestRecord, to: 'agent' | 'member') => {
     mandateId: request.mandateId,
     orderReference: request.orderReference,
     bankReference: bankReference === request.orderReference ? null : bankReference,
+    notices: reasonsOf(notices),
   };
 };
 
@@ -532,7 +555,7 @@ export async function askToSpend(
     ...askedText(body),
   };
   const decided = await decisions.decideAndReserve({ orgId, agentId, keyId }, idempotent, asked, correlationId);
-  return isUnwritten(decided) ? decided : answered(shown(decided.request, 'agent'));
+  return isUnwritten(decided) ? decided : answered(shown(decided.request, 'agent', decided.notices));
 }
 
 /** `GET /v1/agent/spend-requests/{id}`: one of the agent's own, as it stands now (its route and its MCP tool). */
@@ -544,7 +567,7 @@ export async function agentSpendRequest(
 ) {
   const found = await reads.ofAgent(orgId, agentId, requestId, correlationId);
   if (found.outcome === 'refused') return found;
-  const shownToAgent = { ...shown(found.request, 'agent'), payment: found.payment };
+  const shownToAgent = { ...shown(found.request, 'agent', found.notices), payment: found.payment };
   // Ended by a person or a brake: the reasons the decision gave no longer explain where it stands.
   return answered(
     found.endedBecause === null ? shownToAgent : { ...shownToAgent, reasons: reasonsOf(found.endedBecause) },
@@ -613,10 +636,11 @@ export function registerSpendRequests(
       const found = await need(reads).show(orgId, request.params.id, request.id);
       if (found.outcome === 'refused') return answerRefusal(found, request, reply);
       const { purpose, orderReference } = found.shown.request;
-      const { rejection, voiding, payment } = found;
+      const { rejection, voiding, payment, notices } = found;
       return {
         ...listed(found.shown),
         payment,
+        notices: reasonsOf(notices),
         agentWrote: { purpose, orderReference },
         rejection: rejection === null ? null : { ...rejection, at: rejection.at.toISOString() },
         voiding: voiding === null ? null : { at: voiding.at.toISOString(), reasons: reasonsOf(voiding.causes) },
@@ -751,7 +775,7 @@ export function registerSpendRequests(
         request.id,
       );
       if (isUnwritten(approved)) return answerRefusal(approved, request, reply);
-      return reply.code(200).send(shown(approved.request, 'member'));
+      return reply.code(200).send(shown(approved.request, 'member', approved.notices));
     },
   );
 

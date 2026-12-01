@@ -77,7 +77,7 @@ interface Asked {
 afterEach(closeServers);
 
 /** A server whose use case answers `answer`, recording what it was asked. */
-async function withDecisions(answer: SpendRequestDecided = { outcome: 'decided', request: ALLOWED }) {
+async function withDecisions(answer: SpendRequestDecided = { outcome: 'decided', request: ALLOWED, notices: [] }) {
   const asked: Asked[] = [];
   const decisions: SpendRequestDecisions = {
     decideAndReserve: (agent, idempotent, request) => {
@@ -122,6 +122,7 @@ describe('POST /v1/spend-requests: an agent asks to pay (D4r)', () => {
       mandateId: MANDATE_ID,
       orderReference: 'PO-1',
       bankReference: null,
+      notices: [],
     });
     expect(asked).toHaveLength(1);
     const [first] = asked;
@@ -143,10 +144,31 @@ describe('POST /v1/spend-requests: an agent asks to pay (D4r)', () => {
   });
 
   it('shows the bank reference when it differs from the order reference (decision 8)', async () => {
-    const { app } = await withDecisions({ outcome: 'decided', request: { ...ALLOWED, orderReference: 'INV_22#' } });
+    const { app } = await withDecisions({
+      outcome: 'decided',
+      request: { ...ALLOWED, orderReference: 'INV_22#' },
+      notices: [],
+    });
     const response = await app.inject(asAgent({ ...BODY, orderReference: 'INV_22#' }));
 
     expect(response.json()).toMatchObject({ orderReference: 'INV_22#', bankReference: 'INV-22' });
+  });
+
+  it('says one allowed waits for the business’s bank to approve its supplier, its decision unchanged (5B3c)', async () => {
+    const { app } = await withDecisions({
+      outcome: 'decided',
+      request: ALLOWED,
+      notices: ['PAYEE_NEEDS_BANK_APPROVAL'],
+    });
+    const response = await app.inject(asAgent(BODY));
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({
+      status: 'APPROVED',
+      decision: 'ALLOW',
+      reasons: [],
+      notices: [{ code: 'PAYEE_NEEDS_BANK_APPROVAL', message: REASON_CODES.PAYEE_NEEDS_BANK_APPROVAL }],
+    });
   });
 
   it('answers a request denied with each reason and what it means, as 201: it is recorded', async () => {
@@ -157,7 +179,7 @@ describe('POST /v1/spend-requests: an agent asks to pay (D4r)', () => {
       reasons: ['MANDATE_NOT_IN_FORCE'],
       status: 'DENIED',
     };
-    const { app } = await withDecisions({ outcome: 'decided', request: denied });
+    const { app } = await withDecisions({ outcome: 'decided', request: denied, notices: [] });
     const response = await app.inject(asAgent(BODY));
 
     expect(response.statusCode).toBe(201);
@@ -176,7 +198,7 @@ describe('POST /v1/spend-requests: an agent asks to pay (D4r)', () => {
       reasons: ['SUPPLIER_NOT_ALLOWED', 'MANDATE_ORDER_LIMIT', 'APPROVAL_THRESHOLD'],
       status: 'DENIED',
     };
-    const { app } = await withDecisions({ outcome: 'decided', request: denied });
+    const { app } = await withDecisions({ outcome: 'decided', request: denied, notices: [] });
     const response = await app.inject(asAgent(BODY));
 
     expect(response.json()).toMatchObject({

@@ -44,6 +44,11 @@
 // read carries the same two fields and nothing more (GA1; BR-19, BR-20), so
 // it learns paid, failed, unknown or still under way and never pays again
 // blindly: read only once the request is found to be its own.
+//
+// Both reads in full, the team's and the agent's, carry the request's notices
+// (5B3c; BR-13, BR-14): PAYEE_NEEDS_BANK_APPROVAL while one still headed to
+// the bank waits for the business to approve its supplier there, worked out
+// as read, in a transaction of its own, and never sealed (bank-approval.ts).
 import { agentOf, agentsNamed, type AgentShown, type AgentsTables, agentsShown } from '@agentx/core/modules/agents';
 import type { PageAsked, SignedStates, VerifiedState } from '@agentx/core/modules/audit';
 import {
@@ -68,11 +73,16 @@ import type { Database, DatabaseTransaction } from '@agentx/platform/db';
 import type { KeyProvider } from '@agentx/platform/keys';
 import type { Logger } from '@agentx/platform/observability';
 
+import { type BankApprovalTables, withNotices } from './bank-approval.ts';
 import { type Refused, refused } from './refused.ts';
 import { isCarried, movedPast, pausedFromOf } from './suspensions.ts';
 import { createUseCaseWork, pointedTo, UseCaseRefused, type UseCaseTables } from './use-case-work.ts';
 
-export type RequestReadTables = UseCaseTables & AgentsTables & SuppliersTables & SpendRequestsTables;
+export type RequestReadTables = UseCaseTables &
+  AgentsTables &
+  SuppliersTables &
+  SpendRequestsTables &
+  BankApprovalTables;
 type ReadTx = DatabaseTransaction<RequestReadTables>;
 
 /** A request as people see it: its signed state, when that was signed, and who it names, by name. */
@@ -126,6 +136,8 @@ export type RequestFound =
       readonly shown: RequestShown;
       /** Null for one not handed off: no payment yet. */
       readonly payment: RequestPayment | null;
+      /** What to know of where it stands now (bank-approval.ts); none for most. */
+      readonly notices: readonly ReasonCode[];
     } & Denial)
   | Refused;
 
@@ -137,6 +149,8 @@ export type OwnRequestFound =
       readonly endedBecause: readonly ReasonCode[] | null;
       /** Null for one not handed off: no payment yet. */
       readonly payment: RequestPayment | null;
+      /** What to know of where it stands now (bank-approval.ts); none for most. */
+      readonly notices: readonly ReasonCode[];
     }
   | Refused;
 
@@ -412,8 +426,8 @@ export function createSpendRequestReads({
       };
     },
 
-    show: (orgId, requestId, correlationId) =>
-      work.answered(orgId, correlationId, async (tx, states) => {
+    async show(orgId, requestId, correlationId) {
+      const found = await work.answered(orgId, correlationId, async (tx, states) => {
         const read = await requestInOrder(tx, states, orgId, requestId);
         if (read.outcome === 'none') throw new RequestReadRefused(404, 'NOT_FOUND');
         if (read.outcome === 'unbelieved') throw integrityFailed();
@@ -425,10 +439,12 @@ export function createSpendRequestReads({
           payment: await paymentIn(tx, states, orgId, request),
           ...denial,
         };
-      }),
+      });
+      return withNotices(work.inOrganisation, orgId, correlationId, found, ({ shown }) => shown.request);
+    },
 
-    ofAgent: (orgId, agentId, requestId, correlationId) =>
-      work.answered(orgId, correlationId, async (tx, states) => {
+    async ofAgent(orgId, agentId, requestId, correlationId) {
+      const found = await work.answered(orgId, correlationId, async (tx, states) => {
         const read = await requestOf(tx, states, { orgId, id: requestId });
         if (read.outcome === 'tampered') throw integrityFailed();
         // Another agent's is answered as none: an agent can't learn another's requests exist.
@@ -442,6 +458,8 @@ export function createSpendRequestReads({
           endedBecause: toldToAgent(denial),
           payment: await paymentIn(tx, states, orgId, read.request),
         };
-      }),
+      });
+      return withNotices(work.inOrganisation, orgId, correlationId, found, ({ request }) => request);
+    },
   };
 }

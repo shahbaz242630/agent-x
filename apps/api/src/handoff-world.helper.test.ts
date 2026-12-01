@@ -3,9 +3,11 @@
 // registered with the world's own fake partner, and how a request's payment
 // is read back.
 import { withSignedStates } from '@agentx/core/modules/audit';
+import { sourceOf, updateFromPartner } from '@agentx/core/modules/funding-sources';
 import { instructionOfRequest, type InstructionsTables } from '@agentx/core/modules/instructions';
 import type { PlatformControlsTables } from '@agentx/core/modules/platform-controls';
 import type { ProviderEventsTables } from '@agentx/core/modules/provider-events';
+import type { FundingSourceState } from '@agentx/core/modules/providers';
 import {
   addVersion,
   confirmPayeeChange,
@@ -198,5 +200,23 @@ export function handoffWorld({
     };
   }
 
-  return { ready, paymentOf, alertsOf };
+  /** The partner's answer for the world's source, with a new consent naming `payees` (5B), brought in as a refresh would. */
+  const consentNow = (w: World, consentId: string, payees: FundingSourceState['payees']) =>
+    signed(w, async (tx, states) => {
+      const key = { orgId: w.org, id: w.source };
+      const read = await sourceOf(tx, states, key, 'change');
+      if (read.outcome !== 'found') throw new Error('the source was not found');
+      await updateFromPartner(tx, states, key, read, {
+        state: {
+          ...w.state,
+          accountConsentId: consentId,
+          replacesConsentId: w.state.accountConsentId,
+          payees,
+          statusChangedAt: clock().now(),
+        },
+        actor: OPERATOR,
+      });
+    });
+
+  return { ready, paymentOf, alertsOf, consentNow };
 }

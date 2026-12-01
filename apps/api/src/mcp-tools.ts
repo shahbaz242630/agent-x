@@ -136,14 +136,18 @@ const requestSummary = ({
   status,
   decision,
   reasons,
+  notices,
 }: {
   readonly id: string;
   readonly status: string;
   readonly decision: string;
   readonly reasons: readonly { readonly code: string }[];
+  readonly notices: readonly { readonly code: string }[];
 }) =>
   `Spend request ${id}: ${status}, decided ${decision}` +
-  `${reasons.length === 0 ? '' : ' for ' + reasons.map(({ code }) => code).join(', ')}.${TEXT_IS_DATA}`;
+  `${reasons.length === 0 ? '' : ' for ' + reasons.map(({ code }) => code).join(', ')}.` +
+  // A wait for the bank (5B3c) said apart from the decision, which it never changes.
+  `${notices.length === 0 ? '' : ' Notices: ' + notices.map(({ code }) => code).join(', ') + '.'}${TEXT_IS_DATA}`;
 
 /** One of the agent's own, its payment's ID and status added once handed off (GA1): codes and IDs alone. */
 const ownRequestSummary = (
@@ -216,8 +220,10 @@ export const MCP_TOOLS: readonly McpTool[] = [
     title: 'Ask to pay a supplier',
     description:
       'Ask to pay one of your suppliers for one order, from your bank account. Agent X decides it at once: ' +
-      'allowed, waiting for a person’s approval, or denied with its reasons. Send a new idempotencyKey for each ' +
-      'payment you mean, and the same one again to retry it. The same as POST /v1/spend-requests.',
+      'allowed, waiting for a person’s approval, or denied with its reasons. One whose supplier your business’s ' +
+      'bank has yet to approve carries the notice PAYEE_NEEDS_BANK_APPROVAL: it waits, and goes by itself once ' +
+      'approved there. Send a new idempotencyKey for each payment you mean, and the same one again to retry it. ' +
+      'The same as POST /v1/spend-requests.',
     twin: { method: 'POST', url: '/v1/spend-requests' },
     inputs: { querystring: NO_QUERY, body: ASKED },
     // Destructive: an allowed request can become a payment, so a client that asks a person first asks here (M7).
@@ -232,7 +238,8 @@ export const MCP_TOOLS: readonly McpTool[] = [
     description:
       'One of your own spend requests as it stands now: still waiting, approved, or ended. Once handed off to ' +
       'the bank it carries its payment’s ID and status: SUCCEEDED is paid, UNKNOWN not yet known (never ask to ' +
-      'pay that order again until it is). The same as GET /v1/agent/spend-requests/{id}.',
+      'pay that order again until it is). While it waits for your business’s bank to approve its supplier it ' +
+      'carries the notice PAYEE_NEEDS_BANK_APPROVAL. The same as GET /v1/agent/spend-requests/{id}.',
     twin: { method: 'GET', url: '/v1/agent/spend-requests/:id' },
     inputs: { params: SPEND_REQUEST_ID },
     hints: READS,
