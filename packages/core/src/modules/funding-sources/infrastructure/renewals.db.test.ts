@@ -23,7 +23,6 @@ import {
   RenewalNotOpen,
   renewalOf,
   renewalsOf,
-  renewalThatMade,
   settleRenewal,
 } from './renewals.ts';
 import { addSource, sourceOf } from './sources.ts';
@@ -172,10 +171,6 @@ describe(`a renewal of a bank consent (5B3b, 0126, Postgres ${server.version})`,
     const settled = await withTenant(app, source.orgId, (tx) => renewalOf(tx, key, 'share'));
     expect(settled).toMatchObject({ outcome: 'linked', consentId: 'fake-c-2', settledAt: clock.now() });
     expect(await withTenant(app, source.orgId, (tx) => openRenewalOf(tx, source))).toBeUndefined();
-    expect(
-      await withTenant(app, source.orgId, (tx) => renewalThatMade(tx, { ...source, consentId: 'fake-c-2' })),
-    ).toEqual(settled);
-    expect(await withTenant(app, source.orgId, (tx) => renewalThatMade(tx, source))).toBeUndefined();
   });
 
   it('is one open a source: a second refused by the database’s own key, another source’s free', async () => {
@@ -286,6 +281,38 @@ describe(`a renewal of a bank consent (5B3b, 0126, Postgres ${server.version})`,
           .execute(),
       ),
     ).rejects.toThrow(/renewal_settled_once_with_its_end/);
+  });
+
+  it('is settled once in the database itself: an end is never rewritten, nor a renewal reopened', async () => {
+    const source = await sourceOfAnOrganisation();
+    const renewal = renewalOfSource(source);
+    await added(renewal);
+    await withTenant(app, source.orgId, (tx) =>
+      settleRenewal(tx, { orgId: source.orgId, id: renewal.id }, { outcome: 'rejected' }, clock.now()),
+    );
+    const rewrite = (change: { outcome: string | null; consent_id: string | null; settled_at: Date | null }) =>
+      withTenant(app, source.orgId, (tx) =>
+        tx.updateTable('funding_sources.renewals').set(change).where('id', '=', renewal.id).execute(),
+      );
+
+    await expect(
+      rewrite({ outcome: 'linked', consent_id: 'fake-consent-rewritten', settled_at: clock.now() }),
+    ).rejects.toThrow(/settled once/);
+    await expect(rewrite({ outcome: null, consent_id: null, settled_at: null })).rejects.toThrow(/settled once/);
+    // Past the app too: the guard holds for the owner's own UPDATE.
+    await expect(
+      database
+        .as('admin')
+        .query('update funding_sources.renewals set outcome = null, settled_at = null where org_id = $1 and id = $2', [
+          source.orgId,
+          renewal.id,
+        ]),
+    ).rejects.toThrow(/settled once/);
+    expect(
+      await withTenant(app, source.orgId, (tx) =>
+        renewalOf(tx, { orgId: source.orgId, sourceId: source.sourceId, id: renewal.id }, 'share'),
+      ),
+    ).toMatchObject({ outcome: 'rejected' });
   });
 
   it('planted settled past the app moves no source: only the partner’s answer does', async () => {

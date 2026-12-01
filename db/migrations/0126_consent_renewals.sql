@@ -53,6 +53,32 @@ CREATE TABLE funding_sources.renewals (
   )
 );
 
+-- Settled once (the 5B3b review): the row check holds each row's end to its
+-- columns, but the UPDATE right could still rewrite an end or reopen one; so
+-- once a renewal has an outcome, no update touches it again. Like the made-once
+-- guard (0032): no rights of its own, its search_path pg_catalog alone, and
+-- refusing to run as anything but this table's BEFORE UPDATE row trigger.
+CREATE FUNCTION funding_sources.guard_renewal_settled_once() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $$
+BEGIN
+  IF TG_WHEN <> 'BEFORE' OR TG_LEVEL <> 'ROW' OR TG_OP <> 'UPDATE' OR TG_TABLE_SCHEMA <> 'funding_sources'
+     OR TG_TABLE_NAME <> 'renewals' THEN
+    RAISE EXCEPTION 'funding_sources.guard_renewal_settled_once must run BEFORE UPDATE, FOR EACH ROW, on funding_sources.renewals'
+      USING ERRCODE = 'triggered_action_exception';
+  END IF;
+  IF OLD.outcome IS NOT NULL THEN
+    RAISE EXCEPTION 'a renewal is settled once and never changed after'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'renewal_settled_once';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER renewal_settled_once BEFORE UPDATE ON funding_sources.renewals
+  FOR EACH ROW EXECUTE FUNCTION funding_sources.guard_renewal_settled_once();
+
 CREATE UNIQUE INDEX one_open_renewal_a_source ON funding_sources.renewals (org_id, source_id) WHERE outcome IS NULL;
 CREATE INDEX renewals_by_source ON funding_sources.renewals (org_id, source_id, created_at);
 
