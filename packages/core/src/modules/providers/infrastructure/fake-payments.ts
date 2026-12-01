@@ -173,6 +173,8 @@ export function createFakePayments({ clock }: { readonly clock: Clock }): FakePa
           amountMinor: intent.amountMinor.toString(),
           currency: intent.currency,
           paymentReference: intent.paymentReference,
+          // Kept as the bank would receive it (5B3c), so a test can see what was sent; the fake checks nothing on it.
+          payerTradeLicence: intent.payerTradeLicence ?? null,
           submittedAt: now.toISOString(),
           script,
         },

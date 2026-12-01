@@ -130,6 +130,7 @@ import { registerPayments } from './payments.ts';
 import { registerFundingSources } from './funding-sources.ts';
 import type { OrganizationChanges } from './organization-changes.ts';
 import { registerOrganization } from './organization.ts';
+import type { TradeLicences } from './trade-licences.ts';
 import type { SupplierChanges } from './supplier-changes.ts';
 import type { SupplierDetailsChanges } from './supplier-details.ts';
 import type { SupplierRemittance } from './supplier-remittance.ts';
@@ -265,6 +266,8 @@ export interface ServerOptions {
   readonly supplierChanges?: SupplierChanges | undefined;
   /** Freezing and unfreezing the organisation (organization-changes.ts); without it, no one reaches those routes. */
   readonly organizationChanges?: OrganizationChanges | undefined;
+  /** Setting the organisation's trade licence number (trade-licences.ts, 5B3c); without it, no one reaches those routes. */
+  readonly tradeLicences?: TradeLicences | undefined;
   /** Registering suppliers' bank details with the partner (supplier-payees.ts); without it, no one reaches those routes. */
   readonly supplierPayees?: SupplierPayees | undefined;
   /** Confirming or withdrawing a supplier's payee change waiting (supplier-payee-changes.ts); without it, no one reaches those routes. */
@@ -592,7 +595,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerMyActivity(app, { activity: options.myActivity });
   registerBackgroundExports(app, { downloads: options.backgroundExports });
   registerDownloadFiles(app, { files: options.downloadFiles });
-  registerOrganization(app, { changes: options.organizationChanges });
+  registerOrganization(app, { changes: options.organizationChanges, tradeLicences: options.tradeLicences });
   registerRegisteredContacts(app, { listContacts: options.listContacts, changes: options.contactChanges });
   registerFactorResets(app, { changes: options.resetChanges, confirmations: options.contactConfirmations });
   registerAgentSelf(app, { mandates: options.agentMandates });

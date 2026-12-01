@@ -29,7 +29,7 @@ import { checkStatesWith, createAuditTrail, holdOrganisation, withSignedStates }
 import { INSTRUCTIONS } from '@agentx/core/modules/instructions';
 import { MANDATE_VERSIONS } from '@agentx/core/modules/mandates';
 import { createOutbox } from '@agentx/core/modules/notifications';
-import { ORGANIZATIONS } from '@agentx/core/modules/organizations';
+import { addTradeLicence, ORGANIZATIONS } from '@agentx/core/modules/organizations';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
 import { type FakeRail, type PaymentExecution, RailUnavailable } from '@agentx/core/modules/providers';
 import {
@@ -396,6 +396,38 @@ describe('an approved request handed to the partner once (B4)', () => {
     await handoffOf(w).run(stopping.signal);
 
     expect(await statusOf(w, request.id)).toBe('APPROVED');
+  });
+
+  it('puts the organisation’s trade licence standing then on the intent, or none when none is set (5B3c, P5-6)', async () => {
+    const { w, acting } = await ready();
+    const sent: (string | null | undefined)[] = [];
+    const rail: FakeRail = {
+      ...w.rail,
+      submitApprovedIntent: (intent) => {
+        sent.push(intent.payerTradeLicence);
+        return w.rail.submitApprovedIntent(intent);
+      },
+    };
+    const job = handoffOf(w, rail);
+    const licence = (text: string, minutes: number) =>
+      withTenant(app, w.org, (tx) =>
+        addTradeLicence(tx, w.org, {
+          id: ids.next(),
+          licence: text,
+          setBy: w.admin.userId,
+          setAt: new Date(clock.now().getTime() + minutes * 60_000),
+        }),
+      );
+
+    await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    await licence('CN-1234567', 0);
+    await licence('CN-7654321', 1);
+    await ask(acting, w, { amount: SMALL() });
+    await job.run();
+
+    // The newest version, as the bank receives it (the fake keeps it on its payment: fake-payments.test.ts).
+    expect(sent).toEqual([null, 'CN-7654321']);
   });
 });
 

@@ -86,6 +86,7 @@ import { createLogSample } from './log-sample.ts';
 import type { PasskeyAdditionRoutes } from './passkey-additions.ts';
 import { buildServer } from './server.ts';
 import { createOrganizationChanges } from './organization-changes.ts';
+import { createTradeLicences } from './trade-licences.ts';
 import { createSupplierChanges } from './supplier-changes.ts';
 import { createSupplierDetailsChanges } from './supplier-details.ts';
 import { createSupplierRemittance } from './supplier-remittance.ts';
@@ -517,6 +518,7 @@ export async function startWeb(
       outbox,
       logger,
     }),
+    tradeLicences: createTradeLicences({ database, keys, ids: uuidV7Ids, clock: systemClock, challenges, logger }),
     organizationChanges: createOrganizationChanges({
       database,
       keys,

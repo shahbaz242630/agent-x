@@ -55,6 +55,8 @@ export function railContract(name: string, setUp: () => Promise<RailUnderContrac
     amountMinor,
     currency: 'AED',
     paymentReference: 'INV-CONTRACT-1',
+    // v2.2 carries the payer's trade licence on each payment (5B3c): every adapter takes an intent with one.
+    payerTradeLicence: 'CN-1234567',
   });
 
   describe(`the rail adapter contract: ${name} (B2, gate H6)`, () => {

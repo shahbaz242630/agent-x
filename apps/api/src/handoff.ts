@@ -54,7 +54,9 @@
 //    reference as read, the consent from the verified source, the rail's
 //    payment reference from the order reference (`bankReferenceOf`), the
 //    partner's identity copied for evidence; the table's key refuses a second
-//    one for the request (SEC-DP-01).
+//    one for the request (SEC-DP-01). The intent carries the organisation's
+//    trade licence number standing then (0125, 5B3c: v2.2 asks it on each
+//    payment), a plain read of an unsealed table the bank checks itself.
 //
 // The partner is called only after Tx A committed, by the run that knows it
 // did (ADR-007 §8), our instruction ID its idempotency key. Tx B records what
@@ -110,6 +112,7 @@ import {
   withSignedStates,
 } from '@agentx/core/modules/audit';
 import { type InstructionsTables, makeInstruction } from '@agentx/core/modules/instructions';
+import { tradeLicenceOf } from '@agentx/core/modules/organizations';
 import { handoffPauseOf, type PlatformControlsTables } from '@agentx/core/modules/platform-controls';
 import {
   type ApprovedPaymentIntent,
@@ -268,6 +271,13 @@ const stoppedNotice = (orgId: string, requestId: string): Notice[] => [
   { orgId, recipientUserId: null, kind: 'spend_request_stopped', membershipId: null, role: null, aboutId: requestId },
 ];
 type HandoffTx = DatabaseTransaction<HandoffTables>;
+
+/**
+ * The organisation's trade licence number standing now (0125, 5B3c; plan F6, P5-6), for the intent: v2.2 carries it
+ * on each payment under a long-lived consent; null for none set. Unsealed, so a plain read: the bank checks it.
+ */
+const payerTradeLicenceOf = async (tx: HandoffTx, orgId: string): Promise<string | null> =>
+  (await tradeLicenceOf(tx, orgId))?.licence ?? null;
 
 /** What Tx A came to: the intent handed off with its transaction's ID; or left as it is, and why. */
 type TxA =
@@ -758,6 +768,7 @@ export function createHandoff({
       amountMinor: request.amount.minor,
       currency: request.amount.currency,
       paymentReference: bankReferenceOf(request.orderReference, request.id),
+      payerTradeLicence: await payerTradeLicenceOf(tx, orgId),
     };
     const { identity } = rail;
     await makeInstruction(

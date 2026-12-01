@@ -342,6 +342,8 @@ export const REASON_CODES = {
     "The organisation has more registered contact records than Agent X checks at once, so its contacts can't be read or changed. Contact Agent X support.",
   TOO_MANY_RESETS:
     "The organisation has more reset records than Agent X checks at once, so this reset can't be asked for. Contact Agent X support.",
+  TRADE_LICENCE_UNCHANGED:
+    "This is the organisation's trade licence number already, so nothing was changed and no sign-in is needed.",
   UNAUTHENTICATED:
     'This address answers only a signed-in person or an agent with its key, and the request came from neither, so it is refused.',
   UNSUPPORTED_MEDIA_TYPE: "The request body's content type isn't accepted at this address, so it is refused.",
