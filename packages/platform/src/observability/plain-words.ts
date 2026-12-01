@@ -880,20 +880,32 @@ export const PLAIN_WORDS = {
     broke: 'None of its due resets were carried out this run; resets that cannot be trusted also put it on hold.',
     next: 'It is tried again at the next run, every 5 minutes. If it repeats, check the database and any tamper alarm.',
   },
+  'funding_sources.consent_payees_differ': {
+    happened: 'The bank link named other suppliers for a bank approval than when Agent X first kept it.',
+    broke: 'Agent X still checks payments against the first list, so some may wait; no money is at risk.',
+    next: 'Ask the payment partner if that approval changed; if so, approve a new list of suppliers.',
+  },
   'funding_sources.currency_mismatch': {
     happened: "The bank link gave an account's limits in a different currency from the account.",
-    broke: 'Nothing of it was kept: a new link was rejected, or an account already linked was paused.',
+    broke:
+      'Nothing of it was kept: a new link or list of suppliers was rejected, or an account already linked was paused.',
     next: 'Ask the bank to correct it, then link again, or an admin reactivates the paused account.',
   },
   'funding_sources.partner_answer_mismatch': {
     happened: 'The bank link answered about a different account or organisation than the one asked about.',
-    broke: 'Not believed: a new link was rejected, or a refresh said the bank link is unavailable.',
+    broke:
+      'Not believed: a new link or list of suppliers was rejected, or a refresh said the bank link is unavailable.',
     next: 'Raise it with the payment partner, then link again; if it repeats, see the runbook.',
   },
   'funding_sources.partner_page_refused': {
     happened: 'The bank link gave a web page that is not its own secure page.',
-    broke: 'No account link was started, and the admin was told the bank link is unavailable.',
+    broke: 'No account link or new list of suppliers was started, and the admin was told the bank link is unavailable.',
     next: 'Check the payment partner settings, and raise it with the partner if it repeats.',
+  },
+  'funding_sources.renewal_refused_by_partner': {
+    happened: 'The payment partner refused to start the bank approval of a new list of suppliers.',
+    broke: "Nothing went to the bank: the account's current approval stands, and the admin was told.",
+    next: 'Read the reason on this line; if the partner says it does not know a supplier, raise it with them.',
   },
   'grant_summaries.build_failed': {
     happened: "One organisation's signed record of who gave each member their role could not be built.",

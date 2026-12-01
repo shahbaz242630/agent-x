@@ -707,6 +707,11 @@ export const SCHEMA_POLICY: SchemaPolicy = {
         'Whom each bank consent lets the business pay (0124, Phase 5 5B): added once as the partner first answers with the consent, never changed or deleted. Not sealed: the hand-off reads it to refuse early what the bank would refuse anyway; one planted widens nothing the bank allows, one deleted only drops the early check',
       columns: [],
     },
+    'funding_sources.renewals': {
+      reason:
+        "A request Agent X started with the partner for a new bank consent naming the business's suppliers (0126, Phase 5 5B3b): settled once, from the partner's own answer. Not sealed: one planted or changed moves no source, as only the partner's answer does; deleting one would hide a renewal from its source's history and let a second open beside it",
+      columns: ['outcome', 'consent_id', 'settled_at'],
+    },
     'fake_partner.records': {
       reason:
         "The fake partner's own records on staging (0028): it moves a link's or a payee's state and keeps an alias; never a record deleted, nor its reference or organisation changed",
@@ -754,6 +759,14 @@ export const SCHEMA_POLICY: SchemaPolicy = {
     },
   ],
   partialUniqueIndexes: [
+    {
+      reason:
+        "One open renewal of a bank consent a source (0126, Phase 5 5B3b): a second would race the first at the bank. Partial so a source's settled renewals, any number of them, are kept beside it",
+      table: 'funding_sources.renewals',
+      name: 'one_open_renewal_a_source',
+      columns: ['org_id', 'source_id'],
+      predicate: '(outcome IS NULL)',
+    },
     {
       reason:
         "One supplier per payee key in an organisation, suspended suppliers included (0033, partner S71). Partial so payee_key is never a key column: Postgres counts only a full unique index's columns as keys, and a full one would turn the signed state's no-key write of the key into a key update (ADR-006 §6)",

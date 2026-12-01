@@ -377,6 +377,7 @@ export function mandateWorld({
       await updateFromPartner(tx, states, key, read, {
         state: { ...w.state, statusChangedAt: clock().now(), ...change },
         actor: OPERATOR,
+        logger: testLogger(),
       });
     });
   }

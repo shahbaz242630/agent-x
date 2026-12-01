@@ -23,26 +23,41 @@ export interface ConsentKey {
  * Keeps whom the consent lets the business pay, in the caller's transaction:
  * once, the first answer's; the same consent again keeps what it holds (a
  * consent's payees never change at the bank; a change is a new consent).
+ * Gives whether a later answer for a consent kept already names other payees
+ * than the kept row (the 5B2 review: a bank adding a payee to an approved
+ * consent under the same ID, Spare CNS-1, still open), for the caller to log:
+ * the kept row stands, so the early check may hold back what the bank now
+ * allows, which costs a wait, never money.
  */
 export async function keepConsentPayees(
   tx: Transaction<FundingSourcesTables>,
-  { orgId, sourceId, consentId }: ConsentKey,
+  key: ConsentKey,
   { payees, statusChangedAt }: Pick<FundingSourceState, 'payees' | 'statusChangedAt'>,
-): Promise<void> {
-  await tx
+): Promise<{ readonly differs: boolean }> {
+  const added = await tx
     .insertInto('funding_sources.consent_payees')
     .values({
-      org_id: orgId,
-      source_id: sourceId,
-      consent_id: consentId,
+      org_id: key.orgId,
+      source_id: key.sourceId,
+      consent_id: key.consentId,
       kind: payees.kind,
       payee_limit: payees.kind === 'listed' ? payees.limit : null,
       beneficiary_refs: payees.kind === 'listed' ? [...payees.beneficiaryRefs] : [],
       partner_changed_at: statusChangedAt,
     })
     .onConflict((conflict) => conflict.columns(['org_id', 'source_id', 'consent_id']).doNothing())
-    .execute();
+    .executeTakeFirst();
+  if (added.numInsertedOrUpdatedRows === 1n) return { differs: false };
+  return { differs: !samePayees(await consentPayeesOf(tx, key), payees) };
 }
+
+/** Whether a kept consent's payees are an answer's: the same kind, and listed, the same limit and references in any order. */
+const samePayees = (kept: ConsentPayees | null, answered: ConsentPayees): boolean => {
+  if (kept?.kind !== answered.kind) return false;
+  if (kept.kind === 'open' || answered.kind === 'open') return true;
+  const sorted = (refs: readonly string[]) => [...refs].sort().join(' ');
+  return kept.limit === answered.limit && sorted(kept.beneficiaryRefs) === sorted(answered.beneficiaryRefs);
+};
 
 /** Whom the consent lets the business pay, as kept; null for none kept (no early check: the bank still decides). */
 export async function consentPayeesOf(

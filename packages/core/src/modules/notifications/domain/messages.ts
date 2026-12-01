@@ -24,6 +24,7 @@
 // it is; never logged, and never on the audit chains, which keep the ID.
 import {
   type ClaimedNotice,
+  isAboutABankAccount,
   isAboutAMandate,
   isAboutAnAgent,
   isAboutAnAuditEntry,
@@ -523,6 +524,26 @@ const WORDING: Readonly<Record<NoticeKind, Wording>> = {
       `A payment from one of your organisations has had no final answer from the bank for over a day. Its amount stays held against your limits. ${KEEPS_CHECKING}`,
     check: WITH_YOUR_BANK,
   },
+  // About a bank account (0126, Phase 5 5B3b): a new list of suppliers for its bank consent, to every admin.
+  consent_renewal_started: {
+    subject: () => 'Agent X: a new list of suppliers was sent to your bank for approval',
+    firstLine: () =>
+      "An admin of one of your Agent X organisations asked the bank to approve a new list of suppliers for one of its bank accounts, signing in again with a passkey. Until the bank approves it, the account's current approval stays in force, and payments to suppliers it doesn't name wait.",
+    check:
+      'Sign in to Agent X to see the list and who asked. If no admin of your organisation asked for it, tell your admins at once.',
+  },
+  consent_renewal_approved: {
+    subject: () => 'Agent X: your bank approved the new list of suppliers',
+    firstLine: () =>
+      "The bank approved the new list of suppliers for one of your Agent X organisation's bank accounts. The new approval replaces the old one, and payments waiting for a supplier it names go to the bank by themselves.",
+    check: 'Sign in to Agent X to see the bank account and which suppliers its approval names.',
+  },
+  consent_renewal_refused: {
+    subject: () => 'Agent X: the new list of suppliers was not approved',
+    firstLine: () =>
+      "A new list of suppliers for one of your Agent X organisation's bank accounts was turned down at the bank, or not approved in time. Nothing changed: the account's current approval stays in force, and payments to suppliers it doesn't name still wait.",
+    check: 'Sign in to Agent X to see it, and ask the bank for approval again if it is still needed.',
+  },
   // 0071, partner S170: handed to the bank, and still not found by it.
   payment_bank_lost: {
     subject: () => "Agent X: the bank can't find a payment",
@@ -534,7 +555,7 @@ const WORDING: Readonly<Record<NoticeKind, Wording>> = {
 
 const NEWLINE = '\n';
 
-/** What a notice is about, by its ID alone: a membership, a person, an agent, a mandate, the organisation, a spend request, an audit log entry, a payment, a supplier, or a registered contact. */
+/** What a notice is about, by its ID alone: a membership, a person, an agent, a mandate, the organisation, a spend request, an audit log entry, a payment, a bank account, a supplier, or a registered contact. */
 function aboutLine(notice: ClaimedNotice): string {
   if (notice.membershipId !== null) return `Membership: ${notice.membershipId}`;
   const id = notice.aboutId ?? '';
@@ -545,6 +566,7 @@ function aboutLine(notice: ClaimedNotice): string {
   if (isAboutASpendRequest(notice.kind)) return `Spend request: ${id}`;
   if (isAboutAnAuditEntry(notice.kind)) return `Audit log entry: ${id}`;
   if (isAboutAPayment(notice.kind)) return `Payment: ${id}`;
+  if (isAboutABankAccount(notice.kind)) return `Bank account: ${id}`;
   return isAboutASupplier(notice.kind) ? `Supplier: ${id}` : `Registered contact: ${id}`;
 }
 

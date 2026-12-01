@@ -5,6 +5,7 @@ export interface FundingSourcesTables {
   'funding_sources.links': LinksTable;
   'funding_sources.sources': SourcesTable;
   'funding_sources.consent_payees': ConsentPayeesTable;
+  'funding_sources.renewals': RenewalsTable;
 }
 
 interface LinksTable {
@@ -61,4 +62,25 @@ interface ConsentPayeesTable {
   beneficiary_refs: string[];
   /** When the partner said the consent last changed, in the answer it was first kept from. */
   partner_changed_at: Date;
+}
+
+/** A request for a new consent naming the business's suppliers (0126, 5B3b): added once, settled once. */
+interface RenewalsTable {
+  org_id: string;
+  /** Our renewal ID: the partner's idempotency key for it. */
+  id: string;
+  source_id: string;
+  replaces_consent_id: string;
+  /** The membership of the admin who started it. */
+  started_by: string;
+  partner: string;
+  session_ref: string;
+  /** The suppliers chosen, and their payees' references as sent, one for one. */
+  supplier_ids: string[];
+  beneficiary_refs: string[];
+  expires_at: Date;
+  created_at: Date;
+  outcome: string | null;
+  consent_id: string | null;
+  settled_at: Date | null;
 }

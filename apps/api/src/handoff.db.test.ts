@@ -421,6 +421,7 @@ describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-0
           statusChangedAt: clock.now(),
         },
         actor: OPERATOR,
+        logger: testLogger(),
       });
     });
 

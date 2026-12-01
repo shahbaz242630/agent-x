@@ -149,6 +149,18 @@ const PAYMENT_ALERT_KINDS = [
  */
 const MARK_PROPOSAL_KINDS = ['payment_mark_proposed', 'payment_mark_withdrawn', 'payment_mark_ended'] as const;
 
+/**
+ * The kinds about a bank account, `aboutId` its funding source's ID (0126,
+ * Phase 5 5B3b): a request for a new bank consent naming the business's
+ * suppliers started, approved at the bank, or turned down or run out, told
+ * to every admin, who link and renew its consent.
+ */
+const BANK_ACCOUNT_NOTICE_KINDS = [
+  'consent_renewal_started',
+  'consent_renewal_approved',
+  'consent_renewal_refused',
+] as const;
+
 export const NOTICE_KINDS = [
   ...MEMBERSHIP_NOTICE_KINDS,
   ...CONTACT_NOTICE_KINDS,
@@ -168,6 +180,7 @@ export const NOTICE_KINDS = [
   ...PAYMENT_ALERT_KINDS,
   ...MARK_PROPOSAL_KINDS,
   SUPPORT_RESET_KIND,
+  ...BANK_ACCOUNT_NOTICE_KINDS,
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -219,6 +232,10 @@ export const isAboutAPayment = (kind: NoticeKind): boolean =>
   kind === MARKED_FAILED_KIND ||
   PAYMENT_ALERT_KINDS.some((each) => each === kind) ||
   MARK_PROPOSAL_KINDS.some((each) => each === kind);
+
+/** Whether a kind is about a bank account, `aboutId` its funding source's ID (0126). */
+export const isAboutABankAccount = (kind: NoticeKind): boolean =>
+  BANK_ACCOUNT_NOTICE_KINDS.some((each) => each === kind);
 
 /** Whether a kind is told to every admin and approver: what lets an agent spend, and what waits on them (0036, 0038, 0045). */
 export const isToAdminsAndApprovers = (kind: NoticeKind): boolean =>
