@@ -766,14 +766,6 @@ export const SCHEMA_POLICY: SchemaPolicy = {
   partialUniqueIndexes: [
     {
       reason:
-        "One open renewal of a bank consent a source (0126, Phase 5 5B3b): a second would race the first at the bank. Partial so a source's settled renewals, any number of them, are kept beside it",
-      table: 'funding_sources.renewals',
-      name: 'one_open_renewal_a_source',
-      columns: ['org_id', 'source_id'],
-      predicate: '(outcome IS NULL)',
-    },
-    {
-      reason:
         "One supplier per payee key in an organisation, suspended suppliers included (0033, partner S71). Partial so payee_key is never a key column: Postgres counts only a full unique index's columns as keys, and a full one would turn the signed state's no-key write of the key into a key update (ADR-006 §6)",
       table: 'suppliers.suppliers',
       name: 'one_supplier_a_payee',
@@ -821,6 +813,14 @@ export const SCHEMA_POLICY: SchemaPolicy = {
       name: 'one_open_proposal_a_payment',
       columns: ['org_id', 'transaction_id'],
       predicate: "(status = 'OPEN'::text)",
+    },
+    {
+      reason:
+        "One open renewal of a bank consent a source (0126, Phase 5 5B3b): a second would race the first at the bank. Partial so a source's settled renewals, any number of them, are kept beside it",
+      table: 'funding_sources.renewals',
+      name: 'one_open_renewal_a_source',
+      columns: ['org_id', 'source_id'],
+      predicate: '(outcome IS NULL)',
     },
   ],
   // 0079 (PL-57): what the operator's commands do, and no more; each is in the migration with its reason.

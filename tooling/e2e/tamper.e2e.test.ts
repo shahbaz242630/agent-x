@@ -878,9 +878,21 @@ async function exportFixtures(tenant: Tenant, requestedBy: string, adminCookie: 
 /** Foreign references in bodies must be refused too, including a recorded DENY for an agent's ask. */
 const referenceFields = ['agentId', 'fundingSourceId', 'supplierId', 'supplierIds', 'owner'] as const;
 type ReferenceField = (typeof referenceFields)[number];
+/**
+ * Body references this pass leaves to the database's own proofs, each with its reason. 5B3b's renewal: its suppliers
+ * are resolved only on a source whose bank consent lists its payees, which no seeded world here has (the fake links
+ * open consents); another organisation's supplier is refused RENEWAL_SUPPLIER_NOT_PAYABLE, the same as one that never
+ * existed, in funding-source-renewals.db.test.ts, and cross-org-sweep.db.test.ts sweeps both bodies on every PR.
+ */
+const REFERENCES_PROVEN_ELSEWHERE: ReadonlySet<string> = new Set([
+  'POST /v1/funding-sources/{id}/renewals',
+  'POST /v1/funding-sources/{id}/renewals/confirm',
+]);
+
 const referenceCases = operations.flatMap((op) =>
   referenceFields
     .filter((field) => op.schema?.properties?.[field] !== undefined)
+    .filter(() => !REFERENCES_PROVEN_ELSEWHERE.has(`${op.method} ${op.route}`))
     .map((field) => ({ op, field, method: op.method, route: op.route })),
 );
 
