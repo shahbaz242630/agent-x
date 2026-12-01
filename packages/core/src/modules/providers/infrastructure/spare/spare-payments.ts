@@ -155,8 +155,11 @@ export function createSparePayments({ http, records, clock, mandateOf }: SparePa
       const consent = await records.get('consent', organizationId, accountConsentId);
       const link = consent === undefined ? undefined : await records.get('link', organizationId, consent.linkId);
       if (consent === undefined || link === undefined) return { kind: 'refused', code: NOT_SENT.consent };
-      const creditorAccountId = link.creditors[beneficiaryRef];
-      if (creditorAccountId === undefined) return { kind: 'refused', code: NOT_SENT.payee };
+      // Only the link's own payees: never a name every object answers to (`constructor`, `toString`).
+      const creditorAccountId = Object.hasOwn(link.creditors, beneficiaryRef)
+        ? link.creditors[beneficiaryRef]
+        : undefined;
+      if (!isText(creditorAccountId)) return { kind: 'refused', code: NOT_SENT.payee };
       const amount = decimalOf(amountMinor, currency);
       if (amount === undefined) return { kind: 'refused', code: NOT_SENT.amount };
       const mandateId = await mandateFor(organizationId, accountConsentId, consent, link.paymentRequestId);

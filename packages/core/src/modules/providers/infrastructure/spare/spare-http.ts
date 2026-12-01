@@ -207,4 +207,9 @@ export function dataOf(answer: SpareAnswer): unknown {
  * among them, proves nothing either way.
  */
 export const refusedBeforeCreating = ({ status, code }: { readonly status: number; readonly code: string }): boolean =>
-  status >= 400 && status < 500 && (code === 'invalid_argument' || code === 'failed_precondition');
+  status >= 400 &&
+  status < 500 &&
+  // A 409 or 429 proves nothing whatever code it carries: Spare may be working on the call, or did it.
+  status !== 409 &&
+  status !== 429 &&
+  (code === 'invalid_argument' || code === 'failed_precondition');

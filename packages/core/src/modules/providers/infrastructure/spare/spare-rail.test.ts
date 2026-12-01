@@ -217,11 +217,15 @@ describe("linking an account through Spare's hosted page (research §2, §3)", (
     stub.bank.approve(waiting.sessionRef, { status: 'AwaitingAuthorization' });
     stub.bank.approve(rejected.sessionRef, { status: 'Rejected' });
     stub.bank.approve(expired.sessionRef, { status: 'Expired' });
+    const retried = await rail.startSourceLink({ organizationId: ORG, linkId: 'retried' });
+    stub.bank.approve(retried.sessionRef, { status: 'Rejected' });
+    stub.bank.approve(retried.sessionRef, { status: 'AwaitingAuthorization' });
 
     expect(await ask('waiting')).toEqual({ kind: 'waiting' });
     expect(await ask('rejected')).toEqual({ kind: 'refused', reason: 'rejected' });
     expect(await ask('expired')).toEqual({ kind: 'refused', reason: 'expired' });
     expect(await ask('never')).toEqual({ kind: 'refused', reason: 'unknown' });
+    expect(await ask('retried')).toEqual({ kind: 'waiting' });
     expect(await rail.confirmSourceLink({ organizationId: OTHER_ORG, linkId: 'waiting' })).toEqual({
       kind: 'refused',
       reason: 'unknown',
@@ -460,6 +464,8 @@ describe('paying through Spare: a debit on the mandate (research §3, §4)', () 
       'lose_answer',
       { status: 500, code: 'internal' },
       { status: 409, code: 'already_exists' },
+      { status: 409, code: 'failed_precondition' },
+      { status: 429, code: 'invalid_argument' },
       { status: 429, code: 'resource_exhausted' },
       { status: 403, code: 'permission_denied' },
     ] as const) {
@@ -496,6 +502,10 @@ describe('paying through Spare: a debit on the mandate (research §3, §4)', () 
       code: NOT_SENT.consent,
     });
     expect(await rail.submitApprovedIntent({ ...intentOf(), beneficiaryRef: 'spare-payee-other' })).toEqual({
+      kind: 'refused',
+      code: NOT_SENT.payee,
+    });
+    expect(await rail.submitApprovedIntent({ ...intentOf(), beneficiaryRef: 'constructor' })).toEqual({
       kind: 'refused',
       code: NOT_SENT.payee,
     });

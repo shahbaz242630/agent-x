@@ -293,7 +293,11 @@ export function createSpareLinks(options: SpareLinkOptions) {
     const consents = (Array.isArray(listed) ? (listed as unknown[]) : [])
       .filter(isRecord)
       .filter((each) => each.externalReference === linkId && isText(each.consentId));
-    const consent = consents.find((each) => each.status === 'Authorized') ?? consents[0];
+    // A consent the bank approved, else one still waiting there (a person who tried again), else the first.
+    const consent =
+      consents.find((each) => each.status === 'Authorized') ??
+      consents.find((each) => each.status === 'AwaitingAuthorization') ??
+      consents[0];
     if (consent === undefined) {
       return clock.now() >= new Date(link.expiresAt) ? { kind: 'refused', reason: 'expired' } : { kind: 'waiting' };
     }
