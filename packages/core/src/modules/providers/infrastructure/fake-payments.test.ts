@@ -213,7 +213,21 @@ describe('what the rail refuses before making anything', () => {
       (await rail.submitApprovedIntent(intentOf(renewed, { instructionId: second, beneficiaryRef: 'fake-payee-2' })))
         .kind,
     ).toBe('accepted');
-    // A bank takes no more payees than its limit.
+    // A renewal naming no payees keeps the listed ones: the first payee is still paid, the second refused again.
+    const kept = await rail.bank.renew(ORG, source.source.externalRef);
+    expect(
+      await rail.submitApprovedIntent(
+        intentOf(kept, { instructionId: '0199a0f0-0000-7000-8000-00000000f0f4', beneficiaryRef: 'fake-payee-3' }),
+      ),
+    ).toEqual({ kind: 'refused', code: FAKE_REJECT_CODES.payeeNotInConsent });
+    // A bank takes no more payees than its limit, and a listed consent at least one.
+    const another = await rail.startSourceLink({ organizationId: ORG, linkId: '0199a0f0-0000-7000-8000-00000000f0f5' });
+    await expect(
+      rail.bank.approve(ORG, another.sessionRef, ACCOUNT, { payees: { ...listed, limit: 0 } }),
+    ).rejects.toThrow('at least one payee');
+    await expect(
+      rail.bank.approve(ORG, another.sessionRef, ACCOUNT, { payees: { ...listed, beneficiaryRefs: ['a', 'b', 'c'] } }),
+    ).rejects.toThrow('at most 2 payees');
     await expect(
       rail.bank.renew(ORG, source.source.externalRef, undefined, { ...both, beneficiaryRefs: ['a', 'b', 'c'] }),
     ).rejects.toThrow('at most 2 payees');

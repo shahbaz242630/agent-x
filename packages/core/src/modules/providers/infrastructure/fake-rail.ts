@@ -147,6 +147,9 @@ const OPEN: ConsentPayees = { kind: 'open' };
 
 /** A listed consent's payees, as the bank holds them: no more than its limit, as a bank refuses more (5B); only tests list them. */
 const listedWithin = (payees: ConsentPayees): ConsentPayees => {
+  if (payees.kind === 'listed' && !(Number.isSafeInteger(payees.limit) && payees.limit >= 1)) {
+    throw new RangeError('A listed consent takes at least one payee');
+  }
   if (payees.kind === 'listed' && payees.beneficiaryRefs.length > payees.limit) {
     throw new RangeError(`The bank takes at most ${String(payees.limit)} payees in a consent`);
   }
