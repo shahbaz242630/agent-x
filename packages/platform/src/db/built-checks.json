@@ -85,6 +85,7 @@
   {"table":"fake_partner.records","name":"records_body_check","expression":"((jsonb_typeof(body) = 'object'::text) AND (octet_length((body)::text) <= 4096))"},
   {"table":"fake_partner.records","name":"records_kind_check","expression":"(kind = ANY (ARRAY['link'::text, 'source'::text, 'registration'::text, 'payment'::text]))"},
   {"table":"fake_partner.records","name":"records_ref_check","expression":"(ref ~ '^[^\\s]{1,64}$'::text)"},
+  {"table":"funding_sources.consent_payees","name":"consent_payees_beneficiary_refs_check","expression":"(array_position(beneficiary_refs, NULL::text) IS NULL)"},
   {"table":"funding_sources.consent_payees","name":"consent_payees_consent_id_check","expression":"(consent_id ~ '^[!-~]{1,128}$'::text)"},
   {"table":"funding_sources.consent_payees","name":"consent_payees_kind_check","expression":"(kind = ANY (ARRAY['open'::text, 'listed'::text]))"},
   {"table":"funding_sources.consent_payees","name":"consent_payees_payee_limit_check","expression":"((payee_limit >= 1) AND (payee_limit <= 500))"},

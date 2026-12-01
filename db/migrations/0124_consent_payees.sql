@@ -19,7 +19,7 @@ CREATE TABLE funding_sources.consent_payees (
   consent_id text NOT NULL CHECK (consent_id ~ '^[!-~]{1,128}$'),
   kind text NOT NULL CHECK (kind IN ('open', 'listed')),
   payee_limit integer CHECK (payee_limit BETWEEN 1 AND 500),
-  beneficiary_refs text[] NOT NULL,
+  beneficiary_refs text[] NOT NULL CHECK (pg_catalog.array_position(beneficiary_refs, NULL) IS NULL),
   partner_changed_at timestamptz NOT NULL,
   PRIMARY KEY (org_id, source_id, consent_id),
   FOREIGN KEY (org_id, source_id) REFERENCES funding_sources.sources (org_id, id),

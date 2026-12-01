@@ -30,6 +30,7 @@ import { createOrganization, type OrganizationsTables } from '../../organization
 import { createFakeRail } from '../../providers/index.ts';
 import { addLink, settleLink } from './links.ts';
 import { addSource, SOURCES, sourceOf, sourcesPage } from './sources.ts';
+import { consentPayeesOf } from './consent-payees.ts';
 import type { FundingSourcesTables } from './tables.ts';
 
 type Tables = FundingSourcesTables & OrganizationsTables & DirectoryTables & AuditTables;
@@ -246,6 +247,26 @@ describe(`FX-TAMPER as the owner on a funding source: denied by the row check, a
     await owner.withoutStatusGuard(() => owner.restoreRow(saved));
 
     await deniedAndHeld(id, 'pointer');
+  });
+
+  it('its consent’s payees planted open or deleted (0124, unsealed): read as such, which only drops the early check', async () => {
+    const id = await linkedSource();
+    const read = (consentId: string) =>
+      withTenant(app, org, (tx) => consentPayeesOf(tx, { orgId: org, sourceId: id, consentId }));
+    // A listed consent's row deleted by an owner: none kept, so no early check (the bank still holds its consent, 5B3).
+    await owner.query(
+      "insert into funding_sources.consent_payees (org_id, source_id, consent_id, kind, payee_limit, beneficiary_refs, partner_changed_at) values ($1, $2, 'fake-consent-listed', 'listed', 1, '{fake-beneficiary-1}', now())",
+      [org, id],
+    );
+    expect(await read('fake-consent-listed')).toMatchObject({ kind: 'listed' });
+    await owner.query("delete from funding_sources.consent_payees where consent_id = 'fake-consent-listed'");
+    expect(await read('fake-consent-listed')).toBeNull();
+    // An open row planted for a consent: read as open, which widens nothing the bank allows (5B3 shows it refusing).
+    await owner.query(
+      "insert into funding_sources.consent_payees (org_id, source_id, consent_id, kind, payee_limit, beneficiary_refs, partner_changed_at) values ($1, $2, 'fake-consent-planted', 'open', null, '{}', now())",
+      [org, id],
+    );
+    expect(await read('fake-consent-planted')).toEqual({ kind: 'open' });
   });
 
   it('deleted, which the app role cannot do', async () => {
