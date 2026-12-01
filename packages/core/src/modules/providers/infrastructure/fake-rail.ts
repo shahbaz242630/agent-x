@@ -63,13 +63,13 @@ const AUTHORISE_ORIGIN = 'https://bank.fake-partner.invalid';
 const AUTHORISE_BASE = `${AUTHORISE_ORIGIN}/authorise/`;
 
 /** The controls a business approves unless a test says otherwise: AED 50,000 a payment, AED 200,000 and 100 payments a month. */
-export const USUAL_CONTROLS: ConsentControls = {
+export const USUAL_CONTROLS = {
   currency: 'AED',
   period: 'month',
   maxPaymentMinor: 5_000_000n,
   maxPeriodMinor: 20_000_000n,
   maxPeriodPayments: 100,
-};
+} satisfies ConsentControls;
 
 export interface FakeRailOptions {
   readonly clock: Clock;
@@ -152,14 +152,14 @@ function summaryOf(account: RailAccount): SourceSummary {
 
 const controlsOf = ({ maxPaymentMinor, maxPeriodMinor, ...rest }: SourceBody['controls']): ConsentControls => ({
   ...rest,
-  maxPaymentMinor: BigInt(maxPaymentMinor),
-  maxPeriodMinor: BigInt(maxPeriodMinor),
+  maxPaymentMinor: maxPaymentMinor === null ? null : BigInt(maxPaymentMinor),
+  maxPeriodMinor: maxPeriodMinor === null ? null : BigInt(maxPeriodMinor),
 });
 
 const controlsBody = ({ maxPaymentMinor, maxPeriodMinor, ...rest }: ConsentControls): SourceBody['controls'] => ({
   ...rest,
-  maxPaymentMinor: maxPaymentMinor.toString(),
-  maxPeriodMinor: maxPeriodMinor.toString(),
+  maxPaymentMinor: maxPaymentMinor?.toString() ?? null,
+  maxPeriodMinor: maxPeriodMinor?.toString() ?? null,
 });
 
 export function createFakeRail(options: FakeRailOptions): FakeRail {

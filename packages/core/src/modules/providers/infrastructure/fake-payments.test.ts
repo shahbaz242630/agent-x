@@ -167,6 +167,30 @@ describe('a payment refused, lost, duplicated or unknown', () => {
 });
 
 describe('what the rail refuses before making anything', () => {
+  it('takes any amount under a consent with no limits, and holds one payment to a period’s whole limit (5A2)', async () => {
+    const clock = new FixedClock(START);
+    const rail = createFakeRail({ clock, ids: new SequentialIds() });
+    const session = await rail.startSourceLink({ organizationId: ORG, linkId: LINK });
+    const blank = {
+      currency: 'AED',
+      period: null,
+      maxPaymentMinor: null,
+      maxPeriodMinor: null,
+      maxPeriodPayments: null,
+    };
+    const consentId = await rail.bank.approve(ORG, session.sessionRef, ACCOUNT, { controls: blank });
+    expect((await rail.submitApprovedIntent(intentOf(consentId, { amountMinor: 900_000_000n }))).kind).toBe('accepted');
+
+    const weekly = await rail.startSourceLink({ organizationId: ORG, linkId: '0199a0f0-0000-7000-8000-00000000f0f1' });
+    const weeklyId = await rail.bank.approve(ORG, weekly.sessionRef, ACCOUNT, {
+      controls: { ...blank, period: 'week', maxPeriodMinor: 1_000_000n },
+    });
+    const refused = await rail.submitApprovedIntent(
+      intentOf(weeklyId, { instructionId: '0199a0f0-0000-7000-8000-00000000f0f2', amountMinor: 1_000_100n }),
+    );
+    expect(refused).toEqual({ kind: 'refused', code: FAKE_REJECT_CODES.overLimit });
+  });
+
   it('refuses a consent not the organisation’s, not in use, in another currency or below the amount', async () => {
     const { rail, consentId } = await linked();
     const refusedFor = (intent: ApprovedPaymentIntent) =>

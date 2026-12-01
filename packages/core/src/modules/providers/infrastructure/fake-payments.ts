@@ -131,9 +131,12 @@ export function createFakePayments({ clock }: { readonly clock: Clock }): FakePa
       availabilityOf(source.body.status) === 'ACTIVE' &&
       clock.now() < new Date(source.body.expiresAt);
     if (!inUse) return FAKE_REJECT_CODES.consent;
-    const { currency, maxPaymentMinor } = source.body.controls;
+    const { currency, maxPaymentMinor, maxPeriodMinor } = source.body.controls;
     if (currency !== intent.currency) return FAKE_REJECT_CODES.consent;
-    if (intent.amountMinor > BigInt(maxPaymentMinor)) return FAKE_REJECT_CODES.overLimit;
+    // A consent with no limit per payment (5A2) holds none here; the rest of the bank's checks still run.
+    if (maxPaymentMinor !== null && intent.amountMinor > BigInt(maxPaymentMinor)) return FAKE_REJECT_CODES.overLimit;
+    // One payment past a period's whole limit never fits it, as at a real bank.
+    if (maxPeriodMinor !== null && intent.amountMinor > BigInt(maxPeriodMinor)) return FAKE_REJECT_CODES.overLimit;
     return scriptOf(intent.amountMinor) === 'declined' ? FAKE_REJECT_CODES.declined : undefined;
   };
 

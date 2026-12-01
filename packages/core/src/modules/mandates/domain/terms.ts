@@ -75,18 +75,36 @@ export function mandateTerms(terms: MandateTerms, now: Date): MandateTerms {
   return { ...terms, purpose, supplierIds, fundingSourceId: terms.fundingSourceId.toLowerCase() };
 }
 
-/** What a funding source's bank consent allows (PRD §3 `FundingSourceReference`). */
+/**
+ * What a funding source's bank consent allows (PRD §3 `FundingSourceReference`):
+ * each limit null where the bank set none (slice 5A2), which nothing is
+ * compared with.
+ */
 export interface ConsentAllows {
   readonly currency: string;
-  readonly maxPayment: Money;
-  readonly maxPeriod: Money;
-  readonly limitPeriod: 'day' | 'week' | 'month' | 'year';
+  readonly maxPayment: Money | null;
+  readonly maxPeriod: Money | null;
+  readonly limitPeriod: 'day' | 'week' | 'month' | 'year' | null;
 }
 
 /**
- * The terms against the bank consent: per payment always; per month when the
- * consent counts by the month (another period can't be compared with a month
- * without guessing). `problems` name where they go past it, whatever the
+ * The most one payment can be under the consent: its limit per payment, or
+ * its limit per period, whichever is lower (one payment past a period's whole
+ * limit can never fit it, whatever the period); null where it sets neither.
+ */
+export function mostOnePayment({
+  maxPayment,
+  maxPeriod,
+}: Pick<ConsentAllows, 'maxPayment' | 'maxPeriod'>): Money | null {
+  if (maxPayment === null) return maxPeriod;
+  return maxPeriod !== null && compare(maxPeriod, maxPayment) < 0 ? maxPeriod : maxPayment;
+}
+
+/**
+ * The terms against the bank consent: per payment where it sets one (or a
+ * period's whole limit, if lower: mostOnePayment); per
+ * month when it sets one by the month (another period can't be compared with
+ * a month without guessing). `problems` name where they go past it, whatever the
  * setting (shown later too, as the bank can change the consent); `refused`
  * for strict terms past it, or a currency other than the consent's whatever
  * the setting. Flexible terms are kept, the problems their warnings.
@@ -99,10 +117,15 @@ export function consentCheck(
     return { refused: true, problems: ['the mandate is not in its funding source’s currency'] };
   }
   const past: string[] = [];
-  if (compare(terms.perOrderLimit, consent.maxPayment) > 0) {
+  const onePayment = mostOnePayment(consent);
+  if (onePayment !== null && compare(terms.perOrderLimit, onePayment) > 0) {
     past.push('the per-order limit is above the bank consent’s per payment');
   }
-  if (consent.limitPeriod === 'month' && compare(terms.monthlyLimit, consent.maxPeriod) > 0) {
+  if (
+    consent.limitPeriod === 'month' &&
+    consent.maxPeriod !== null &&
+    compare(terms.monthlyLimit, consent.maxPeriod) > 0
+  ) {
     past.push('the monthly limit is above the bank consent’s per month');
   }
   return { refused: terms.consentLimits === 'strict' && past.length > 0, problems: past };

@@ -431,6 +431,24 @@ describe('GET /v1/funding-sources/:id shows one (D2-4a)', () => {
     expect(asked).toEqual([{ kind: 'show', orgId: ORG, sourceId: SOURCE_ID }]);
   });
 
+  it('answers a limit the bank set none of as null, never made up (5A2)', async () => {
+    const blank = {
+      currency: 'AED',
+      period: null,
+      maxPaymentMinor: null,
+      maxPeriodMinor: null,
+      maxPeriodPayments: null,
+    };
+    const { app } = await withLinks({
+      show: { outcome: 'found', source: { ...SOURCE, controls: blank }, consentExpiry: null },
+    });
+
+    const response = await app.inject(read(`/v1/funding-sources/${SOURCE_ID}`));
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ ...SOURCE_SHOWN, controls: blank });
+  });
+
   it('answers 404 as the use case refuses, and refuses an ID that isn’t one before it runs', async () => {
     const asked: Asked[] = [];
     const { app } = await withLinks({}, asked);

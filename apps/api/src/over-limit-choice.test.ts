@@ -39,11 +39,35 @@ describe('the over-limit choice (decision 23)', () => {
   it('reaches a consent’s month only when it counts by the month: another period is never read as one', () => {
     const consent = { currency: 'AED', maxPayment: money(500n, 'AED'), maxPeriod: money(2_000n, 'AED') };
     expect(consentCeilingOf({ ...consent, limitPeriod: 'month' })).toEqual({
+      currency: 'AED',
       maxPayment: money(500n, 'AED'),
       maxMonth: money(2_000n, 'AED'),
     });
     for (const limitPeriod of ['day', 'week', 'year'] as const) {
-      expect(consentCeilingOf({ ...consent, limitPeriod })).toEqual({ maxPayment: money(500n, 'AED'), maxMonth: null });
+      expect(consentCeilingOf({ ...consent, limitPeriod })).toEqual({
+        currency: 'AED',
+        maxPayment: money(500n, 'AED'),
+        maxMonth: null,
+      });
     }
+  });
+
+  it('holds one payment to a period’s whole limit where the bank set none per payment, whatever the period (5A2)', () => {
+    const weekly = {
+      currency: 'AED',
+      maxPayment: null,
+      maxPeriod: money(1_000_000n, 'AED'),
+      limitPeriod: 'week',
+    } as const;
+    expect(consentCeilingOf(weekly)).toEqual({ currency: 'AED', maxPayment: money(1_000_000n, 'AED'), maxMonth: null });
+    // Both set, the period's whole limit lower: that bounds one payment.
+    expect(consentCeilingOf({ ...weekly, maxPayment: money(2_000_000n, 'AED') })).toMatchObject({
+      maxPayment: money(1_000_000n, 'AED'),
+    });
+    expect(consentCeilingOf({ ...weekly, maxPeriod: null, limitPeriod: null })).toEqual({
+      currency: 'AED',
+      maxPayment: null,
+      maxMonth: null,
+    });
   });
 });

@@ -337,6 +337,8 @@ export function mandateWorld({
       );
     }
     const maxPayment = answer.source.controls.maxPaymentMinor;
+    // The world's bank sets every limit (USUAL_CONTROLS, or a test's own); blank ones are tested where they're made.
+    if (maxPayment === null) throw new Error('the mandate world needs a bank limit per payment');
     return { org, admin, agent, source, maxPayment, state: answer.source, suppliers, rail };
   }
 

@@ -196,6 +196,11 @@ describe(`FX-TAMPER as the owner on a funding source: denied by the row check, a
     ['its consent swapped', 'account_consent_id', 'fake-consent-planted'],
     ['its consent’s expiry stretched', 'consent_expires_at', '2099-01-01T00:00:00Z'],
     ['the bank’s most a payment widened', 'max_payment_minor', '999999999999'],
+    // Blank limits are allowed since 0122 (5A2): blanking one past the app widens the controls, caught by the seal.
+    ['the bank’s most a payment blanked', 'max_payment_minor', null],
+    ['the bank’s most a period blanked', 'max_period_minor', null],
+    ['the bank’s period blanked', 'limit_period', null],
+    ['the bank’s payments a period blanked', 'max_period_payments', null],
     ['its currency changed', 'currency', 'USD'],
   ] as const)('%s', async (_what, column, value) => {
     const id = await linkedSource();

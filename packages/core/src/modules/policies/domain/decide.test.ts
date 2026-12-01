@@ -71,7 +71,7 @@ function input(dirhams: number, changes: Partial<DecisionInput> = {}): DecisionI
     splitOpen: aed(0),
     duplicateOrder: false,
     possibleDuplicate: false,
-    consent: { maxPayment: aed(100_000), maxMonth: aed(200_000) },
+    consent: { currency: 'AED', maxPayment: aed(100_000), maxMonth: aed(200_000) },
     ...changes,
   };
 }
@@ -215,6 +215,7 @@ describe('decide: over the mandate’s own limits, sent for approval (decision 2
   const approving = { ...MANDATE, overLimit: 'approval' as const };
   const policy = orgPolicy({ monthlyCap: aed(500_000) });
   const consent = (maxPayment: number, maxMonth: number | null) => ({
+    currency: 'AED',
     maxPayment: aed(maxPayment),
     maxMonth: maxMonth === null ? null : aed(maxMonth),
   });
@@ -247,6 +248,26 @@ describe('decide: over the mandate’s own limits, sent for approval (decision 2
     expect(decide(input(10_000.01, { ...spent, consent: consent(100_000, null) })).decision).toBe('REQUIRE_APPROVAL');
   });
 
+  it('weighs a consent’s blank limits as none: within it, in its currency, at any amount (5A2)', () => {
+    const blank = { currency: 'AED', maxPayment: null, maxMonth: null };
+    const past = { mandate: approving, organizationPolicy: policy, monthSpent: aed(45_000) };
+    expect(decide(input(30_000, { ...past, consent: blank }))).toMatchObject({
+      decision: 'REQUIRE_APPROVAL',
+      reasons: ['MANDATE_ORDER_LIMIT', 'MANDATE_MONTHLY_LIMIT', 'APPROVAL_THRESHOLD'],
+    });
+    // A limit per month alone still holds; a limit per payment alone too.
+    expect(decide(input(30_000, { ...past, consent: { ...blank, maxMonth: aed(55_000) } })).reasons).toContain(
+      'MANDATE_LIMIT_PAST_CONSENT',
+    );
+    expect(decide(input(30_000, { ...past, consent: { ...blank, maxPayment: aed(29_000) } })).reasons).toContain(
+      'MANDATE_LIMIT_PAST_CONSENT',
+    );
+    // Blank limits in another currency are still past it.
+    expect(decide(input(30_000, { ...past, consent: { ...blank, currency: 'USD' } })).decision).toBe(
+      'REQUIRE_NEW_MANDATE',
+    );
+  });
+
   it('needs a new mandate as always when the version chose refuse, or with no consent in its currency', () => {
     const past = { organizationPolicy: policy, consent: consent(100_000, null) };
     expect(decide(input(25_000.01, past))).toMatchObject({
@@ -258,7 +279,7 @@ describe('decide: over the mandate’s own limits, sent for approval (decision 2
     expect(decide(input(25_000.01, { ...past, mandate: approving, consent: null })).decision).toBe(
       'REQUIRE_NEW_MANDATE',
     );
-    const inUsd = { maxPayment: money(10_000_000n, 'USD'), maxMonth: null };
+    const inUsd = { currency: 'USD', maxPayment: money(10_000_000n, 'USD'), maxMonth: null };
     expect(decide(input(25_000.01, { ...past, mandate: approving, consent: inUsd })).decision).toBe(
       'REQUIRE_NEW_MANDATE',
     );
@@ -453,8 +474,8 @@ describe('decisionInputText', () => {
       { ...base, mandate: { ...MANDATE, endsAt: NOW } },
       { ...base, mandate: { ...MANDATE, overLimit: 'approval' as const } },
       { ...base, consent: null },
-      { ...base, consent: { maxPayment: aed(1), maxMonth: aed(200_000) } },
-      { ...base, consent: { maxPayment: aed(100_000), maxMonth: null } },
+      { ...base, consent: { currency: 'AED', maxPayment: aed(1), maxMonth: aed(200_000) } },
+      { ...base, consent: { currency: 'AED', maxPayment: aed(100_000), maxMonth: null } },
       { ...base, now: new Date(NOW.getTime() + 1) },
     ]) {
       expect(decisionInputText(changed)).not.toBe(decisionInputText(base));
@@ -493,8 +514,8 @@ describe('decisionInputText', () => {
       { ...base, possibleDuplicate: true },
       { ...base, organizationCapChosen: false },
       { ...base, mandate: { ...MANDATE, overLimit: 'approval' as const } },
-      { ...base, consent: { maxPayment: aed(1), maxMonth: aed(200_000) } },
-      { ...base, consent: { maxPayment: aed(100_000), maxMonth: null } },
+      { ...base, consent: { currency: 'AED', maxPayment: aed(1), maxMonth: aed(200_000) } },
+      { ...base, consent: { currency: 'AED', maxPayment: aed(100_000), maxMonth: null } },
     ]) {
       expect(decisionFacts(changed)).not.toEqual(decisionFacts(base));
     }
@@ -514,6 +535,28 @@ describe('decisionInputText', () => {
       consentMaxPayment: null,
       consentMaxMonth: null,
     });
+  });
+
+  it('keeps a consent with no limit per payment by its limits and its currency, apart from none (5A2)', () => {
+    const textOf = (given: DecisionInput) => JSON.parse(decisionInputText(given)) as unknown[];
+    const blank = { currency: 'AED', maxPayment: null, maxMonth: null };
+    expect(textOf(input(5_000, { consent: blank })).at(-1)).toEqual([null, null, 'AED']);
+    expect(textOf(input(5_000, { consent: { ...blank, maxMonth: aed(200_000) } })).at(-1)).toEqual([
+      null,
+      '20000000 AED',
+      'AED',
+    ]);
+    expect(decisionInputText(input(5_000, { consent: blank }))).not.toBe(
+      decisionInputText(input(5_000, { consent: { ...blank, currency: 'USD' } })),
+    );
+    expect(decisionFacts(input(5_000, { consent: blank }))).toMatchObject({
+      consentMaxPayment: null,
+      consentMaxMonth: null,
+      consentCurrency: 'AED',
+    });
+    // With a limit per payment, E9's facts as before: its money names the currency.
+    expect(decisionFacts(input(5_000))).not.toHaveProperty('consentCurrency');
+    expect(decisionFacts(input(5_000, { consent: null }))).not.toHaveProperty('consentCurrency');
   });
 
   it('reads IDs in any case, and keeps amounts as exact text', () => {
@@ -560,7 +603,7 @@ const anyInput: fc.Arbitrary<DecisionInput> = fc
     duplicateOrder: fc.boolean(),
     possibleDuplicate: fc.boolean(),
     overLimit: fc.constantFrom<'refuse' | 'approval'>('refuse', 'approval'),
-    consent: maybe(fc.record({ maxPayment: anAed, maxMonth: maybe(anAed) })),
+    consent: maybe(fc.record({ currency: fc.constant('AED'), maxPayment: maybe(anAed), maxMonth: maybe(anAed) })),
   })
   .map((g) => {
     const [threshold = 1n, perOrder = 1n, monthly = 1n] = g.limits;
@@ -687,7 +730,7 @@ describe('decide: properties', () => {
           expect(mandate.overLimit).toBe('approval');
           expect(decision).toBe('REQUIRE_APPROVAL');
           if (consent === null) throw new Error('sent for approval past the mandate with no consent');
-          expect(request.amount.minor).toBeLessThanOrEqual(consent.maxPayment.minor);
+          if (consent.maxPayment !== null) expect(request.amount.minor).toBeLessThanOrEqual(consent.maxPayment.minor);
           if (consent.maxMonth !== null) expect(monthTotal).toBeLessThanOrEqual(consent.maxMonth.minor);
           expect(decide(given).reasons).not.toContain('MANDATE_LIMIT_PAST_CONSENT');
         }

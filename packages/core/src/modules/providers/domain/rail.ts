@@ -53,14 +53,19 @@ export interface PartnerLinkSession {
 
 /**
  * The limits the bank holds the consent to, whatever Agent X's mandates say
- * (rail map §1.3): in minor units of `currency` (ADR-006), per `period`.
+ * (rail map §1.3): in minor units of `currency` (ADR-006), per `period`. The
+ * standard makes each limit optional (Phase 5 plan, slice 5A2), so each is
+ * null where the bank set none: Agent X never makes one up. A null limit is
+ * one Agent X doesn't check against; the bank still holds whatever it set, and
+ * refuses past it before any money moves. A period with no limit per period,
+ * or a limit per period with no period, compares nothing either.
  */
 export interface ConsentControls {
   readonly currency: string;
-  readonly period: 'day' | 'week' | 'month' | 'year';
-  readonly maxPaymentMinor: bigint;
-  readonly maxPeriodMinor: bigint;
-  readonly maxPeriodPayments: number;
+  readonly period: 'day' | 'week' | 'month' | 'year' | null;
+  readonly maxPaymentMinor: bigint | null;
+  readonly maxPeriodMinor: bigint | null;
+  readonly maxPeriodPayments: number | null;
 }
 
 /** What may be shown of the account (BR-02): no account number, no balance. */

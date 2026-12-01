@@ -195,6 +195,24 @@ describe('a bank account’s page (6D4a)', () => {
     expect(screen.getByText('Most payments may add up to a day')).toBeDefined();
   });
 
+  it('says a limit the bank set none of in words, never a made-up amount (5A2)', async () => {
+    as(
+      'admin',
+      source({
+        controls: {
+          currency: 'AED',
+          period: null,
+          maxPaymentMinor: null,
+          maxPeriodMinor: null,
+          maxPeriodPayments: null,
+        },
+      }),
+    );
+    open(page);
+    expect(await screen.findAllByText('None set by the bank')).toHaveLength(3);
+    expect(screen.getByText('Most payments may add up to a period')).toBeDefined();
+  });
+
   it('shows a viewer the account with nothing to press', async () => {
     as('viewer');
     open(page);

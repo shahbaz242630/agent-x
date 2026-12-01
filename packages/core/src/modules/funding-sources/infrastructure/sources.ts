@@ -173,8 +173,10 @@ const oneOf = <const Word extends string>(words: readonly Word[], value: string 
 /** The source's record from its verified fields, or undefined when one isn't of its kind. */
 function recordOf(id: string, fields: ReadonlyMap<string, string | null>): SourceRecord | undefined {
   const text = (column: string): string | undefined => fields.get(column) ?? undefined;
-  const whole = (column: string): string | undefined => {
-    const value = text(column);
+  /** A whole number above nothing, null for none set (5A2), or undefined when it isn't one. */
+  const whole = (column: string): string | null | undefined => {
+    const value = fields.get(column);
+    if (value === null) return null;
     return value !== undefined && WHOLE.test(value) ? value : undefined;
   };
   const time = (column: string): Date | undefined => {
@@ -190,7 +192,8 @@ function recordOf(id: string, fields: ReadonlyMap<string, string | null>): Sourc
   const accountConsentId = text('account_consent_id');
   const consentExpiresAt = time('consent_expires_at');
   const currency = text('currency');
-  const period = oneOf(['day', 'week', 'month', 'year'], text('limit_period'));
+  const periodText = fields.get('limit_period');
+  const period = periodText === null ? null : oneOf(['day', 'week', 'month', 'year'], periodText);
   const [maxPayment, maxPeriod, maxPayments] = [
     whole('max_payment_minor'),
     whole('max_period_minor'),
@@ -235,9 +238,9 @@ function recordOf(id: string, fields: ReadonlyMap<string, string | null>): Sourc
     controls: {
       currency,
       period,
-      maxPaymentMinor: BigInt(maxPayment),
-      maxPeriodMinor: BigInt(maxPeriod),
-      maxPeriodPayments: Number(maxPayments),
+      maxPaymentMinor: maxPayment === null ? null : BigInt(maxPayment),
+      maxPeriodMinor: maxPeriod === null ? null : BigInt(maxPeriod),
+      maxPeriodPayments: maxPayments === null ? null : Number(maxPayments),
     },
     summary: { holderName, accountType, hint },
     partnerChangedAt,

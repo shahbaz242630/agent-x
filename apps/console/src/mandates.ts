@@ -78,9 +78,10 @@ export interface SourceListed {
   readonly hint: string;
   readonly controls: {
     readonly currency: string;
-    readonly period: 'day' | 'week' | 'month' | 'year';
-    readonly maxPaymentMinor: string;
-    readonly maxPeriodMinor: string;
+    /** Each null where the bank set none (5A2). */
+    readonly period: 'day' | 'week' | 'month' | 'year' | null;
+    readonly maxPaymentMinor: string | null;
+    readonly maxPeriodMinor: string | null;
   };
 }
 

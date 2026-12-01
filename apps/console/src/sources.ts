@@ -27,11 +27,12 @@ export interface Source {
   readonly hint: string;
   readonly controls: {
     readonly currency: string;
-    readonly period: 'day' | 'week' | 'month' | 'year';
+    /** Each limit and the period null where the bank set none (5A2). */
+    readonly period: 'day' | 'week' | 'month' | 'year' | null;
     /** Minor units as a string of digits: may be past what a number holds exactly. */
-    readonly maxPaymentMinor: string;
-    readonly maxPeriodMinor: string;
-    readonly maxPeriodPayments: number;
+    readonly maxPaymentMinor: string | null;
+    readonly maxPeriodMinor: string | null;
+    readonly maxPeriodPayments: number | null;
   };
   readonly consentExpiry: ConsentExpiry | null;
 }
@@ -78,13 +79,17 @@ function digitsOf(currency: string): number {
  * its digits as text and BigInt, never a floating-point number, so no fils is
  * lost however large; anything but digits is shown as given.
  */
-export function limitText(minor: string, currency: string): string {
+function limitText(minor: string, currency: string): string {
   if (!/^\d+$/.test(minor)) return `${currency} ${minor}`;
   const digits = digitsOf(currency);
   const padded = minor.padStart(digits + 1, '0');
   const whole = new Intl.NumberFormat('en').format(BigInt(padded.slice(0, padded.length - digits)));
   return digits > 0 ? `${currency} ${whole}.${padded.slice(-digits)}` : `${currency} ${whole}`;
 }
+
+/** A bank limit in words: its amount, or that the bank set none (5A2). */
+export const bankLimitText = (minor: string | null, currency: string): string =>
+  minor === null ? t('sources.noBankLimit') : limitText(minor, currency);
 
 /** Whether a partner's page may be opened: HTTPS only, as the API itself checks (isPartnerPage). */
 export function isBankPage(url: string): boolean {

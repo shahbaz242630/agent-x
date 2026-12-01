@@ -89,15 +89,20 @@ function Suppliers({
   );
 }
 
-/** A bank account as a choice: its holder and number's end, and what its bank consent allows. */
+/** A bank account as a choice: its holder and number's end, and what its bank consent allows, the limits it sets. */
 function sourceChoice(source: SourceListed): string {
-  const { currency, maxPaymentMinor, maxPeriodMinor, period } = source.controls;
-  const allows = t('mandates.form.sourceAllows', {
-    payment: amountText(Number(maxPaymentMinor), currency),
-    period: amountText(Number(maxPeriodMinor), currency),
-    per: t(`mandates.form.per.${period}`),
-  });
-  return `${sourceText(source)} · ${allows}`;
+  return `${sourceText(source)} · ${allowsText(source.controls)}`;
+}
+
+/** What a bank consent allows in words: each limit it sets, a period's only with its period (5A2). */
+function allowsText({ currency, maxPaymentMinor, maxPeriodMinor, period }: SourceListed['controls']): string {
+  const payment = maxPaymentMinor === null ? null : amountText(Number(maxPaymentMinor), currency);
+  const each = maxPeriodMinor === null || period === null ? null : amountText(Number(maxPeriodMinor), currency);
+  const per = period === null ? '' : t(`mandates.form.per.${period}`);
+  if (payment !== null && each !== null) return t('mandates.form.sourceAllows', { payment, period: each, per });
+  if (payment !== null) return t('mandates.form.sourceAllowsPayment', { payment });
+  if (each !== null) return t('mandates.form.sourceAllowsPeriod', { period: each, per });
+  return t('mandates.form.sourceAllowsAny');
 }
 
 /** The bank accounts it may draw on: those not ended, and any already named but not listed yet, by ID. */

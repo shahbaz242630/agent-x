@@ -407,6 +407,25 @@ describe(`a funding source brought up to the partner’s answer (D2-2, Postgres 
     });
   });
 
+  it('keeps a consent’s blank limits blank, sealed, and takes them set again (5A2)', async () => {
+    const org = await organization();
+    const { id, state } = await linkedSource(org);
+    const blank = {
+      currency: 'AED',
+      period: null,
+      maxPaymentMinor: null,
+      maxPeriodMinor: null,
+      maxPeriodPayments: null,
+    };
+    await rail.bank.renew(org, state.externalRef, blank);
+    await refresh(org, id, state.externalRef);
+    expect(await found(org, id)).toMatchObject({ controls: blank });
+    const payment = { ...blank, maxPaymentMinor: 7_000_000n };
+    await rail.bank.renew(org, state.externalRef, payment);
+    await refresh(org, id, state.externalRef);
+    expect(await found(org, id)).toMatchObject({ controls: payment });
+  });
+
   it.each(['Revoked', 'Consumed'] as const)(
     'ends the source for good once the partner says %s, whatever Agent X held',
     async (status) => {
