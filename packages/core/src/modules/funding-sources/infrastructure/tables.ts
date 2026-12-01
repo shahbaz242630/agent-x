@@ -4,6 +4,7 @@ import type { Generated } from 'kysely';
 export interface FundingSourcesTables {
   'funding_sources.links': LinksTable;
   'funding_sources.sources': SourcesTable;
+  'funding_sources.consent_payees': ConsentPayeesTable;
 }
 
 interface LinksTable {
@@ -48,4 +49,16 @@ interface SourcesTable {
   /** These two are written by the signed state's steps alone (the audit module's record). */
   state_version: Generated<number>;
   state_event_id: Generated<string | null>;
+}
+
+/** Whom each bank consent lets the business pay (0124, 5B): one row a consent, added once. */
+interface ConsentPayeesTable {
+  org_id: string;
+  source_id: string;
+  consent_id: string;
+  kind: 'open' | 'listed';
+  payee_limit: number | null;
+  beneficiary_refs: string[];
+  /** When the partner said the consent last changed, in the answer it was first kept from. */
+  partner_changed_at: Date;
 }

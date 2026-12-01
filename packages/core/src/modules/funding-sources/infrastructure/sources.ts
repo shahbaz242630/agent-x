@@ -30,6 +30,7 @@ import {
 } from '../../audit/index.ts';
 import { type FundingSourceState, PARTNER_NAME, SOURCE_AVAILABILITIES } from '../../providers/index.ts';
 import { FUNDING_SOURCE, type SourceRecord } from '../domain/source.ts';
+import { keepConsentPayees } from './consent-payees.ts';
 import type { FundingSourcesTables } from './tables.ts';
 
 /** A source's row, as the signed state reads, records and moves it. */
@@ -151,6 +152,8 @@ export async function addSource(
     .insertInto(SOURCES.table)
     .values({ org_id: orgId, id, ...fields, created_at: createdAt })
     .execute();
+  // Whom its consent lets the business pay, kept beside it (0124, 5B).
+  await keepConsentPayees(tx, { orgId, sourceId: id, consentId: state.accountConsentId }, state);
   return states.record(tx, SOURCES, { orgId, id }, 'new', fields, {
     actor,
     action: 'funding_source.linked',
@@ -410,6 +413,8 @@ export async function updateFromPartner(
   }
   // An answer older than the one the source holds (two refreshes crossing, the later written first) changes nothing.
   if (state.statusChangedAt < source.partnerChangedAt) return source;
+  // Whom the consent lets the business pay, kept once a consent (0124, 5B): a renewal's new consent, a new row.
+  await keepConsentPayees(tx, { orgId: key.orgId, sourceId: key.id, consentId: state.accountConsentId }, state);
   if (partnerChanged(source, state)) {
     await states.record(tx, SOURCES, key, found.state, partnerFields(state), {
       actor,

@@ -254,6 +254,8 @@ describe(`FX-TAMPER as the owner on a funding source: denied by the row check, a
       'update funding_sources.links set source_id = null, outcome = null, settled_at = null where source_id = $1',
       [id],
     );
+    // Its consents' payees (0124) hold to it: an owner deletes them first.
+    await owner.query('delete from funding_sources.consent_payees where source_id = $1', [id]);
     await owner.deleteRow(id);
 
     await deniedAndHeld(id, 'deleted');
