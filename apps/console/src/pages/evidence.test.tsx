@@ -273,6 +273,7 @@ describe('reaching a request’s evidence (6C2)', () => {
         rejection: null,
         voiding: null,
         payment: null,
+        notices: [],
       },
     });
     answer(`GET ${READ}`, { status: 200, body: { evidence: denied() } });

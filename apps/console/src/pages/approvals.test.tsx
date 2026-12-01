@@ -72,6 +72,7 @@ const details = (overrides: Record<string, unknown> = {}) => ({
   rejection: null,
   voiding: null,
   payment: null,
+  notices: [],
   ...overrides,
 });
 
@@ -297,6 +298,41 @@ describe('one request’s page (6B1)', () => {
     // Not handed off: no payment yet, so none is shown.
     expect(screen.queryByText('Payment')).toBeNull();
     expect(screen.queryByRole('link', { name: 'See the payment' })).toBeNull();
+  });
+
+  it('5B4 says a payment waiting for the bank’s approval of its supplier, with a way for an admin to re-approve', async () => {
+    signedIn();
+    answer(`GET /v1/spend-requests/${ID}`, {
+      status: 200,
+      body: details({
+        status: 'APPROVED',
+        notices: [
+          { code: 'PAYEE_NEEDS_BANK_APPROVAL', message: 'The API’s own words.' },
+          { code: 'SOMETHING_NEW', message: 'A notice the console has no words of its own for.' },
+        ],
+      }),
+    });
+    open(`/approvals/${ID}`);
+    expect(await screen.findByText(/Your bank hasn't approved this supplier for this account yet/)).toBeDefined();
+    expect(screen.queryByText('The API’s own words.')).toBeNull();
+    expect(screen.getByText('A notice the console has no words of its own for.')).toBeDefined();
+    const link = screen.getByRole('link', { name: 'Re-approve at your bank' });
+    expect(link.getAttribute('href')).toBe('/more/sources/0199a0f0-0000-7000-8000-0000000000e1#bank-approval');
+  });
+
+  it('5B4 offers no re-approve to anyone but an admin, and says notices that couldn’t be checked', async () => {
+    signedIn([{ ...ORG, role: 'approver' }]);
+    answer(`GET /v1/spend-requests/${ID}`, {
+      status: 200,
+      body: details({ notices: [{ code: 'PAYEE_NEEDS_BANK_APPROVAL', message: 'x' }] }),
+    });
+    open(`/approvals/${ID}`);
+    expect(await screen.findByText(/Your bank hasn't approved this supplier/)).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Re-approve at your bank' })).toBeNull();
+    cleanup();
+    answer(`GET /v1/spend-requests/${ID}`, { status: 200, body: details({ noticesUnread: true }) });
+    open(`/approvals/${ID}`);
+    expect(await screen.findByText(/couldn't check just now whether this payment waits for your bank/)).toBeDefined();
   });
 
   it('S212 G2 shows a handed-off request’s payment, how it came out, and links to it (BR-17)', async () => {

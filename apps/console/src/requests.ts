@@ -62,6 +62,13 @@ export interface RequestDetails extends ListedRequest {
   readonly voiding: { readonly at: string; readonly reasons: readonly Reason[] } | null;
   /** For one handed off, its payment, which carries how it came out; null before. */
   readonly payment: { readonly id: string; readonly status: PaymentStatus } | null;
+  /**
+   * What to know of where it stands now, beside its decision and never changing it (5B3c): PAYEE_NEEDS_BANK_APPROVAL
+   * while it waits for the business's bank to approve its supplier, its money kept. Worked out as read.
+   */
+  readonly notices: readonly Reason[];
+  /** True only when the notices couldn't be checked just now: an empty list then says nothing. */
+  readonly noticesUnread?: true;
 }
 
 /**
