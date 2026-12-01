@@ -1102,7 +1102,15 @@ describe('at concurrency: bank slot, database gate, Tx A, the call, Tx B', () =>
       if (sentSoFar !== 3) return noAnswer(intent);
       const answer = await real(intent);
       return answer.kind === 'accepted'
-        ? { ...answer, execution: { ...answer.execution, providerStatus: 'Rejected' as const, noDebitProven: true } }
+        ? {
+            ...answer,
+            execution: {
+              ...answer.execution,
+              providerStatus: 'Rejected',
+              state: 'FAILED' as const,
+              noDebitProven: true,
+            },
+          }
         : answer;
     });
 
@@ -1411,8 +1419,14 @@ describe('an answer that is no acceptance (H3)', () => {
     ['in another currency', (execution: PaymentExecution) => ({ ...execution, currency: 'USD' })],
     ['of another organisation', (execution: PaymentExecution) => ({ ...execution, organizationId: 'another' })],
     [
-      'Rejected with no proof the money stayed',
-      (execution: PaymentExecution) => ({ ...execution, providerStatus: 'Rejected' as const, noDebitProven: false }),
+      'Rejected with no proof the money stayed, though its adapter says FAILED',
+      (execution: PaymentExecution) => ({
+        ...execution,
+        providerStatus: 'Rejected',
+        // An adapter's FAILED without the proof of no debit: paymentStateOf reads it UNKNOWN.
+        state: 'FAILED' as const,
+        noDebitProven: false,
+      }),
     ],
   ])('counts an accepted answer %s as an unknown: 3 hold the lane', async (_name, change) => {
     const { w, sent } = await fourAnsweredAs(change);
@@ -1424,7 +1438,8 @@ describe('an answer that is no acceptance (H3)', () => {
   it('counts a rejection with its proof, and a refusal, as neither: no unknown, nothing cleared', async () => {
     const proven = await fourAnsweredAs((execution) => ({
       ...execution,
-      providerStatus: 'Rejected' as const,
+      providerStatus: 'Rejected',
+      state: 'FAILED' as const,
       noDebitProven: true,
     }));
     expect(proven.sent).toHaveLength(4);

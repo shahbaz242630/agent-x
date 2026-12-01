@@ -1,30 +1,24 @@
-// Phase 4 B2 (rail map §4; PRD §4.3; ADR-007 §9, §11): the partner's status
-// mapped to the rail-neutral state, and the rail's key and reference rules.
+// Phase 4 B2, Phase 5 5A (rail map §4; PRD §4.3; ADR-007 §9, §11): the
+// adapter's state as Agent X reads it, and the rail's key and reference rules.
 import { describe, expect, it } from 'vitest';
 
-import { PARTNER_IDEMPOTENCY_KEY, paymentStateOf, PROVIDER_STATUSES, RAIL_PAYMENT_REFERENCE } from './payments.ts';
+import { PARTNER_IDEMPOTENCY_KEY, type PaymentState, paymentStateOf, RAIL_PAYMENT_REFERENCE } from './payments.ts';
 
-describe('paymentStateOf (rail map §4)', () => {
-  it.each([
-    ['Pending', false, 'PROCESSING'],
-    ['AcceptedSettlementCompleted', false, 'PROCESSING'],
-    ['AcceptedWithoutPosting', false, 'PROCESSING'],
-    // Only the creditor's account credited is success (STA-1 open: the safe choice holds the reservation).
-    ['AcceptedCreditSettlementCompleted', false, 'SUCCEEDED'],
-    // A rejection is a failure only with the partner's proof that nothing was debited.
-    ['Rejected', true, 'FAILED'],
-    ['Rejected', false, 'UNKNOWN'],
-  ] as const)('%s, no debit proven %s: %s', (providerStatus, noDebitProven, state) => {
-    expect(paymentStateOf({ providerStatus, noDebitProven })).toBe(state);
+const STATES: readonly PaymentState[] = ['PROCESSING', 'SUCCEEDED', 'FAILED', 'UNKNOWN'];
+
+describe('paymentStateOf: the adapter’s state, never a failure without proof (rail map §4)', () => {
+  it.each(STATES)('takes the adapter’s %s where the partner proved no debit', (state) => {
+    expect(paymentStateOf({ state, noDebitProven: true })).toBe(state);
   });
 
-  it('maps every one of the rail’s five statuses', () => {
-    expect(PROVIDER_STATUSES).toHaveLength(5);
-    for (const providerStatus of PROVIDER_STATUSES) {
-      expect(['PROCESSING', 'SUCCEEDED', 'FAILED', 'UNKNOWN']).toContain(
-        paymentStateOf({ providerStatus, noDebitProven: false }),
-      );
-    }
+  it.each([
+    ['PROCESSING', 'PROCESSING'],
+    ['SUCCEEDED', 'SUCCEEDED'],
+    ['UNKNOWN', 'UNKNOWN'],
+    // A failure gives the money back: no adapter's map alone can decide one (ADR-007 §9, §11).
+    ['FAILED', 'UNKNOWN'],
+  ] as const)('reads the adapter’s %s with no proof of no debit as %s', (state, read) => {
+    expect(paymentStateOf({ state, noDebitProven: false })).toBe(read);
   });
 });
 

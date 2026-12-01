@@ -33,10 +33,10 @@ import type {
   ExecutionLookup,
   PartnerExecutionRef,
   PaymentExecution,
-  ProviderStatus,
   SubmissionResult,
 } from '../domain/payments.ts';
 import { availabilityOf } from '../domain/uae-consent.ts';
+import { type UaePaymentStatus, uaePaymentState } from '../domain/uae-payment-status.ts';
 import type { FakeRecord, FakeRecords, PaymentBody } from './fake-records.ts';
 
 /** The rail's idempotency window (rail map §1.6). */
@@ -77,7 +77,7 @@ export interface FakePayments {
 
 export function createFakePayments({ clock }: { readonly clock: Clock }): FakePayments {
   /** The payment's status now: moved on by the time passed since it was made. */
-  const statusOf = (body: PaymentBody): { status: ProviderStatus; changedAt: Date } => {
+  const statusOf = (body: PaymentBody): { status: UaePaymentStatus; changedAt: Date } => {
     const made = new Date(body.submittedAt).getTime();
     const steps = Math.min(2, Math.floor((clock.now().getTime() - made) / STEP_MS));
     const changedAt = new Date(made + steps * STEP_MS);
@@ -92,14 +92,19 @@ export function createFakePayments({ clock }: { readonly clock: Clock }): FakePa
     record: FakeRecord<'payment'>,
   ): PaymentExecution => {
     const { status, changedAt } = statusOf(record.body);
+    // Rejected only after the account was debited: never proof that the money stayed.
+    const noDebitProven = false;
+    // The fake names no rail, as a partner on the standard before v2.2.
+    const rail = null;
     return {
       organizationId,
       instructionId,
       paymentInstructionRef: record.alias,
       providerStatus: status,
+      state: uaePaymentState({ status, rail, noDebitProven }),
+      rail,
       rejectCode: status === 'Rejected' ? FAKE_REJECT_CODES.afterDebit : null,
-      // Rejected only after the account was debited: never proof that the money stayed.
-      noDebitProven: false,
+      noDebitProven,
       statusChangedAt: changedAt,
       amountMinor: BigInt(record.body.amountMinor),
       currency: record.body.currency,

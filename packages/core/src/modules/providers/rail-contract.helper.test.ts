@@ -5,16 +5,21 @@
 // up; what only a fake can do (choose an outcome, lose an answer) stays in
 // that adapter's own tests.
 //
-// - An intent accepted is answered about that intent alone; the same
-//   instruction ID again answers as the first, one payment (the rail's
-//   idempotency key); a refusal carries its reject code, the proof nothing was
-//   made (ADR-007 §9, §11).
-// - The lookup by key finds the payment, only for its own organisation; one
-//   never given is not found, which proves nothing.
+// - An intent accepted is answered about that intent alone; where the partner
+//   says it takes an idempotency key, the same instruction ID again answers as
+//   the first, one payment; a refusal carries its reject code, the proof
+//   nothing was made (ADR-007 §9, §11).
+// - The state an answer gives is the adapter's own reading of its partner's
+//   status, held to the four rail-neutral ones (partner S225: each partner's
+//   words stay in its adapter).
+// - The lookup by our instruction ID finds an accepted payment, whether the
+//   partner takes a key or not, only for its own organisation; one never
+//   given is not found, which proves nothing.
 // - A payee registered again under the same ID answers as the first (BEN-6).
 // - A message is verified over its raw body, or refused, never thrown for.
 import { describe, expect, it } from 'vitest';
 
+import { keptWordState } from './domain/kept-status-words.ts';
 import { type ApprovedPaymentIntent, paymentStateOf } from './domain/payments.ts';
 import type { EventHeaders } from './domain/events.ts';
 import type { FinancialRailAdapter, PayeeDetails } from './domain/rail.ts';
@@ -53,10 +58,11 @@ export function railContract(name: string, setUp: () => Promise<RailUnderContrac
   });
 
   describe(`the rail adapter contract: ${name} (B2, gate H6)`, () => {
-    it('says what it can do: its payee routes and whether its payee identity is stable', async () => {
+    it('says what it can do: its payment key, its payee routes and whether its payee identity is stable', async () => {
       const { rail } = await setUp();
       const can = await rail.capabilities();
 
+      expect(typeof can.idempotentSubmission).toBe('boolean');
       expect(can.beneficiaryRoutes.length).toBeGreaterThan(0);
       for (const route of can.beneficiaryRoutes) expect(['hosted', 'pass_through']).toContain(route);
       expect(typeof can.stablePayeeIdentity).toBe('boolean');
@@ -76,11 +82,24 @@ export function railContract(name: string, setUp: () => Promise<RailUnderContrac
         currency: intent.currency,
       });
       expect(answer.execution.paymentInstructionRef).not.toBe('');
+      expect(answer.execution.providerStatus).not.toBe('');
+      expect(['PROCESSING', 'SUCCEEDED', 'FAILED', 'UNKNOWN']).toContain(answer.execution.state);
       expect(['PROCESSING', 'SUCCEEDED', 'FAILED', 'UNKNOWN']).toContain(paymentStateOf(answer.execution));
+      // Its word is one the kept words know, so the exception list reads it later (kept-status-words.ts);
+      // with no rail and no proof named, the two readings agree.
+      expect(keptWordState(answer.execution.providerStatus)).toBeDefined();
+      if (answer.execution.rail === null && !answer.execution.noDebitProven) {
+        expect(keptWordState(answer.execution.providerStatus)).toBe(paymentStateOf(answer.execution));
+      }
     });
 
-    it('answers the same instruction ID again as the first: one payment, found by the lookup by key', async () => {
+    it('answers the same instruction ID again as the first, where it takes a key: one payment, found by it', async (context) => {
       const under = await setUp();
+      // A partner with no key is never sent the same intent twice (ADR-007 §10); slice 5D holds it to its own rule.
+      if (!(await under.rail.capabilities()).idempotentSubmission) {
+        context.skip();
+        return;
+      }
       const intent = intentOf(under, under.amounts.accepted);
 
       const first = await under.rail.submitApprovedIntent(intent);
@@ -97,6 +116,24 @@ export function railContract(name: string, setUp: () => Promise<RailUnderContrac
         instructionId: intent.instructionId,
         paymentInstructionRef: first.execution.paymentInstructionRef,
         amountMinor: intent.amountMinor,
+      });
+    });
+
+    it('finds an accepted intent afterwards by its instruction ID, key or none', async () => {
+      const under = await setUp();
+      const intent = intentOf(under, under.amounts.accepted);
+
+      const answer = await under.rail.submitApprovedIntent(intent);
+      const found = await under.rail.getExecution({
+        organizationId: intent.organizationId,
+        instructionId: intent.instructionId,
+      });
+
+      if (answer.kind !== 'accepted') throw new Error(`not accepted: ${answer.kind}`);
+      if (found.kind !== 'found') throw new Error('an accepted intent not found by its instruction ID');
+      expect(found.execution).toMatchObject({
+        instructionId: intent.instructionId,
+        paymentInstructionRef: answer.execution.paymentInstructionRef,
       });
     });
 

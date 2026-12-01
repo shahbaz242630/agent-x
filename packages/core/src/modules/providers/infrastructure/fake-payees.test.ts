@@ -56,11 +56,16 @@ function formUrlOf(outcome: BeneficiaryOutcome): string {
 describe('what the partner offers (D1-2)', () => {
   it('says both routes and a stable payee identity, unless it mirrors a partner with less', async () => {
     expect(await setUp().rail.capabilities()).toEqual({
+      idempotentSubmission: true,
       beneficiaryRoutes: ['hosted', 'pass_through'],
       stablePayeeIdentity: true,
     });
     const hostedOnly = setUp({ beneficiaryRoutes: ['hosted'], stablePayeeIdentity: false }).rail;
-    expect(await hostedOnly.capabilities()).toEqual({ beneficiaryRoutes: ['hosted'], stablePayeeIdentity: false });
+    expect(await hostedOnly.capabilities()).toEqual({
+      idempotentSubmission: true,
+      beneficiaryRoutes: ['hosted'],
+      stablePayeeIdentity: false,
+    });
   });
 
   it('refuses a route it doesn’t offer: a caller reads the capabilities first', async () => {
