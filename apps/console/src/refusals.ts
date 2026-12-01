@@ -30,7 +30,8 @@ export function refusalText(
     | 'mandates.refused'
     | 'policies.refused'
     | 'connect.refused'
-    | 'passkeys.refused',
+    | 'passkeys.refused'
+    | 'tradeLicence.refused',
   ownWords: Readonly<Record<string, TextKey>> = {},
 ): string {
   if (error instanceof StepUpStorageBlocked) return t('request.storageBlocked');

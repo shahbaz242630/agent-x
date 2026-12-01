@@ -165,6 +165,15 @@ const REFUSALS = new Set([
   'BAD_REQUEST',
   'FORBIDDEN',
   'NOT_FOUND',
+  // A new list of suppliers sent to the bank (5B4, renewals.ts).
+  'RENEWAL_NOT_OFFERED',
+  'RENEWAL_ALREADY_OPEN',
+  'RENEWAL_CHANGED',
+  'RENEWAL_REFUSED_BY_PARTNER',
+  'RENEWAL_SUPPLIER_NOT_PAYABLE',
+  'CONSENT_PAYEE_LIMIT',
+  'CONSENT_PAYEES_OPEN',
+  'STEP_UP_FAILED',
 ]);
 
 /**

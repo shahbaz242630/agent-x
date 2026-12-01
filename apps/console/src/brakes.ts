@@ -26,6 +26,8 @@ export interface Braked {
   readonly suspended: boolean;
   /** For good (a bank account ended): no brake either way. */
   readonly ended: boolean;
+  /** A supplier verified, so payable: what a bank's list of suppliers may name (5B4). Suppliers' alone. */
+  readonly verified?: boolean;
 }
 
 interface AgentRead {
@@ -81,6 +83,7 @@ export const KINDS: Readonly<Record<Kind, Kept>> = {
       detail: t(`brakes.supplier.${supplier.status}`),
       suspended: supplier.status === 'SUSPENDED',
       ended: false,
+      verified: supplier.status === 'VERIFIED',
     }),
     suspending: ['admin', 'approver'],
     reactivateStatement: 'reactivate',

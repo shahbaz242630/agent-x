@@ -13,6 +13,7 @@ import { Freeze } from './freeze.tsx';
 import { Icon } from './icons.tsx';
 import { placesFor } from './places.ts';
 import { markSignedOut } from './signed-out.tsx';
+import { TradeLicence } from './trade-licence.tsx';
 
 const UNTIL = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -57,6 +58,7 @@ export function More() {
         </button>
       )}
       <Freeze />
+      <TradeLicence />
       {/* Every other place, in the sidebar's groups, as cards: on a phone this page is where they live (CO11). Who is
           shown what is the sidebar's own rule (places.ts): the logs and the integrity hold an admin's alone. */}
       {placesFor(organization.role)

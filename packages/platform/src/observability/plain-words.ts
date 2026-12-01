@@ -898,7 +898,7 @@ export const PLAIN_WORDS = {
     next: 'Raise it with the payment partner, then link again; if it repeats, see the runbook.',
   },
   'funding_sources.partner_page_refused': {
-    happened: 'The bank link gave a web page that is not its own secure page.',
+    happened: 'The bank link gave a web page that is not its own secure page, or one Agent X cannot keep.',
     broke: 'No account link or new list of suppliers was started, and the admin was told the bank link is unavailable.',
     next: 'Check the payment partner settings, and raise it with the partner if it repeats.',
   },

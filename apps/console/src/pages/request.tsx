@@ -12,6 +12,10 @@
 // done. Who may decide is the API's to say: the buttons show for an admin or
 // approver only, and the API checks again whatever is pressed. The agent is
 // named with its ID, as two agents may share a name (SEC-AG-10).
+// Its notices (5B4) are said above its facts: a supplier the bank's consent
+// doesn't name yet means it waits, its money kept, with a way for an admin to
+// the account's new list; notices that couldn't be checked are said so, never
+// read as nothing to wait for.
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
@@ -35,6 +39,7 @@ import { t } from '../text.ts';
 import { Said, useChange } from './change.tsx';
 import { Loading, NotShown } from './failed.tsx';
 import { LineField, NOTE_MOST } from './line-field.tsx';
+import { BANK_APPROVAL } from './source-renewal.tsx';
 
 /** The plain words for a refusal the person can act on; the code for any other. */
 const REFUSALS = new Set([
@@ -343,6 +348,32 @@ function WeighedConfirm({
   );
 }
 
+/** The notices on where it stands now, each in plain words: the bank's approval with a way to it for an admin. */
+function Notices({ request }: { readonly request: RequestDetails }) {
+  const { organization } = useActing();
+  return (
+    <>
+      {request.notices.map((notice) =>
+        notice.code === 'PAYEE_NEEDS_BANK_APPROVAL' ? (
+          <p key={notice.code} className="notice">
+            {t('request.notice.bankApproval')}{' '}
+            {organization.role === 'admin' && (
+              <Link to="/more/sources/$id" params={{ id: request.fundingSourceId }} hash={BANK_APPROVAL}>
+                {t('request.notice.reapprove')}
+              </Link>
+            )}
+          </p>
+        ) : (
+          <p key={notice.code} className="notice">
+            {notice.message}
+          </p>
+        ),
+      )}
+      {request.noticesUnread === true && <p className="notice">{t('request.noticesUnread')}</p>}
+    </>
+  );
+}
+
 /** The request's evidence, for an admin (decision 24): every request has it, a denied one too (BR-16). */
 function EvidenceLink({ id }: { readonly id: string }) {
   const { organization } = useActing();
@@ -388,6 +419,7 @@ export function RequestPage({ id }: { readonly id: string }) {
       <h1 className="amount big">{amountText(shown.amountMinor, shown.currency)}</h1>
       {/* How it ended first, then its facts (E6-P8: a reject's reason sat at the bottom, under the rules' "Why"). */}
       <Decided request={shown} />
+      <Notices request={shown} />
       <Facts request={shown} />
       <Actions request={shown} />
       <EvidenceLink id={shown.id} />

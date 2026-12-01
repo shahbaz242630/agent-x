@@ -17,15 +17,22 @@
 // Until the person presses Done, any other way away is asked about first
 // (key-once.tsx), and leaving the page clears it.
 // A confirm whose screen has its own words for a refusal (OWN_WORDS, by its
-// confirm address: the hold's clearing, 6D4a) says it in them, a record failing
-// its integrity check too, which ends it: asking again changes nothing.
+// confirm address: the hold's clearing, 6D4a; a new list of suppliers sent to
+// the bank, 5B4) says it in them, a record failing its integrity check too,
+// which ends it: asking again changes nothing.
+// A new list of suppliers, once confirmed, answers with the bank's page: it is
+// offered here and kept in this tab (renewals.ts), so the account's page
+// offers it again until the renewal ends.
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { isIntegrityFailed, isRefusal, isSignedOut, isUuid } from '../api.ts';
 import { HOLD_PATH, holdRefusal } from '../hold.ts';
+import { type AtBank, atBankIn, isRenewalConfirm, keepBankPage } from '../renewals.ts';
+import { timeText } from '../requests.ts';
 import { endSession } from '../session.tsx';
+import { sourceRefusal } from '../sources.ts';
 import {
   confirm,
   forget,
@@ -38,6 +45,7 @@ import {
   STEPPED,
 } from '../step-up.ts';
 import { t, type TextKey } from '../text.ts';
+import { BankPage } from './bank-page.tsx';
 import { KeyOnce, keyIn, linkIn } from './key-once.tsx';
 
 /** How a confirm ended in its screen's own words: refused (`made: false`), or its result unknown (`made: null`). */
@@ -64,9 +72,12 @@ const OWN_WORDS: ReadonlyMap<string, OwnWords> = new Map([
   [`${HOLD_PATH}/clear/confirm`, { refused: holdRefusal, unsure: 'hold.clear.unsure' }],
 ]);
 
+/** A new list of suppliers' confirm (5B4): its refusals in the account's words; failing its check, its result unknown. */
+const RENEWAL_WORDS: OwnWords = { refused: sourceRefusal, unsure: 'sources.renewal.unsure' };
+
 /** A confirm's end in its screen's own words, if it has them; none for an undecided answer or a failure on the way. */
 function ownWords(confirmPath: string, error: unknown): Said | undefined {
-  const words = OWN_WORDS.get(confirmPath);
+  const words = OWN_WORDS.get(confirmPath) ?? (isRenewalConfirm(confirmPath) ? RENEWAL_WORDS : undefined);
   if (words === undefined || isUndecided(error)) return undefined;
   if (isIntegrityFailed(error)) return { said: t(words.unsure), made: null };
   return isRefusal(error) ? { said: words.refused(error), made: false } : undefined;
@@ -156,6 +167,8 @@ function Stepped({ challenge, close }: { readonly challenge: string; readonly cl
   // A new key from the confirm's answer: this view's memory only, never storage, the query cache or the address.
   // Or an invitation's link (6D4b), held the same way.
   const [answered, setAnswered] = useState<ReturnType<typeof keyIn> | ReturnType<typeof linkIn>>(undefined);
+  // A new list of suppliers' bank page (5B4): nothing secret, kept in this tab too.
+  const [atBank, setAtBank] = useState<AtBank | undefined>(undefined);
   const queries = useQueryClient();
   if (pending === undefined) {
     return (
@@ -173,6 +186,7 @@ function Stepped({ challenge, close }: { readonly challenge: string; readonly cl
       const answer = await confirm(pending);
       // A link comes only from opening an invitation's draft: an approval's answer names the invitation too, with none.
       setAnswered(keyIn(answer) ?? (pending.drafted === true ? linkIn(answer) : undefined));
+      setAtBank(bankFrom(answer));
       setSent('done');
       // Whatever the change touched reads again.
       await queries.invalidateQueries();
@@ -216,6 +230,7 @@ function Stepped({ challenge, close }: { readonly challenge: string; readonly cl
     return (
       <section className={sent === 'done' ? 'stepped' : 'notice stepped'} role="status">
         <p>{sent === 'done' ? doneText(pending) : t(ENDED[sent], { change: pending.label })}</p>
+        {atBank !== undefined && <OnToBank atBank={atBank} />}
         <button type="button" className="secondary" onClick={close}>
           {t('stepUp.close')}
         </button>
@@ -226,6 +241,23 @@ function Stepped({ challenge, close }: { readonly challenge: string; readonly cl
   if (sent === 'failed' || sent === 'busy') said = t(sent === 'busy' ? 'stepUp.busy' : 'stepUp.failed');
   return (
     <ConfirmKept pending={pending} sending={sent === 'sending'} said={said} onSend={() => void send()} onDrop={close} />
+  );
+}
+
+/** A confirm's bank page, if it answered one (a new list of suppliers, 5B4), kept in this tab over a reload. */
+function bankFrom(answer: unknown): AtBank | undefined {
+  const atBank = atBankIn(answer);
+  if (atBank !== undefined) keepBankPage(atBank);
+  return atBank;
+}
+
+/** On to the bank: approve the new list there, then back to the account's page to ask how it ended. */
+function OnToBank({ atBank }: { readonly atBank: AtBank }) {
+  return (
+    <>
+      <p>{t('sources.renewal.atBank', { time: timeText(atBank.expiresAt) })}</p>
+      <BankPage url={atBank.authoriseUrl} bad="sources.renewal.badPage" />
+    </>
   );
 }
 
