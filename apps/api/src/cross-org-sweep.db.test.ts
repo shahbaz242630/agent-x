@@ -28,6 +28,7 @@ import path from 'node:path';
 import { type ActivityTables, addBackgroundExport } from '@agentx/core/modules/activity';
 import { SCOPES } from '@agentx/core/modules/agents';
 import { holdOrganisation, withSignedStates } from '@agentx/core/modules/audit';
+import { addRenewal, settleRenewal } from '@agentx/core/modules/funding-sources';
 import { createPasskeyAdditions, createStepUpChallenges, draftReset } from '@agentx/core/modules/identity';
 import { createOutbox } from '@agentx/core/modules/notifications';
 import { challengeOf, type OauthTables } from '@agentx/core/modules/oauth';
@@ -131,6 +132,8 @@ interface Theirs {
   readonly payment: string;
   readonly registration: string;
   readonly link: string;
+  /** A renewal of A's source's consent (5B3b), settled. */
+  readonly renewal: string;
   readonly sessionRef: string;
   readonly exportId: string;
   readonly month: string;
@@ -184,6 +187,11 @@ const NOT_FOUND_AS: Readonly<Record<string, { readonly status: number; readonly 
       code: 'BANK_LINK_NOT_WAITING',
       why: 'The fake bank finds another organisation’s session as none is (SEC-PTR-08), and answers as its bank would: no link of yours is waiting.',
     },
+    '/v1/fake-bank/renewals/{sessionRef}/approve': {
+      status: 409,
+      code: 'BANK_LINK_NOT_WAITING',
+      why: 'As the approve of a link (5B3b): another organisation’s session is found as none is, answered as no renewal of yours waiting.',
+    },
     '/v1/fake-bank/sessions/{sessionRef}/reject': {
       status: 409,
       code: 'BANK_LINK_NOT_WAITING',
@@ -215,6 +223,7 @@ function theirIds(route: string): Readonly<Record<string, string>> | undefined {
     ['/v1/agents/{id}/connections/', { id: t.world.agent, keyId: t.connection }],
     ['/v1/agents/', { id: t.world.agent, keyId: t.keyId }],
     ['/v1/funding-sources/link-sessions/', { linkId: t.link }],
+    ['/v1/funding-sources/{id}/renewals/', { id: t.world.source, renewalId: t.renewal }],
     ['/v1/funding-sources/', { id: t.world.source }],
     ['/v1/suppliers/', { id: t.world.suppliers[0] ?? '', registrationId: t.registration }],
     ['/v1/mandates/', { id: t.mandate }],
@@ -223,6 +232,8 @@ function theirIds(route: string): Readonly<Record<string, string>> | undefined {
     // A download of A's export can't be started by B, so a download's ID is never one of A's: its export's is.
     ['/v1/access-log/background-exports/', { id: t.exportId, month: t.month, downloadId: randomUUID(), index: '0' }],
     ['/v1/fake-bank/sessions/', { sessionRef: t.sessionRef }],
+    // A renewal's approval at the bank takes a session as a link's does: A's link session stands for one.
+    ['/v1/fake-bank/renewals/', { sessionRef: t.sessionRef }],
     // A person's own, found only by its own session: B's admin is another person in another organisation.
     ['/v1/auth/passkeys/additions/', { id: t.passkeyAddition }],
   ];
@@ -365,6 +376,7 @@ const everyIdOfTheirs = (): string[] => [
   theirs.payment,
   theirs.registration,
   theirs.link,
+  theirs.renewal,
   theirs.exportId,
   ...Object.values(theirs.identity),
 ];
@@ -421,6 +433,7 @@ async function queryChecked(op: Operation, name: string) {
 function ourIds(route: string): Readonly<Record<string, string>> {
   if (route.startsWith('/v1/agents/')) return { id: ours.world.agent };
   if (route.startsWith('/v1/mandates/')) return { id: ours.mandate };
+  if (route.startsWith('/v1/funding-sources/')) return { id: ours.world.source };
   if (route.includes('{')) throw new Error(`${route}: no ID of B's for its path`);
   return {};
 }
@@ -767,7 +780,7 @@ beforeAll(async () => {
   const linked = await send(aHeaders, 'POST', '/v1/funding-sources/link-sessions', {});
   expect(linked.statusCode, linked.body).toBe(201);
   const link = JSON.parse(linked.body) as { link: { id: string }; authoriseUrl: string };
-  const { registration, exportId, month } = await withTenant(app, a.org, async (tx) => {
+  const { registration, exportId, month, renewal } = await withTenant(app, a.org, async (tx) => {
     const row = await tx.selectFrom('suppliers.beneficiary_registrations').select('id').executeTakeFirstOrThrow();
     const now = clock.now();
     const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
@@ -780,7 +793,23 @@ beforeAll(async () => {
       format: 'ndjson',
       writtenUpTo: ids.next(),
     });
-    return { registration: row.id, exportId: id, month: from.toISOString().slice(0, 7) };
+    // A renewal of A's source (5B3b), settled already, so A's own refresh answers it as it stands.
+    const renewal = ids.next();
+    await addRenewal(tx, {
+      orgId: a.org,
+      id: renewal,
+      sourceId: a.source,
+      replacesConsentId: a.state.accountConsentId,
+      startedBy: aAdmin.membershipId,
+      partner: 'fake',
+      sessionRef: 'fake-renewal-sweep',
+      authoriseUrl: 'https://bank.fake-partner.invalid/authorise/fake-renewal-sweep',
+      payees: [{ supplierId: a.suppliers[0] ?? '', beneficiaryRef: 'fake-beneficiary-sweep' }],
+      expiresAt: new Date(now.getTime() + 15 * 60_000),
+      createdAt: now,
+    });
+    await settleRenewal(tx, { orgId: a.org, id: renewal }, { outcome: 'expired' }, now);
+    return { registration: row.id, exportId: id, month: from.toISOString().slice(0, 7), renewal };
   });
   // A's admin starts adding a passkey and comes back from the step-up with it, as the step-up's return keeps it.
   const begun = await send(aHeaders, 'POST', '/v1/auth/passkeys/additions');
@@ -816,6 +845,7 @@ beforeAll(async () => {
     payment: made.transaction.id,
     registration,
     link: link.link.id,
+    renewal,
     sessionRef: new URL(link.authoriseUrl).pathname.split('/').at(-1) ?? '',
     exportId,
     month,

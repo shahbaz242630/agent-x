@@ -145,7 +145,7 @@ const refresh = (orgId: string, id: string, externalRef: string) =>
     const state = sourceOfAnswer(await rail.getSourceState({ organizationId: orgId, externalRef }));
     const check = await sourceOf(tx, states, { orgId, id }, 'change');
     if (check.outcome !== 'found') throw new Error(`Not found: ${check.outcome}`);
-    return updateFromPartner(tx, states, { orgId, id }, check, { state, actor: OPERATOR });
+    return updateFromPartner(tx, states, { orgId, id }, check, { state, actor: OPERATOR, logger: testLogger(capture) });
   });
 
 const events = (orgId: string, id: string) =>
@@ -503,7 +503,11 @@ describe(`a funding source brought up to the partner’s answer (D2-2, Postgres 
     const now = await withSignedStates(app, org, services(), async (tx, states) => {
       const check = await sourceOf(tx, states, { orgId: org, id }, 'change');
       if (check.outcome !== 'found') throw new Error(`Not found: ${check.outcome}`);
-      return updateFromPartner(tx, states, { orgId: org, id }, check, { state: answer, actor: OPERATOR });
+      return updateFromPartner(tx, states, { orgId: org, id }, check, {
+        state: answer,
+        actor: OPERATOR,
+        logger: testLogger(capture),
+      });
     });
     expect((await events(org, id)).map((event) => event.action)).toEqual([
       'funding_source.linked',
@@ -521,7 +525,11 @@ describe(`a funding source brought up to the partner’s answer (D2-2, Postgres 
       withSignedStates(app, org, services(), async (tx, states) => {
         const check = await sourceOf(tx, states, { orgId: org, id }, 'change');
         if (check.outcome !== 'found') throw new Error(`Not found: ${check.outcome}`);
-        return updateFromPartner(tx, states, { orgId: org, id }, check, { state: answer, actor: OPERATOR });
+        return updateFromPartner(tx, states, { orgId: org, id }, check, {
+          state: answer,
+          actor: OPERATOR,
+          logger: testLogger(capture),
+        });
       });
     await expect(bring(elsewhere)).rejects.toThrow(NotThisSource);
     await expect(bring({ ...state, organizationId: other })).rejects.toThrow(NotThisSource);
@@ -541,7 +549,11 @@ describe(`a funding source brought up to the partner’s answer (D2-2, Postgres 
     const now = await withSignedStates(app, org, services(), async (tx, states) => {
       const check = await sourceOf(tx, states, { orgId: org, id }, 'change');
       if (check.outcome !== 'found') throw new Error(`Not found: ${check.outcome}`);
-      return updateFromPartner(tx, states, { orgId: org, id }, check, { state: older, actor: OPERATOR });
+      return updateFromPartner(tx, states, { orgId: org, id }, check, {
+        state: older,
+        actor: OPERATOR,
+        logger: testLogger(capture),
+      });
     });
     expect(now).toEqual(before);
     expect(await found(org, id)).toEqual(before);
@@ -697,6 +709,43 @@ describe(`whom each consent lets the business pay (5B, 0124, Postgres ${server.v
     expect(await payeesOf(org, id, renewed)).toEqual(listed);
     expect(await payeesOf(org, id, consentId)).toEqual({ kind: 'open' });
     expect(await payeesOf(org, id, 'fake-consent-never')).toBeNull();
+  });
+
+  it('keeps the first answer’s payees for a consent, and warns in plain words when a later one names others (5B3b)', async () => {
+    const org = await organization();
+    const { id, state } = await linkedSource(org);
+    const listed = { kind: 'listed', limit: 2, beneficiaryRefs: ['fake-beneficiary-1', 'fake-beneficiary-2'] } as const;
+    const renewed = await rail.bank.renew(org, state.externalRef, undefined, listed);
+    await refresh(org, id, state.externalRef);
+    const answered = sourceOfAnswer(await rail.getSourceState({ organizationId: org, externalRef: state.externalRef }));
+    const later = (payees: FundingSourceState['payees'], seconds: number) =>
+      withSignedStates(app, org, services(), async (tx, states) => {
+        const check = await sourceOf(tx, states, { orgId: org, id }, 'change');
+        if (check.outcome !== 'found') throw new Error(`Not found: ${check.outcome}`);
+        const at = new Date(answered.statusChangedAt.getTime() + seconds * 1000);
+        const answer = { ...answered, payees, statusChangedAt: at };
+        return updateFromPartner(tx, states, { orgId: org, id }, check, {
+          state: answer,
+          actor: OPERATOR,
+          logger: testLogger(capture),
+        });
+      });
+    const warned = () => capture.lines().filter((line) => line.event === 'funding_sources.consent_payees_differ');
+    const before = warned().length;
+
+    // The same payees in another order, and an open answer for a listed consent kept: only the second differs.
+    await later({ ...listed, beneficiaryRefs: [...listed.beneficiaryRefs].reverse() }, 1);
+    expect(warned()).toHaveLength(before);
+    await later({ kind: 'open' }, 2);
+    await later({ ...listed, limit: 3 }, 3);
+    await later({ ...listed, beneficiaryRefs: ['fake-beneficiary-1', 'fake-beneficiary-3'] }, 4);
+
+    expect(warned().slice(before)).toEqual([
+      expect.objectContaining({ level: 'warn', sourceId: id, consentId: renewed }),
+      expect.objectContaining({ level: 'warn', sourceId: id, consentId: renewed }),
+      expect.objectContaining({ level: 'warn', sourceId: id, consentId: renewed }),
+    ]);
+    expect(await payeesOf(org, id, renewed)).toEqual(listed);
   });
 
   it('is another organisation’s to no one, and the app may only add and read it', async () => {

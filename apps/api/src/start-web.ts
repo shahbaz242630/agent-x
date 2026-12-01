@@ -59,6 +59,7 @@ import { createSpendRequestEvidence } from './spend-request-evidence.ts';
 import { createFundingSourceChanges } from './funding-source-changes.ts';
 import { createFundingSourceLinks } from './funding-source-links.ts';
 import { createFundingSourceReads } from './funding-source-reads.ts';
+import { createFundingSourceRenewals } from './funding-source-renewals.ts';
 import { createAgentMandates } from './agent-mandate.ts';
 import { createPolicySimulations } from './policy-simulations.ts';
 import { createSpendRequestCancels } from './spend-request-cancels.ts';
@@ -428,6 +429,17 @@ export async function startWeb(
       clock: systemClock,
       rail,
       challenges,
+      logger,
+    }),
+    fundingSourceRenewals: createFundingSourceRenewals({
+      database,
+      keys,
+      ids: uuidV7Ids,
+      clock: systemClock,
+      rail,
+      partner: partnerName(config.partner),
+      challenges,
+      outbox,
       logger,
     }),
     mandateRegistry: createMandateRegistry({ database, keys, ids: uuidV7Ids, clock: systemClock, logger }),

@@ -28,4 +28,17 @@ export {
   partnerEnds,
 } from './infrastructure/sources.ts';
 export { consentPayeesOf } from './infrastructure/consent-payees.ts';
+export {
+  addRenewal,
+  isRenewalTaken,
+  MOST_RENEWALS_SHOWN,
+  type NewRenewal,
+  openRenewalOf,
+  RenewalNotOpen,
+  type RenewalPayee,
+  renewalOf,
+  type RenewalRecord,
+  renewalsOf,
+  settleRenewal,
+} from './infrastructure/renewals.ts';
 export type { FundingSourcesTables } from './infrastructure/tables.ts';

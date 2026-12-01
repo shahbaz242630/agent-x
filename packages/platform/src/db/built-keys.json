@@ -29,6 +29,7 @@
   {"table":"fake_partner.records","name":"records_pkey","definition":"PRIMARY KEY (org_id, kind, ref)"},
   {"table":"funding_sources.consent_payees","name":"consent_payees_pkey","definition":"PRIMARY KEY (org_id, source_id, consent_id)"},
   {"table":"funding_sources.links","name":"links_pkey","definition":"PRIMARY KEY (org_id, id)"},
+  {"table":"funding_sources.renewals","name":"renewals_pkey","definition":"PRIMARY KEY (org_id, id)"},
   {"table":"funding_sources.sources","name":"one_source_a_link","definition":"UNIQUE (org_id, link_id)"},
   {"table":"funding_sources.sources","name":"one_source_a_reference","definition":"UNIQUE (org_id, partner, external_ref)"},
   {"table":"funding_sources.sources","name":"sources_pkey","definition":"PRIMARY KEY (org_id, id)"},

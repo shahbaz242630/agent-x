@@ -15,6 +15,7 @@
 // safe). The seal is a MAC over the fields, so the holder's name is never put
 // in an event.
 import type { SignedStateTable } from '@agentx/platform/db';
+import type { Logger } from '@agentx/platform/observability';
 import type { Transaction } from 'kysely';
 
 import {
@@ -404,17 +405,26 @@ export async function updateFromPartner(
   states: SignedStates,
   key: { readonly orgId: string; readonly id: string },
   found: { readonly source: SourceRecord; readonly state: VerifiedState },
-  answer: { readonly state: FundingSourceState; readonly actor: AuditActor; readonly holdsExpired?: boolean },
+  answer: {
+    readonly state: FundingSourceState;
+    readonly actor: AuditActor;
+    readonly holdsExpired?: boolean;
+    /** Where a kept consent's payees differing from the answer's are told (keepConsentPayees). */
+    readonly logger: Logger;
+  },
 ): Promise<SourceRecord> {
   const { source } = found;
-  const { state, actor, holdsExpired = false } = answer;
+  const { state, actor, holdsExpired = false, logger } = answer;
   if (!sameOrganisation(state.organizationId, key.orgId) || state.externalRef !== source.externalRef) {
     throw new NotThisSource();
   }
   // An answer older than the one the source holds (two refreshes crossing, the later written first) changes nothing.
   if (state.statusChangedAt < source.partnerChangedAt) return source;
   // Whom the consent lets the business pay, kept once a consent (0124, 5B): a renewal's new consent, a new row.
-  await keepConsentPayees(tx, { orgId: key.orgId, sourceId: key.id, consentId: state.accountConsentId }, state);
+  const consent = { orgId: key.orgId, sourceId: key.id, consentId: state.accountConsentId };
+  if ((await keepConsentPayees(tx, consent, state)).differs) {
+    logger.warn('funding_sources.consent_payees_differ', { sourceId: key.id, consentId: state.accountConsentId });
+  }
   if (partnerChanged(source, state)) {
     await states.record(tx, SOURCES, key, found.state, partnerFields(state), {
       actor,

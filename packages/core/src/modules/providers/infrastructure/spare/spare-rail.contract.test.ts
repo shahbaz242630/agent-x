@@ -19,6 +19,7 @@ railContract('spare (stub)', async () => {
     organizationId,
     otherOrganizationId,
     accountConsentId: linked.consentId,
+    externalRef: linked.source.externalRef,
     beneficiaryRef: linked.beneficiaryRef,
     // Spare refuses a debit past the consent's limit per payment before making it (`failed_precondition`).
     amounts: { accepted: 100_000n, refused: TERMS.maxPaymentMinor + 1n },

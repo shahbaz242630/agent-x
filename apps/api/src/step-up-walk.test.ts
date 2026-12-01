@@ -222,6 +222,14 @@ const WALK: Readonly<Record<string, Walked>> = {
       'SEC-HA-02 refuses a step-up asked for another source, or before the admin signed in again',
     ],
   },
+  // 5B3b: a new list of suppliers for a bank consent, bound to the source, its consent and the exact list.
+  'funding-sources.renewal': {
+    confirmed: { body: { supplierIds: [UUID] } },
+    proof: [
+      `${API}funding-source-renewals.db.test.ts`,
+      'SEC-HA-02 refuses a confirm naming another list, after the consent moved on, or signed in again without a passkey',
+    ],
+  },
   'suppliers.reactivate': {
     confirmed: { body: { pendingRequests: 'pause' } },
     proof: [
@@ -419,6 +427,7 @@ const USE_CASES: Partial<ServerOptions> = {
   agentKeyChanges: STAND_IN,
   connectionChanges: STAND_IN,
   fundingSourceChanges: STAND_IN,
+  fundingSourceRenewals: STAND_IN,
   supplierChanges: STAND_IN,
   supplierDetailsChanges: STAND_IN,
   supplierRemittance: STAND_IN,

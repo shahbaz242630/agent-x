@@ -113,6 +113,21 @@ describe.each(stores)(`the fake partner's records %s (D2-1, Postgres ${server.ve
     expect(await store.within(ORG, (records) => records.byAlias('link', `session-${ref}`))).toBeUndefined();
   });
 
+  it('lists every record of a kind, its organisation’s alone (5B3b)', async () => {
+    const store = storeOf();
+    // An organisation of this store's own, so the database's records from other tests never meet it.
+    const org = where === 'in memory' ? '0199a0f0-0000-7000-8000-00000000d2b1' : '0199a0f0-0000-7000-8000-00000000d2b2';
+    const [first, second] = [fresh('link'), fresh('link')];
+    await store.within(org, (records) => records.add('link', link(first)));
+    await store.within(org, (records) => records.add('link', link(second)));
+    await store.within(OTHER_ORG, (records) => records.add('link', link(fresh('link'))));
+
+    const listed = await store.within(org, (records) => records.all('link'));
+
+    expect(listed.map((record) => record.ref).sort()).toEqual([first, second].sort());
+    expect(await store.within(org, (records) => records.all('registration'))).toEqual([]);
+  });
+
   it('keeps a kind’s records apart from another kind’s of the same reference', async () => {
     const store = storeOf();
     const ref = fresh('shared');

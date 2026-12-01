@@ -712,6 +712,11 @@ export const SCHEMA_POLICY: SchemaPolicy = {
         "The organisation's trade licence number (0125, Phase 5 5B3c): each version added once as an admin sets it, never changed or deleted, the newest standing. Not sealed: the bank checks the number against the business it knows; one planted can only make it refuse, one deleted sends an older number or none",
       columns: [],
     },
+    'funding_sources.renewals': {
+      reason:
+        "A request Agent X started with the partner for a new bank consent naming the business's suppliers (0126, Phase 5 5B3b): settled once, from the partner's own answer. Not sealed: one planted or changed moves no source, as only the partner's answer does; deleting one would hide a renewal from its source's history and let a second open beside it",
+      columns: ['outcome', 'consent_id', 'settled_at'],
+    },
     'fake_partner.records': {
       reason:
         "The fake partner's own records on staging (0028): it moves a link's or a payee's state and keeps an alias; never a record deleted, nor its reference or organisation changed",
@@ -808,6 +813,14 @@ export const SCHEMA_POLICY: SchemaPolicy = {
       name: 'one_open_proposal_a_payment',
       columns: ['org_id', 'transaction_id'],
       predicate: "(status = 'OPEN'::text)",
+    },
+    {
+      reason:
+        "One open renewal of a bank consent a source (0126, Phase 5 5B3b): a second would race the first at the bank. Partial so a source's settled renewals, any number of them, are kept beside it",
+      table: 'funding_sources.renewals',
+      name: 'one_open_renewal_a_source',
+      columns: ['org_id', 'source_id'],
+      predicate: '(outcome IS NULL)',
     },
   ],
   // 0079 (PL-57): what the operator's commands do, and no more; each is in the migration with its reason.

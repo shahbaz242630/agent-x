@@ -8,7 +8,13 @@ import { describe, expect, it } from 'vitest';
 
 import { DAY_MS } from '../../../shared-kernel/index.ts';
 import { AccountNumberLeak } from '../domain/account-numbers.ts';
-import { type FundingSourceState, type LinkOutcome, RailUnavailable, type SourceLookup } from '../domain/rail.ts';
+import {
+  ConsentRenewalRefused,
+  type FundingSourceState,
+  type LinkOutcome,
+  RailUnavailable,
+  type SourceLookup,
+} from '../domain/rail.ts';
 import {
   createFakeRail,
   type FakeBankRefusal,
@@ -324,6 +330,132 @@ describe('a source’s state (D1-1)', () => {
     const again = sourceOf(await rail.getSourceState({ organizationId: ORG, externalRef: source.externalRef }));
     expect(again.consentExpiresAt).toEqual(new Date(START.getTime() + 365 * DAY_MS));
     expect(again.statusChangedAt).toEqual(START);
+  });
+});
+
+describe('a renewal naming the payees the business needs (5B3b)', () => {
+  const RENEWAL = '00000000-0000-7000-8000-00000000dddd';
+  const MORE = '00000000-0000-7000-8000-00000000eeee';
+  const [JASMINE = '', NOOR = ''] = IBANS;
+
+  /** A source linked as `linked` makes it, and a payee registered for each IBAN given: their references. */
+  async function withPayees(ibans: readonly string[]) {
+    const setup = await linked();
+    const refs: string[] = [];
+    for (const [index, iban] of ibans.entries()) {
+      const registered = await setup.rail.registerBeneficiary({
+        route: 'pass_through',
+        organizationId: ORG,
+        registrationId: `00000000-0000-7000-8000-0000000001${String(index).padStart(2, '0')}`,
+        payee: { name: 'Jasmine AI FZ-LLC', iban },
+      });
+      if (registered.kind !== 'registered') throw new Error(`not registered: ${registered.kind}`);
+      refs.push(registered.beneficiary.beneficiaryRef);
+    }
+    const renewal = (payeeRefs: readonly string[], linkId = RENEWAL) => ({
+      organizationId: ORG,
+      linkId,
+      externalRef: setup.source.externalRef,
+      payeeRefs,
+    });
+    return { ...setup, refs, renewal };
+  }
+
+  it('leaves the old consent in force while it waits, then puts a new one naming the payees in its place', async () => {
+    const { rail, bank, source, refs, renewal } = await withPayees([JASMINE, NOOR]);
+    const session = await rail.startConsentRenewal(renewal(refs));
+
+    expect(session.authoriseUrl.startsWith('https://bank.fake-partner.invalid/authorise/fake-renewal-')).toBe(true);
+    expect(sourceOf(await rail.getSourceState(source)).accountConsentId).toBe(source.accountConsentId);
+
+    const consentId = await bank.approveRenewal(ORG, session.sessionRef);
+    const renewed = sourceOf(await rail.confirmSourceLink(renewal(refs)));
+
+    expect(renewed).toMatchObject({
+      externalRef: source.externalRef,
+      accountConsentId: consentId,
+      replacesConsentId: source.accountConsentId,
+      payees: { kind: 'listed', limit: 10, beneficiaryRefs: refs },
+    });
+    // The old consent is no more: a payment under it is refused, under the new one made.
+    const intent = { organizationId: ORG, beneficiaryRef: refs[0] ?? '', amountMinor: 100_000n, currency: 'AED' };
+    const paymentReference = 'INV-1';
+    expect(
+      await rail.submitApprovedIntent({
+        ...intent,
+        instructionId: 'old-1',
+        accountConsentId: source.accountConsentId,
+        paymentReference,
+      }),
+    ).toMatchObject({ kind: 'refused' });
+    expect(
+      await rail.submitApprovedIntent({
+        ...intent,
+        instructionId: 'new-1',
+        accountConsentId: consentId,
+        paymentReference,
+      }),
+    ).toMatchObject({ kind: 'accepted' });
+  });
+
+  it('keeps a listed consent’s own limit, and refuses more payees than it, starting nothing', async () => {
+    const { rail, bank, refs, renewal } = await withPayees([JASMINE, NOOR]);
+    // The business's consent names one payee at most, as some banks allow.
+    await bank.renew(ORG, renewal([]).externalRef, undefined, { kind: 'listed', limit: 1, beneficiaryRefs: [] });
+
+    await expect(rail.startConsentRenewal(renewal(refs))).rejects.toEqual(new ConsentRenewalRefused('over_limit'));
+    expect(await rail.confirmSourceLink(renewal(refs))).toEqual({ kind: 'refused', reason: 'unknown' });
+
+    const session = await rail.startConsentRenewal(renewal(refs.slice(1), MORE));
+    await bank.approveRenewal(ORG, session.sessionRef);
+    expect(sourceOf(await rail.confirmSourceLink(renewal([], MORE))).payees).toEqual({
+      kind: 'listed',
+      limit: 1,
+      beneficiaryRefs: refs.slice(1),
+    });
+  });
+
+  it('refuses a source or a payee the organisation holds none of, another organisation’s included', async () => {
+    const { rail, refs, renewal } = await withPayees([JASMINE]);
+
+    await expect(rail.startConsentRenewal({ ...renewal(refs), externalRef: 'fake-source-none' })).rejects.toEqual(
+      new ConsentRenewalRefused('source_unknown'),
+    );
+    await expect(rail.startConsentRenewal({ ...renewal(refs), organizationId: OTHER_ORG })).rejects.toEqual(
+      new ConsentRenewalRefused('source_unknown'),
+    );
+    await expect(rail.startConsentRenewal(renewal(['fake-beneficiary-none']))).rejects.toEqual(
+      new ConsentRenewalRefused('payee_unknown'),
+    );
+  });
+
+  it('changes nothing when turned down or left to expire: the old consent stands', async () => {
+    const { rail, bank, clock, source, refs, renewal } = await withPayees([JASMINE]);
+    const turnedDown = await rail.startConsentRenewal(renewal(refs));
+    await bank.reject(ORG, turnedDown.sessionRef);
+    const lapsing = await rail.startConsentRenewal(renewal(refs, MORE));
+    clock.advanceBy(15 * MINUTE);
+
+    expect(await rail.confirmSourceLink(renewal(refs))).toEqual({ kind: 'refused', reason: 'rejected' });
+    expect(await rail.confirmSourceLink(renewal(refs, MORE))).toEqual({ kind: 'refused', reason: 'expired' });
+    await expect(bank.approveRenewal(ORG, lapsing.sessionRef)).rejects.toThrow(FakeBankRefused);
+    expect(sourceOf(await rail.getSourceState(source)).accountConsentId).toBe(source.accountConsentId);
+  });
+
+  it('approves a renewal only as a renewal, and a link only as a link', async () => {
+    const { rail, bank, refs, renewal } = await withPayees([JASMINE]);
+    const renewing = await rail.startConsentRenewal(renewal(refs));
+    const linking = await rail.startSourceLink({ organizationId: ORG, linkId: MORE });
+
+    await expect(bank.approve(ORG, renewing.sessionRef, ACCOUNT)).rejects.toThrow(FakeBankRefused);
+    await expect(bank.approveRenewal(ORG, linking.sessionRef)).rejects.toThrow(FakeBankRefused);
+  });
+
+  it('answers the same renewal ID again with its session, whatever comes with it', async () => {
+    const { rail, refs, renewal } = await withPayees([JASMINE]);
+    const first = await rail.startConsentRenewal(renewal(refs));
+
+    expect(await rail.startConsentRenewal(renewal(['fake-beneficiary-none']))).toEqual(first);
   });
 });
 

@@ -23,6 +23,7 @@
   "fake_partner.records",
   "funding_sources.consent_payees",
   "funding_sources.links",
+  "funding_sources.renewals",
   "funding_sources.sources",
   "idempotency.keys",
   "identity.factor_reset_confirmations",

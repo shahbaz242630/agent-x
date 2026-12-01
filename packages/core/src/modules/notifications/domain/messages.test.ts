@@ -758,3 +758,28 @@ describe("our team's reset of a person's second factor (0087, OR2; playbook K)",
     expect(isToEveryMember('factor_reset_asked')).toBe(false);
   });
 });
+
+describe('the notices about a bank account’s new list of suppliers (0126, Phase 5 5B3b)', () => {
+  const source = '0199a0f0-0000-7000-8000-00000000b5c9';
+
+  it.each([
+    [
+      'consent_renewal_started',
+      'Agent X: a new list of suppliers was sent to your bank for approval',
+      'current approval stays in force',
+    ],
+    [
+      'consent_renewal_approved',
+      'Agent X: your bank approved the new list of suppliers',
+      'go to the bank by themselves',
+    ],
+    ['consent_renewal_refused', 'Agent X: the new list of suppliers was not approved', 'Nothing changed'],
+  ] as const)('tells every admin, by the bank account’s ID, of a %s', (kind, subject, line) => {
+    const told = messageFor({ ...NOTICE, kind, membershipId: null, role: null, aboutId: source }, 'a@example.test');
+
+    expect(isToAdminsAndApprovers(kind)).toBe(false);
+    expect(told.subject).toBe(subject);
+    expect(told.text).toContain(line);
+    expect(told.text).toContain(`Bank account: ${source}`);
+  });
+});

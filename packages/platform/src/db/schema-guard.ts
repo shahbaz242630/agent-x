@@ -238,6 +238,14 @@ const TABLE_GUARDS: readonly TableGuard[] = [
     type: 23,
     body: '6a8ccc6175211c502201b27730484333c9207be8e3be7c7b3497a13ad9ddee1e',
   },
+  {
+    // A bank consent's renewal settled once: no update touches one with an outcome (0126, Phase 5 5B3b).
+    table: 'funding_sources.renewals',
+    name: 'renewal_settled_once',
+    function: 'funding_sources.guard_renewal_settled_once',
+    type: 19,
+    body: 'da8d080145fb990191d7279da20609a6595a2a27dccb48eaa64a7a4be3ffc873',
+  },
 ];
 
 /**

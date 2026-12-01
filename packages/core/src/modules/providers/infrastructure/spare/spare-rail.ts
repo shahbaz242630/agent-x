@@ -12,7 +12,13 @@
 //   slice 5D finds an unknown outcome by other means;
 // - payees only by pass-through (no hosted form, no register): a payee is the
 //   name check plus our own reference (an assumption to confirm with Spare);
-// - no stable payee identity: Spare's creditor IDs are per consent.
+// - no stable payee identity: Spare's creditor IDs are per consent;
+// - no renewal with a new payee list yet (slice 5B3b, `consentRenewal`
+//   false): a new consent must name each payee's account, and Spare's consent
+//   read gives back only its first creditor while Agent X never keeps an IBAN
+//   (ADR-014 §3). How an existing supplier's account reaches a new Spare
+//   consent waits on Spare's answers (Licensed-Partner-Questions CNS-1, CNS-3);
+//   until then `startConsentRenewal` refuses cleanly, starting nothing.
 //
 // Built on Spare's published contract and run against a stub of it (plan
 // P5-2) until the sandbox opens; slice 5F wires it into the app with its keys
@@ -20,12 +26,13 @@
 import type { KeyObject } from 'node:crypto';
 
 import type { Clock, IdGenerator } from '../../../../shared-kernel/index.ts';
-import type {
-  FinancialRailAdapter,
-  LinkContext,
-  PartnerLinkSession,
-  PayeeDetails,
-  SourceSummary,
+import {
+  ConsentRenewalRefused,
+  type FinancialRailAdapter,
+  type LinkContext,
+  type PartnerLinkSession,
+  type PayeeDetails,
+  type SourceSummary,
 } from '../../domain/rail.ts';
 import { createSpareEvents, SPARE_PARTNER } from './spare-events.ts';
 import { createSpareHttp, type SpareFetch } from './spare-http.ts';
@@ -130,8 +137,15 @@ export function createSpareRail(options: SpareRailOptions): SpareRail {
     authoriseOrigin,
     formOrigin: NO_FORM_ORIGIN,
     capabilities: () =>
-      Promise.resolve({ idempotentSubmission: false, beneficiaryRoutes: ['pass_through'], stablePayeeIdentity: false }),
+      Promise.resolve({
+        idempotentSubmission: false,
+        beneficiaryRoutes: ['pass_through'],
+        stablePayeeIdentity: false,
+        consentRenewal: false,
+      }),
     startSourceLink: (input) => links.start(input, []),
+    // Not offered yet (the top of this file says why): refused before anything reaches Spare.
+    startConsentRenewal: () => Promise.reject(new ConsentRenewalRefused('not_offered')),
     startSourceLinkWith: (input, named) => links.start(input, named),
     confirmSourceLink: (input) => links.confirm(input),
     getSourceState: (ref) => links.state(ref),

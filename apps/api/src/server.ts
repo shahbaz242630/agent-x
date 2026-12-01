@@ -122,6 +122,8 @@ import { registerAgents } from './agents.ts';
 import type { FundingSourceChanges } from './funding-source-changes.ts';
 import type { FundingSourceLinks } from './funding-source-links.ts';
 import type { FundingSourceReads } from './funding-source-reads.ts';
+import type { FundingSourceRenewals } from './funding-source-renewals.ts';
+import { registerFundingSourceRenewals } from './funding-source-renewal-routes.ts';
 import { registerFakeBank } from './fake-bank.ts';
 import { type PartnerEventIntake, registerPartnerEvents } from './partner-events.ts';
 import type { PaymentMarks } from './payment-marks.ts';
@@ -233,6 +235,8 @@ export interface ServerOptions {
   readonly fundingSourceReads?: FundingSourceReads | undefined;
   /** Changing a funding source (funding-source-changes.ts); without it, no one reaches those routes. */
   readonly fundingSourceChanges?: FundingSourceChanges | undefined;
+  /** A new list of suppliers for a source's bank consent (Phase 5 5B3b). */
+  readonly fundingSourceRenewals?: FundingSourceRenewals | undefined;
   /** Drafting and reading mandates (mandate-registry.ts); without it, no one reaches those routes. */
   readonly mandateRegistry?: MandateRegistry | undefined;
   /** Accepting a mandate's draft (mandate-acceptance.ts); without it, no one reaches those routes. */
@@ -619,6 +623,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     reads: options.fundingSourceReads,
     changes: options.fundingSourceChanges,
   });
+  registerFundingSourceRenewals(app, { renewals: options.fundingSourceRenewals });
   registerSuppliers(app, {
     registry: options.supplierRegistry,
     changes: options.supplierChanges,

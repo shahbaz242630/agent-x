@@ -22,7 +22,7 @@ import {
 import { transactionOf, type TransactionsTables } from '@agentx/core/modules/transactions';
 import type { Database } from '@agentx/platform/db';
 import type { IdGenerator } from '@agentx/core/shared-kernel';
-import type { FixedClock } from '@agentx/testing';
+import { type FixedClock, testLogger } from '@agentx/testing';
 
 import type { MandateRegistry } from './mandate-registry.ts';
 import { AED, OPERATOR, type World } from './mandate-world.helper.test.ts';
@@ -67,12 +67,16 @@ export function handoffWorld({
   const { signed, quiet } = shared;
 
   /**
-   * The world's first supplier given a payee, as E2's registration and its
-   * admin's confirmation would: a version made from a registration REGISTERED
-   * for it, made current with its payee key, its cooling-off already over.
+   * The world's first supplier (or `supplierId`) given a payee (`payeeRefOf`
+   * unless named), as E2's registration and its admin's confirmation would: a
+   * version made from a registration REGISTERED for it, made current with its
+   * payee key, its cooling-off already over.
    */
-  async function payeeRegistered(w: World): Promise<void> {
-    const supplierId = w.suppliers[0] ?? '';
+  async function payeeRegistered(
+    w: World,
+    // A second payee of the world's takes a payee key of its own (0033's one_supplier_a_payee).
+    { supplierId = w.suppliers[0] ?? '', beneficiaryRef = payeeRefOf(w), payeeKey = 'b'.repeat(32) } = {},
+  ): Promise<void> {
     const key = { orgId: w.org, id: supplierId };
     const registrationId = ids.next();
     const versionId = ids.next();
@@ -97,14 +101,14 @@ export function handoffWorld({
         beneficiary: {
           organizationId: w.org,
           registrationId,
-          beneficiaryRef: payeeRefOf(w),
+          beneficiaryRef,
           payeeIdentity: null,
           nameCheck: 'match',
           maskedName: 'G*** O***** S******* L**',
           hint: 'AE…6026',
           registeredAt: clock().now(),
         },
-        payee: { key: `fake-payee-${'b'.repeat(32)}`, keyVersion: null },
+        payee: { key: `fake-payee-${payeeKey}`, keyVersion: null },
         actor: OPERATOR,
       });
     });
@@ -215,8 +219,9 @@ export function handoffWorld({
           statusChangedAt: clock().now(),
         },
         actor: OPERATOR,
+        logger: testLogger(),
       });
     });
 
-  return { ready, paymentOf, alertsOf, consentNow };
+  return { ready, payeeRegistered, paymentOf, alertsOf, consentNow };
 }

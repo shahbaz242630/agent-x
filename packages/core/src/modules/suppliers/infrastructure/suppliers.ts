@@ -1224,6 +1224,30 @@ export async function suppliersAddedSince(tx: SuppliersTransaction, orgId: strin
 }
 
 /**
+ * The organisation's suppliers with a version paid to any of these payees, in
+ * one statement (5B3b: whom a bank consent's listed payees name): IDs alone,
+ * deciding nothing, as a caller reads each supplier and its version in force
+ * through their signed states before it counts. None asked, none read.
+ */
+export async function suppliersPaidTo(
+  tx: SuppliersTransaction,
+  orgId: string,
+  beneficiaryRefs: readonly string[],
+): Promise<readonly string[]> {
+  if (beneficiaryRefs.length === 0) return [];
+  const rows = await tx
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- IDs alone, never an authority field; a caller reads each supplier and its version through their signed states
+    .selectFrom(SUPPLIER_VERSIONS.table)
+    .select('supplier_id')
+    .distinct()
+    .where('org_id', '=', orgId)
+    .where('beneficiary_ref', 'in', [...beneficiaryRefs])
+    .orderBy('supplier_id')
+    .execute();
+  return rows.map(({ supplier_id }) => supplier_id);
+}
+
+/**
  * Which of `ids` are the organisation's suppliers, in one statement (Phase 2
  * B2: a mandate's allow-list names its own suppliers only): IDs alone,
  * deciding nothing about paying one, which reads each through its signed

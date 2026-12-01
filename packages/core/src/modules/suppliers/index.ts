@@ -67,6 +67,7 @@ export {
   suppliersFound,
   suppliersNamed,
   suppliersPage,
+  suppliersPaidTo,
   supplierOf,
   type SuppliersTransaction,
   suspendSupplier,

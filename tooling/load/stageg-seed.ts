@@ -284,6 +284,7 @@ function makers(options: StageGSeedOptions) {
             summary: { ...source.summary, currency: source.controls.currency },
           },
           actor: OPERATOR,
+          logger: services.logger,
         });
       });
     }

@@ -17,12 +17,23 @@
 //   given is not found, which proves nothing.
 // - A payee registered again under the same ID answers as the first (BEN-6).
 // - A message is verified over its raw body, or refused, never thrown for.
+// - A renewal (5B3b), where the partner offers one: a session on its own
+//   pages, the same again for the same ID, waiting until the bank approves,
+//   then the same source on a new consent naming the old one and the payees
+//   asked; a payee it holds none of refused at the start. Where it doesn't, it
+//   refuses cleanly (`not_offered`), starting nothing.
 import { describe, expect, it } from 'vitest';
 
 import { keptWordState } from './domain/kept-status-words.ts';
 import { type ApprovedPaymentIntent, paymentStateOf } from './domain/payments.ts';
 import type { EventHeaders } from './domain/events.ts';
-import type { FinancialRailAdapter, PayeeDetails } from './domain/rail.ts';
+import {
+  ConsentRenewalRefused,
+  type FinancialRailAdapter,
+  isPartnerPage,
+  type PartnerLinkSession,
+  type PayeeDetails,
+} from './domain/rail.ts';
 
 /** An adapter set up for the contract: an organisation with a consent and a payee it can pay. */
 export interface RailUnderContract {
@@ -32,6 +43,8 @@ export interface RailUnderContract {
   readonly otherOrganizationId: string;
   /** The organisation's consent a payment may be made under. */
   readonly accountConsentId: string;
+  /** The partner's reference for the source that consent is on. */
+  readonly externalRef: string;
   /** The partner's reference of a payee registered for the organisation. */
   readonly beneficiaryRef: string;
   /** Amounts in minor units the partner answers as named: one it accepts, one it refuses. */
@@ -42,6 +55,8 @@ export interface RailUnderContract {
   readonly newId: () => string;
   /** A message the partner signed now, naming the consent; left out where a test can't make one. */
   readonly signedMessage?: () => Promise<{ readonly body: Uint8Array; readonly headers: EventHeaders }>;
+  /** The business approving a renewal at its bank; left out where a test can't play it. */
+  readonly approveRenewal?: (session: PartnerLinkSession) => Promise<void>;
 }
 
 /** The contract's tests, for the adapter `setUp` makes afresh for each. */
@@ -68,6 +83,64 @@ export function railContract(name: string, setUp: () => Promise<RailUnderContrac
       expect(can.beneficiaryRoutes.length).toBeGreaterThan(0);
       for (const route of can.beneficiaryRoutes) expect(['hosted', 'pass_through']).toContain(route);
       expect(typeof can.stablePayeeIdentity).toBe('boolean');
+      expect(typeof can.consentRenewal).toBe('boolean');
+    });
+
+    /** A renewal of the organisation's source naming `payeeRefs`, under a new ID. */
+    const renewalOf = (under: RailUnderContract, payeeRefs: readonly string[]) => ({
+      organizationId: under.organizationId,
+      linkId: under.newId(),
+      externalRef: under.externalRef,
+      payeeRefs,
+    });
+
+    it('starts a renewal on its own pages where it offers one, the same again for the same ID, and waits for the bank', async () => {
+      const under = await setUp();
+      const renewal = renewalOf(under, [under.beneficiaryRef]);
+      if (!(await under.rail.capabilities()).consentRenewal) {
+        await expect(under.rail.startConsentRenewal(renewal)).rejects.toEqual(new ConsentRenewalRefused('not_offered'));
+        return;
+      }
+
+      const session = await under.rail.startConsentRenewal(renewal);
+
+      expect(session.linkId).toBe(renewal.linkId);
+      expect(isPartnerPage(session.authoriseUrl, under.rail.authoriseOrigin)).toBe(true);
+      expect(await under.rail.startConsentRenewal(renewal)).toEqual(session);
+      expect(await under.rail.confirmSourceLink(renewal)).toEqual({ kind: 'waiting' });
+    });
+
+    it('moves the same source to a new consent naming the old one and the payees asked, once approved', async (context) => {
+      const under = await setUp();
+      if (!(await under.rail.capabilities()).consentRenewal || under.approveRenewal === undefined) {
+        context.skip();
+        return;
+      }
+      const renewal = renewalOf(under, [under.beneficiaryRef]);
+
+      await under.approveRenewal(await under.rail.startConsentRenewal(renewal));
+      const outcome = await under.rail.confirmSourceLink(renewal);
+
+      if (outcome.kind !== 'linked') throw new Error(`not linked: ${outcome.kind}`);
+      expect(outcome.source).toMatchObject({
+        organizationId: under.organizationId,
+        externalRef: under.externalRef,
+        replacesConsentId: under.accountConsentId,
+        payees: { kind: 'listed', beneficiaryRefs: [under.beneficiaryRef] },
+      });
+      expect(outcome.source.accountConsentId).not.toBe(under.accountConsentId);
+    });
+
+    it('refuses a renewal naming a payee it holds none of for the organisation, starting nothing', async (context) => {
+      const under = await setUp();
+      if (!(await under.rail.capabilities()).consentRenewal) {
+        context.skip();
+        return;
+      }
+      const renewal = renewalOf(under, [under.beneficiaryRef, 'no-such-payee']);
+
+      await expect(under.rail.startConsentRenewal(renewal)).rejects.toEqual(new ConsentRenewalRefused('payee_unknown'));
+      expect(await under.rail.confirmSourceLink(renewal)).toEqual({ kind: 'refused', reason: 'unknown' });
     });
 
     it('accepts an intent and answers about that intent alone', async () => {

@@ -31,6 +31,8 @@
 //   the source, ACTIVE. 409 SOURCE_NOT_SUSPENDED for one that isn't
 //   suspended; 409 PENDING_REQUESTS_CANCELLED for an un-pause its suspension
 //   cancelled. Admins.
+// - `…/:id/renewals` (Phase 5 5B3b): a new list of suppliers for its bank
+//   consent, in funding-source-renewal-routes.ts.
 // Refusals: 503 PARTNER_UNAVAILABLE when the partner didn't answer (nothing
 // was done; send it again) or none is set up; 409 LINK_STARTS_SPENT past the
 // day's budget; 404 NOT_FOUND for a link or source not the organisation's;
@@ -140,7 +142,7 @@ const SOURCE = z
   });
 
 /** A source with its admin's choice for when its consent runs out (E7): one source's read, and every change's answer. */
-const SOURCE_SHOWN = SOURCE.extend({
+export const SOURCE_SHOWN = SOURCE.extend({
   consentExpiry: z
     .enum(PENDING_CHOICES)
     .nullable()
@@ -217,7 +219,7 @@ const sourceOf = (source: SourceRecord) => ({
   },
 });
 
-const sourceShownOf = (source: SourceRecord, consentExpiry: PendingChoice | null) => ({
+export const sourceShownOf = (source: SourceRecord, consentExpiry: PendingChoice | null) => ({
   ...sourceOf(source),
   consentExpiry,
 });

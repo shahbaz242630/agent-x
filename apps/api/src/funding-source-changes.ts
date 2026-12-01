@@ -56,13 +56,7 @@
 // holdings (11), the step-up challenge (a reactivation's held first, 0b,
 // before its requests), the chain head last.
 import type { SignedStates } from '@agentx/core/modules/audit';
-import {
-  endUnknownToPartner,
-  partnerEnds,
-  SOURCES,
-  type SourceRecord,
-  updateFromPartner,
-} from '@agentx/core/modules/funding-sources';
+import { SOURCES, type SourceRecord } from '@agentx/core/modules/funding-sources';
 import { changeHashOf, type StepUpChallenges, stepUpDetails } from '@agentx/core/modules/identity';
 import { type FinancialRailAdapter, limitsInAccountCurrency, type SourceLookup } from '@agentx/core/modules/providers';
 import { type PendingChoice, voidPendingOf } from '@agentx/core/modules/spend-requests';
@@ -78,13 +72,9 @@ import {
 import type { KeyProvider } from '@agentx/platform/keys';
 import type { Logger } from '@agentx/platform/observability';
 
-import {
-  CONSENT_EXPIRY_CHOSEN,
-  consentExpiryDetails,
-  consentExpiryOf,
-  holdsOverExpiry,
-} from './consent-expiry-choice.ts';
-import { lapseAnswered, lapsedBy, type LapsedConsent, lapseRecorded } from './consent-lapses.ts';
+import { CONSENT_EXPIRY_CHOSEN, consentExpiryDetails, consentExpiryOf } from './consent-expiry-choice.ts';
+import { lapsedBy } from './consent-lapses.ts';
+import { createSourceAnswers } from './funding-source-answers.ts';
 import {
   asked,
   createFundingSourceWork,
@@ -210,6 +200,7 @@ export function createFundingSourceChanges({
 }): FundingSourceChanges {
   const work = createFundingSourceWork({ database, keys, ids, logger });
   const stepUps = createStepUps({ challenges, Refusal: FundingSourceRefused });
+  const { afterLapse, brought } = createSourceAnswers({ sourceIn: work.sourceIn, keys, clock });
 
   /**
    * A suspended source, and the event that suspended it: SOURCE_NOT_SUSPENDED for one active or ended;
@@ -229,22 +220,6 @@ export function createFundingSourceChanges({
     }
     return { id: read.source.id, suspendedBy: read.state.eventId };
   };
-
-  /**
-   * The source read for change, after its consent's lapse is recorded when one
-   * is given and not logged yet (E7c): recorded, its signed state moved on, so
-   * read again for what follows to record from (each verified state used once).
-   */
-  const afterLapse = async (
-    tx: FundingSourceTx,
-    states: SignedStates,
-    key: { readonly orgId: string; readonly id: string },
-    found: Awaited<ReturnType<typeof work.sourceIn>>,
-    lapsed: LapsedConsent | undefined,
-  ) =>
-    lapsed !== undefined && (await lapseRecorded(tx, states, found, key.orgId, lapsed))
-      ? work.sourceIn(tx, states, key, 'change')
-      : found;
 
   /** Answers the write: the source as it now stands, on a retry too. */
   const answer = async (orgId: string, correlationId: string, done: Written): Promise<SourceChangeWrite> => {
@@ -300,7 +275,6 @@ export function createFundingSourceChanges({
         await work.memberIn(tx, states, member, REFRESHING_ROLES);
         const key = { orgId: member.orgId, id: sourceId };
         const found = await work.sourceIn(tx, states, key, 'change');
-        const actor = { type: 'user' as const, id: member.userId };
         if (currencyMismatch) {
           if (found.source.status === 'ACTIVE') {
             movedAsRead(
@@ -315,21 +289,11 @@ export function createFundingSourceChanges({
           return { status: 200, resourceId: sourceId };
         }
         if (lookup === undefined || found.source.status === 'ENDED') return { status: 200, resourceId: sourceId };
-        // Consent run out on a source whose admin chose to hold its requests until it is renewed (decision 21, E7)
-        // neither ends it nor voids them: its choice is read only when the partner says the consent is gone.
-        const holdsExpired =
-          lookup.kind === 'found' &&
-          lookup.source.availability === 'UNAVAILABLE' &&
-          (await holdsOverExpiry(tx, states, member.orgId, sourceId, found.state));
-        if (lookup.kind === 'not_found' || partnerEnds(found.source, lookup.source, holdsExpired)) {
-          const braked = { fundingSourceId: sourceId };
-          await voidPendingOf(tx, states, keys, member.orgId, braked, 'SOURCE_NOT_USABLE', clock.now());
-        }
-        // The lapse (E7c), after the requests' locks (ADR-006 §6), before the source ends or takes a renewal.
-        const answered = lookup.kind === 'found' ? lookup.source : undefined;
-        const current = await afterLapse(tx, states, key, found, lapseAnswered(found.source, answered, clock.now()));
-        if (lookup.kind === 'not_found') await endUnknownToPartner(tx, states, key, current, actor);
-        else await updateFromPartner(tx, states, key, current, { state: lookup.source, actor, holdsExpired });
+        await brought(tx, states, member, {
+          found,
+          lookup,
+          logger: logger.child({ correlationId, orgId: member.orgId }),
+        });
         return { status: 200, resourceId: sourceId };
       });
       return answer(member.orgId, correlationId, done);

@@ -42,6 +42,43 @@ export interface LinkContext {
   readonly linkId: string;
 }
 
+/**
+ * A renewal Agent X starts (Phase 5 slice 5B3b): a new consent for the same
+ * source, naming the payees it lets the business pay. `linkId` is our renewal
+ * ID, the partner's idempotency key for it, and the renewal is settled as a
+ * link is (`confirmSourceLink`): linked, the source keeps its `externalRef`
+ * and carries the new consent, which names the old in `replacesConsentId`.
+ * `payeeRefs` is the whole new list: a renewal replaces the list, never adds
+ * to it. The old consent stays in force until the business approves the new
+ * one at its bank.
+ */
+export interface RenewalContext extends LinkContext {
+  /** The source whose consent is renewed. */
+  readonly externalRef: string;
+  /** The partner's references of every payee the new consent names. */
+  readonly payeeRefs: readonly string[];
+}
+
+/**
+ * Why a partner refused to start a renewal, having started nothing:
+ * - `not_offered`: it can't raise a new consent with a payee list (yet)
+ * - `source_unknown`: no source of that reference for that organisation
+ * - `payee_unknown`: a payee it holds none of for that organisation
+ * - `over_limit`: more payees than the consent may name
+ */
+export type RenewalRefusal = 'not_offered' | 'source_unknown' | 'payee_unknown' | 'over_limit';
+
+/** A renewal the partner refused to start: nothing was started, and the old consent stands. */
+export class ConsentRenewalRefused extends Error {
+  readonly reason: RenewalRefusal;
+
+  constructor(reason: RenewalRefusal) {
+    super(`The payment partner refused to start the renewal: ${reason}`);
+    this.name = 'ConsentRenewalRefused';
+    this.reason = reason;
+  }
+}
+
 /** The partner's session for a link, and where the person goes to approve it. */
 export interface PartnerLinkSession {
   readonly linkId: string;
@@ -182,6 +219,12 @@ export interface RailCapabilities {
    * payee key is our fingerprint (pass-through) or there is none (R-13).
    */
   readonly stablePayeeIdentity: boolean;
+  /**
+   * Whether the partner can raise a new consent naming a list of payees for a
+   * source already linked (`startConsentRenewal`, slice 5B3b). The most a
+   * consent may name is its own `limit` (ConsentPayees), never a capability.
+   */
+  readonly consentRenewal: boolean;
 }
 
 /** The details a person typed for a pass-through registration: held in memory for that one request. */
@@ -267,7 +310,14 @@ export interface FinancialRailAdapter {
   readonly formOrigin: string;
   capabilities(): Promise<RailCapabilities>;
   startSourceLink(input: LinkContext): Promise<PartnerLinkSession>;
+  /** Settles a link, and a renewal, by our ID for it. */
   confirmSourceLink(input: LinkContext): Promise<LinkOutcome>;
+  /**
+   * Starts a renewal (RenewalContext): its session, settled by
+   * `confirmSourceLink`. The same ID again answers the same session. Throws
+   * ConsentRenewalRefused when the partner starts nothing.
+   */
+  startConsentRenewal(input: RenewalContext): Promise<PartnerLinkSession>;
   getSourceState(ref: SourceRef): Promise<SourceLookup>;
   /** Registering again with the same ID answers as the first did, whatever details come with it. */
   registerBeneficiary(input: BeneficiaryRegistration): Promise<BeneficiaryOutcome>;
