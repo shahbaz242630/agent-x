@@ -214,7 +214,7 @@ describe(`a renewal of a bank consent (5B3b, 0126, Postgres ${server.version})`,
 
     const listed = await withTenant(app, source.orgId, (tx) => renewalsOf(tx, source));
 
-    expect(listed.map((renewal) => renewal.id)).toEqual(made.reverse().slice(0, MOST_RENEWALS_SHOWN));
+    expect(listed.map((renewal) => renewal.id)).toEqual(made.toReversed().slice(0, MOST_RENEWALS_SHOWN));
   });
 
   it('refuses a partner’s name that isn’t one, and a list naming no supplier, before any SQL runs', async () => {
