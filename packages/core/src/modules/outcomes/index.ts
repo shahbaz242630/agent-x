@@ -4,7 +4,7 @@
 // payment must hold, for the holdings check; and every move of a payment
 // locked and settled the one way (`lockPayment`, `settlePayment`); and an
 // UNKNOWN payment marked failed by the customer's admin on the bank's written
-// word (E1c; partner decision 38).
+// word (E1c; partner decision 38), or paid (LP11).
 export { type Settlement, settlementOf } from './infrastructure/settlement.ts';
 export { lockHoldingsOf, paymentHoldsOf, settleHoldings } from './infrastructure/outcomes.ts';
 export {
@@ -16,6 +16,10 @@ export {
   moveDetails,
   NO_FACTS,
   type PaymentMoved,
+  queueRemittance,
+  REMITTANCE_RELEASED,
+  REMITTANCE_SUBJECT,
+  remittanceReleased,
   settlePayment,
 } from './infrastructure/payment-outcome.ts';
 export { BLOCKED_ACTION, blockedPaymentsOf } from './infrastructure/blocked-payments.ts';
@@ -33,6 +37,8 @@ export {
   type MarkFailed,
   markFailed,
   type MarkFailedTables,
+  type MarkPaid,
+  markPaid,
 } from './infrastructure/mark-failed.ts';
 // Each organisation's money path in counts, for the money-path snapshot (GA4, PRD §9.3).
 export {

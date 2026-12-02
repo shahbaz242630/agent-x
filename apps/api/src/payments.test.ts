@@ -37,6 +37,8 @@ const LIVE = liveSession('2026-10-13T08:00:00.000Z', { endless: true });
 const PROPOSAL: FailureProposalRecord = {
   id: PROPOSAL_ID,
   transactionId: PAYMENT_ID,
+  marks: 'FAILED',
+  partnerRef: null,
   evidenceRef: EVIDENCE,
   proposedBy: PROPOSER,
   status: 'OPEN',
@@ -45,7 +47,9 @@ const PROPOSAL: FailureProposalRecord = {
 const PROPOSAL_SHOWN = {
   id: PROPOSAL_ID,
   paymentId: PAYMENT_ID,
+  marks: 'FAILED',
   evidenceRef: EVIDENCE,
+  partnerRef: null,
   proposedBy: PROPOSER,
   status: 'OPEN',
   proposedAt: '2026-10-14T09:00:00.000Z',
@@ -59,6 +63,7 @@ interface Asked {
   readonly idempotent: IdempotentRequest;
   readonly paymentId: string;
   readonly evidenceRef?: string;
+  readonly partnerRef?: string;
   readonly stepUpChallengeId?: string;
 }
 
@@ -70,12 +75,13 @@ const ASKED = { outcome: 'asked', stepUpChallengeId: CHALLENGE_ID } as const;
 async function withMarks(refusal?: Refused | { readonly outcome: 'conflict' | 'busy' }, role: Role = 'admin') {
   const asked: Asked[] = [];
   const marks: PaymentMarks = {
-    propose: (member, idempotent, paymentId, evidenceRef) => {
-      asked.push({ step: 'propose', member, idempotent, paymentId, evidenceRef });
+    propose: (member, idempotent, paymentId, { evidenceRef, partnerRef }) => {
+      asked.push({ step: 'propose', member, idempotent, paymentId, evidenceRef, ...(partnerRef && { partnerRef }) });
       return Promise.resolve(refusal ?? ASKED);
     },
-    confirmProposal: (member, idempotent, paymentId, { evidenceRef, stepUpChallengeId }) => {
-      asked.push({ step: 'confirmProposal', member, idempotent, paymentId, evidenceRef, stepUpChallengeId });
+    confirmProposal: (member, idempotent, paymentId, { evidenceRef, partnerRef, stepUpChallengeId }) => {
+      const named = partnerRef === undefined ? {} : { partnerRef };
+      asked.push({ step: 'confirmProposal', member, idempotent, paymentId, evidenceRef, ...named, stepUpChallengeId });
       return Promise.resolve(refusal ?? { outcome: 'proposed', proposal: PROPOSAL });
     },
     approve: (member, idempotent, paymentId) => {
@@ -114,14 +120,16 @@ async function withMarks(refusal?: Refused | { readonly outcome: 'conflict' | 'b
           : { outcome: 'refused' },
       ),
     paymentMarks: marks,
+    // LP11: the same fake answers the paid mark's steps; each route's own operation tells them apart.
+    paidMarks: marks,
   });
   return { app, asked };
 }
 
 /** A signed-in member's JSON post, from our own origin. */
-const post = (path: string, payload: unknown, id = PAYMENT_ID): InjectOptions => ({
+const post = (path: string, payload: unknown, id = PAYMENT_ID, mark = 'failure-proposal'): InjectOptions => ({
   method: 'POST',
-  url: `/v1/payments/${id}/failure-proposal${path}`,
+  url: `/v1/payments/${id}/${mark}${path}`,
   headers: {
     cookie: `${SESSION_COOKIE}=${COOKIE}`,
     [ORGANIZATION_HEADER]: ORG,
@@ -129,7 +137,7 @@ const post = (path: string, payload: unknown, id = PAYMENT_ID): InjectOptions =>
     'idempotency-key': `mark${path.replaceAll('/', '-')}`,
     'content-type': 'application/json',
   },
-  payload: JSON.stringify(worded(`/v1/payments/${id}/failure-proposal${path}`, payload)),
+  payload: JSON.stringify(worded(`/v1/payments/${id}/${mark}${path}`, payload)),
 });
 
 const PROPOSE = { evidenceRef: EVIDENCE, confirmed: CONFIRMED };
@@ -271,5 +279,79 @@ describe('POST /v1/payments/{id}/failure-proposal…: two admins mark a payment 
 
     for (const [, path, body] of STEPS)
       expect((await app.inject(post(path, body))).json()).toMatchObject({ error: { code } });
+  });
+});
+
+describe('POST /v1/payments/{id}/paid-proposal…: two admins mark a payment paid (LP11)', () => {
+  const PAID = 'counts_as_spent';
+  const PARTNER = 'spare-tx-77311';
+  const PAID_PROPOSE = { evidenceRef: EVIDENCE, partnerRef: PARTNER, confirmed: PAID };
+  const paid = (path: string, body: unknown, id = PAYMENT_ID) => post(path, body, id, 'paid-proposal');
+  const PAID_STEPS = [
+    ['', PAID_PROPOSE],
+    ['/confirm', { ...PAID_PROPOSE, ...STEPPED }],
+    ['/approve', { confirmed: PAID }],
+    ['/approve/confirm', { confirmed: PAID, ...STEPPED }],
+    ['/withdraw', {}],
+    ['/withdraw/confirm', STEPPED],
+  ] as const;
+
+  it('hands each step to the use case with both references, its own operations, and answers 200 SUCCEEDED', async () => {
+    const { app, asked } = await withMarks();
+
+    const answers = [];
+    for (const [path, body] of PAID_STEPS) answers.push(await app.inject(paid(path, body)));
+
+    expect(answers.map((answer) => answer.statusCode)).toEqual([202, 201, 202, 200, 202, 200]);
+    expect(answers[3]?.json()).toEqual({ id: PAYMENT_ID, status: 'SUCCEEDED' });
+    expect(asked.slice(0, 2).map(({ evidenceRef, partnerRef }) => ({ evidenceRef, partnerRef }))).toEqual([
+      { evidenceRef: EVIDENCE, partnerRef: PARTNER },
+      { evidenceRef: EVIDENCE, partnerRef: PARTNER },
+    ]);
+    expect(asked.map(({ idempotent }) => idempotent.operation)).toEqual([
+      'payments.paid-proposal',
+      'payments.paid-proposal.confirm',
+      'payments.paid-proposal.approve',
+      'payments.paid-proposal.approve.confirm',
+      'payments.paid-proposal.withdraw',
+      'payments.paid-proposal.withdraw.confirm',
+    ]);
+  });
+
+  it.each([
+    ['no partner reference', { evidenceRef: EVIDENCE, confirmed: PAID }],
+    ['a partner reference with a space', { ...PAID_PROPOSE, partnerRef: 'spare tx' }],
+    ['a partner reference over 128', { ...PAID_PROPOSE, partnerRef: 'x'.repeat(129) }],
+    ['an empty partner reference', { ...PAID_PROPOSE, partnerRef: '' }],
+    ['the failed mark’s consequence', { ...PAID_PROPOSE, confirmed: CONFIRMED }],
+  ])('SEC-DP-11 refuses %s before the use case runs', async (_what, body) => {
+    const { app, asked } = await withMarks();
+
+    expect((await app.inject(paid('', body))).statusCode).toBe(400);
+    expect(asked).toEqual([]);
+  });
+
+  it('refuses a partner reference on a failed mark, and the paid consequence there', async () => {
+    const { app, asked } = await withMarks();
+
+    expect((await app.inject(post('', { ...PROPOSE, partnerRef: PARTNER }))).statusCode).toBe(400);
+    expect((await app.inject(post('', { ...PROPOSE, confirmed: PAID }))).statusCode).toBe(400);
+    expect(asked).toEqual([]);
+  });
+
+  it.each(['approver', 'developer', 'viewer'] as const)('refuses a %s on every step', async (role) => {
+    const { app, asked } = await withMarks(undefined, role);
+
+    for (const [path, body] of PAID_STEPS) expect((await app.inject(paid(path, body))).statusCode).toBe(403);
+    expect(asked).toEqual([]);
+  });
+
+  it('answers PARTNER_REF_MISMATCH as the use case refuses it', async () => {
+    const { app } = await withMarks({ outcome: 'refused', status: 409, code: 'PARTNER_REF_MISMATCH' });
+
+    const response = await app.inject(paid('', PAID_PROPOSE));
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'PARTNER_REF_MISMATCH' } });
   });
 });

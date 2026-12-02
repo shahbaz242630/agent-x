@@ -28,7 +28,12 @@ import { OLD_KEY_STATEMENTS, OLD_KEY_STATEMENT_VERSION } from './key-rotation-ch
 import { SUPERSEDE_STATEMENTS, SUPERSEDE_STATEMENT_VERSION } from './mandate-carry.ts';
 import { MONTHLY_CAP_STATEMENTS, MONTHLY_CAP_STATEMENT_VERSION } from './monthly-cap-choice.ts';
 import { OVER_LIMIT_STATEMENTS, OVER_LIMIT_STATEMENT_VERSION } from './over-limit-choice.ts';
-import { MARK_FAILED_STATEMENT, MARK_FAILED_STATEMENT_VERSION } from './payment-marks.ts';
+import {
+  MARK_FAILED_STATEMENT,
+  MARK_FAILED_STATEMENT_VERSION,
+  MARK_PAID_STATEMENT,
+  MARK_PAID_STATEMENT_VERSION,
+} from './payment-marks.ts';
 import { WAITING_STATEMENTS, WAITING_STATEMENT_VERSION } from './policy-waiting.ts';
 import { RECHECK_STATEMENT, RECHECK_STATEMENT_VERSION } from './spend-request-approvals.ts';
 import {
@@ -71,6 +76,7 @@ export const SERVED_STATEMENTS = [
   { id: 'waiting_requests', version: WAITING_STATEMENT_VERSION, words: WAITING_STATEMENTS },
   { id: 'approval_wait', version: APPROVAL_WAIT_STATEMENT_VERSION, words: { confirm: APPROVAL_WAIT_STATEMENT } },
   { id: 'mark_failed', version: MARK_FAILED_STATEMENT_VERSION, words: { confirm: MARK_FAILED_STATEMENT } },
+  { id: 'mark_paid', version: MARK_PAID_STATEMENT_VERSION, words: { confirm: MARK_PAID_STATEMENT } },
   { id: 'recheck', version: RECHECK_STATEMENT_VERSION, words: { confirm: RECHECK_STATEMENT } },
 ] as const satisfies readonly Statement[];
 

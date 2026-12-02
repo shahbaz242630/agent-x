@@ -500,6 +500,16 @@ export async function startWeb(
       outbox,
       logger,
     }),
+    paidMarks: createPaymentMarks({
+      database,
+      keys,
+      ids: uuidV7Ids,
+      clock: systemClock,
+      challenges,
+      outbox,
+      logger,
+      mark: 'paid',
+    }),
     paymentReads: createPaymentReads({
       database,
       keys,

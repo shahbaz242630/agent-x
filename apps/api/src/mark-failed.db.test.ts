@@ -231,7 +231,7 @@ const deactivatedBy = (w: World, who: Member, by: Member) =>
   });
 
 const proposing = (who: Member, paymentId: string, evidenceRef = EVIDENCE) =>
-  marks.propose(who, keyed(who, PROPOSE_OPERATION), paymentId, evidenceRef, CORRELATION);
+  marks.propose(who, keyed(who, PROPOSE_OPERATION), paymentId, { evidenceRef }, CORRELATION);
 const confirmingProposal = (who: Member, paymentId: string, challengeId: string, evidenceRef = EVIDENCE) =>
   marks.confirmProposal(
     who,

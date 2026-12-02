@@ -142,6 +142,7 @@ describe('each set of words keeps its version (CO3)', () => {
     waiting_requests: [4, '4b5b9afd8c6d850b'],
     approval_wait: [1, '62c671b52d873756'],
     mark_failed: [1, '7f947dd28d848c5a'],
+    mark_paid: [1, '599b91942274ed08'],
     recheck: [1, 'ef3c83ef959d39a4'],
   };
 

@@ -816,6 +816,14 @@ export const SCHEMA_POLICY: SchemaPolicy = {
     },
     {
       reason:
+        "One open proposal to mark a payment paid (LP11; 0130): a second admin confirms the one open, never one of two. Partial as a payment's withdrawn and confirmed proposals stay for good",
+      table: 'transactions.paid_proposals',
+      name: 'one_open_paid_proposal_a_payment',
+      columns: ['org_id', 'transaction_id'],
+      predicate: "(status = 'OPEN'::text)",
+    },
+    {
+      reason:
         "One open renewal of a bank consent a source (0126, Phase 5 5B3b): a second would race the first at the bank. Partial so a source's settled renewals, any number of them, are kept beside it",
       table: 'funding_sources.renewals',
       name: 'one_open_renewal_a_source',

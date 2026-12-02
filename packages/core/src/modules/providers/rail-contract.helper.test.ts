@@ -212,6 +212,25 @@ export function railContract(name: string, setUp: () => Promise<RailUnderContrac
       });
     });
 
+    // LP11: two admins marked a payment paid naming the partner's payment; the bank check asks by that one too.
+    it('finds an accepted intent by the partner’s reference it gave, and answers ref_mismatch for another', async () => {
+      const under = await setUp();
+      const intent = intentOf(under, under.amounts.accepted);
+      const answer = await under.rail.submitApprovedIntent(intent);
+      if (answer.kind !== 'accepted') throw new Error(`not accepted: ${answer.kind}`);
+      const { organizationId, instructionId } = intent;
+
+      const named = await under.rail.getExecution({
+        organizationId,
+        instructionId,
+        partnerRef: answer.execution.paymentInstructionRef,
+      });
+      const other = await under.rail.getExecution({ organizationId, instructionId, partnerRef: 'not-this-payment-1' });
+
+      expect(named).toMatchObject({ kind: 'found', execution: { instructionId } });
+      expect(other).toEqual({ kind: 'ref_mismatch' });
+    });
+
     it('refuses with a reject code, its proof nothing was made', async () => {
       const under = await setUp();
 

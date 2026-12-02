@@ -16,6 +16,13 @@
 // NO_FAILURE_PROPOSAL, FAILURE_PROPOSAL_TOO_RECENT; 403 FAILURE_PROPOSAL_YOURS;
 // 404 for none of the organisation's.
 //
+// LP11 (Phase 5, BR-17): `…/paid-proposal…` the same steps, to mark it paid,
+// naming the payment partner's own ID for the payment (`partnerRef`) beside
+// the bank's reference: the approve's confirm answers 200, the payment
+// SUCCEEDED; 409 PARTNER_REF_MISMATCH where the payment holds another. Either
+// kind's proposal open refuses the other (FAILURE_PROPOSAL_OPEN). Its supplier
+// is emailed only once the bank's own word agrees (partner S228).
+//
 // `POST /v1/payments/{id}/case-reference` (5E2, LP9; payment-case-references.ts):
 // an admin adds the payment partner's case reference for a refund or dispute,
 // in one step, no passkey: a note, nothing about the payment changes. 201 with
@@ -45,14 +52,23 @@ import {
   MOST_CASE_REFERENCES,
   type PaymentCaseReferences,
 } from './payment-case-references.ts';
-import { confirmedWith, statementVersion } from './statements.ts';
+import { confirmedWith, type StatementId, statementVersion } from './statements.ts';
 import {
   APPROVE_CONFIRM_OPERATION,
   APPROVE_OPERATION,
   EVIDENCE_REFERENCE,
   MARK_FAILED_CONFIRMED,
   MARK_FAILED_STATEMENT,
+  MARK_PAID_CONFIRMED,
+  MARK_PAID_STATEMENT,
   MARKING_ROLES,
+  PAID_APPROVE_CONFIRM_OPERATION,
+  PAID_APPROVE_OPERATION,
+  PAID_PROPOSE_CONFIRM_OPERATION,
+  PAID_PROPOSE_OPERATION,
+  PAID_WITHDRAW_CONFIRM_OPERATION,
+  PAID_WITHDRAW_OPERATION,
+  PARTNER_REFERENCE,
   type PaymentMarks,
   PROPOSE_CONFIRM_OPERATION,
   PROPOSE_OPERATION,
@@ -87,16 +103,6 @@ const PAYMENT_ID = z.object({
 /** The most a step's body may be: a reference of 64, the confirmation, a challenge's ID, with room to spare. */
 const MARK_BODY_LIMIT = 512;
 
-const EVIDENCE = z
-  .string()
-  .regex(
-    EVIDENCE_REFERENCE,
-    'The bank’s reference is 3 to 64 letters, digits and . _ / -, starting with a letter or digit.',
-  )
-  .describe(
-    'Your bank’s reference for its written statement that it never accepted the payment: 3 to 64 letters, digits and . _ / -. Agent X can’t check it; it is kept in the audit log.',
-  );
-
 const CASE_REF = z
   .string()
   .regex(CASE_REFERENCE, 'The case reference is 3 to 64 letters, digits and . _ / -, starting with a letter or digit.')
@@ -117,106 +123,214 @@ const CASE_REFERENCE_SCHEMA = {
   },
 };
 
-const CONFIRMED = z.literal(MARK_FAILED_CONFIRMED).describe(`What you confirm: ${MARK_FAILED_STATEMENT}`);
+const EVIDENCE_PATTERN = z
+  .string()
+  .regex(
+    EVIDENCE_REFERENCE,
+    'The bank’s reference is 3 to 64 letters, digits and . _ / -, starting with a letter or digit.',
+  );
 
-/** The version of the words a confirm was shown (CO3), sent back with the step-up. */
-const MARK_WORDS = statementVersion('mark_failed');
+const PARTNER_REF = z
+  .string()
+  .regex(PARTNER_REFERENCE, 'The payment partner’s reference is 1 to 128 visible characters, no spaces.')
+  .describe(
+    'The payment partner’s own ID for the payment, as your bank or the payment partner gives it (on a statement, or in its own view): which of its payments this was. Where the payment already shows one, only that one. Agent X can’t check it until the bank check reads it.',
+  );
 
 const PROPOSAL = z
   .object({
     id: z.uuid().describe('The proposal.'),
     paymentId: z.uuid().describe('The payment it is for.'),
+    marks: z
+      .enum(['FAILED', 'SUCCEEDED'])
+      .describe('What confirming it moves the payment to: FAILED (marked failed) or SUCCEEDED (marked paid).'),
     evidenceRef: z.string().describe('The bank’s reference the proposing admin gave.'),
+    partnerRef: z
+      .string()
+      .nullable()
+      .describe(
+        'The payment partner’s own ID for the payment, on a proposal to mark it paid; null on one to mark it failed.',
+      ),
     proposedBy: z.uuid().describe('The proposing admin, by their user ID.'),
     status: z
       .enum(FAILURE_PROPOSAL.states)
       .describe(
-        'OPEN, waiting for a second admin; WITHDRAWN; CONFIRMED, the payment FAILED; or ENDED, the bank’s answer came first.',
+        'OPEN, waiting for a second admin; WITHDRAWN; CONFIRMED, the payment marked; or ENDED, the bank’s answer came first.',
       ),
     proposedAt: z.iso.datetime().describe('When it was proposed.'),
   })
-  .register(API_SCHEMAS, { id: 'FailureProposal', description: 'An admin’s proposal to mark a payment failed.' });
+  .register(API_SCHEMAS, {
+    id: 'FailureProposal',
+    description: 'An admin’s proposal to mark a payment failed, or paid (LP11).',
+  });
 
 const shown = (proposal: FailureProposalRecord) => ({
   id: proposal.id,
   paymentId: proposal.transactionId,
+  marks: proposal.marks,
   evidenceRef: proposal.evidenceRef,
+  partnerRef: proposal.partnerRef,
   proposedBy: proposal.proposedBy,
   status: proposal.status,
   proposedAt: proposal.createdAt.toISOString(),
 });
 
-const PROPOSE_SCHEMA = {
-  summary: 'Ask to propose marking a payment failed, once your bank has confirmed in writing it never accepted it',
-  params: PAYMENT_ID,
-  body: z
-    .strictObject({ evidenceRef: EVIDENCE, confirmed: CONFIRMED })
-    .describe('The bank’s reference, and the consequence confirmed.'),
-  response: {
-    202: stepUpAsked('FailureProposalAsked', 'Proposing a payment be marked failed, waiting for you to sign in again.'),
+/** One mark's steps as the routes name them: failed (H10) or paid (LP11). */
+interface MarkRoutes {
+  readonly path: 'failure-proposal' | 'paid-proposal';
+  /** What the payment is marked, in the routes' words. */
+  readonly what: 'failed' | 'paid';
+  readonly status: 'FAILED' | 'SUCCEEDED';
+  readonly statement: StatementId;
+  readonly confirmed: string;
+  readonly words: string;
+  /** Its own names for the schemas the contract registers. */
+  readonly names: {
+    readonly asked: string;
+    readonly approveAsked: string;
+    readonly withdrawAsked: string;
+    readonly marked: string;
+  };
+  /** The bank's reference: what it is the bank's statement of. */
+  readonly evidence: string;
+  readonly markedMeans: string;
+  readonly operations: {
+    readonly propose: string;
+    readonly proposeConfirm: string;
+    readonly approve: string;
+    readonly approveConfirm: string;
+    readonly withdraw: string;
+    readonly withdrawConfirm: string;
+  };
+}
+
+const MARK_ROUTES: readonly MarkRoutes[] = [
+  {
+    path: 'failure-proposal',
+    what: 'failed',
+    status: 'FAILED',
+    statement: 'mark_failed',
+    confirmed: MARK_FAILED_CONFIRMED,
+    words: MARK_FAILED_STATEMENT,
+    names: {
+      asked: 'FailureProposalAsked',
+      approveAsked: 'FailureProposalApproveAsked',
+      withdrawAsked: 'FailureProposalWithdrawAsked',
+      marked: 'PaymentMarkedFailed',
+    },
+    evidence:
+      'Your bank’s reference for its written statement that it never accepted the payment: 3 to 64 letters, digits and . _ / -. Agent X can’t check it; it is kept in the audit log.',
+    markedMeans: 'FAILED: its money and its invoice are free again.',
+    operations: {
+      propose: PROPOSE_OPERATION,
+      proposeConfirm: PROPOSE_CONFIRM_OPERATION,
+      approve: APPROVE_OPERATION,
+      approveConfirm: APPROVE_CONFIRM_OPERATION,
+      withdraw: WITHDRAW_OPERATION,
+      withdrawConfirm: WITHDRAW_CONFIRM_OPERATION,
+    },
   },
-};
-
-const PROPOSE_CONFIRM_SCHEMA = {
-  summary: 'Propose marking a payment failed, once signed in again for it: a second admin must confirm it',
-  params: PAYMENT_ID,
-  body: z
-    .strictObject({
-      evidenceRef: EVIDENCE,
-      confirmed: CONFIRMED,
-      stepUpChallengeId: STEP_UP_SIGNED_IN,
-      statementVersion: MARK_WORDS,
-    })
-    .describe(
-      'The same reference and confirmation as the ask, the step-up signed in again for, and the words’ version.',
-    ),
-  response: { 201: PROPOSAL.describe('The proposal, OPEN; the payment stays as it was.') },
-};
-
-const APPROVE_SCHEMA = {
-  summary: 'Ask to confirm another admin’s proposal to mark a payment failed',
-  params: PAYMENT_ID,
-  body: z.strictObject({ confirmed: CONFIRMED }).describe('The consequence confirmed.'),
-  response: {
-    202: stepUpAskedWith(
-      'FailureProposalApproveAsked',
-      'Confirming a proposal to mark a payment failed, waiting for you to sign in again; the proposal you confirm.',
-      { proposal: PROPOSAL },
-    ),
+  {
+    path: 'paid-proposal',
+    what: 'paid',
+    status: 'SUCCEEDED',
+    statement: 'mark_paid',
+    confirmed: MARK_PAID_CONFIRMED,
+    words: MARK_PAID_STATEMENT,
+    names: {
+      asked: 'PaidProposalAsked',
+      approveAsked: 'PaidProposalApproveAsked',
+      withdrawAsked: 'PaidProposalWithdrawAsked',
+      marked: 'PaymentMarkedPaid',
+    },
+    evidence:
+      'Your bank’s reference for its written confirmation that the money left your account: 3 to 64 letters, digits and . _ / -. Agent X can’t check it; it is kept in the audit log.',
+    markedMeans: 'SUCCEEDED: its money counts as spent; its supplier is emailed once the bank’s own records agree.',
+    operations: {
+      propose: PAID_PROPOSE_OPERATION,
+      proposeConfirm: PAID_PROPOSE_CONFIRM_OPERATION,
+      approve: PAID_APPROVE_OPERATION,
+      approveConfirm: PAID_APPROVE_CONFIRM_OPERATION,
+      withdraw: PAID_WITHDRAW_OPERATION,
+      withdrawConfirm: PAID_WITHDRAW_CONFIRM_OPERATION,
+    },
   },
-};
+];
 
-const APPROVE_CONFIRM_SCHEMA = {
-  summary: 'Mark a payment failed, confirming another admin’s proposal, once signed in again for it',
-  params: PAYMENT_ID,
-  body: z
-    .strictObject({ confirmed: CONFIRMED, stepUpChallengeId: STEP_UP_SIGNED_IN, statementVersion: MARK_WORDS })
-    .describe('The same confirmation as the ask, the step-up signed in again for, and the words’ version.'),
-  response: {
-    200: z
-      .object({
-        id: z.uuid().describe('The payment.'),
-        status: z.literal('FAILED').describe('FAILED: its money and its invoice are free again.'),
-      })
-      .register(API_SCHEMAS, { id: 'PaymentMarkedFailed', description: 'The payment, marked failed.' }),
-  },
-};
-
-const WITHDRAW_SCHEMA = {
-  summary: 'Ask to withdraw the proposal to mark a payment failed',
-  params: PAYMENT_ID,
-  body: NOTHING,
-  response: {
-    202: stepUpAsked('FailureProposalWithdrawAsked', 'Withdrawing a proposal, waiting for you to sign in again.'),
-  },
-};
-
-const WITHDRAW_CONFIRM_SCHEMA = {
-  summary: 'Withdraw the proposal to mark a payment failed, once signed in again for it',
-  params: PAYMENT_ID,
-  body: STEP_UP_CONFIRM,
-  response: { 200: PROPOSAL.describe('The proposal, WITHDRAWN; the payment stays as it was.') },
-};
+/** A mark's six schemas, in its own words. */
+function markSchemas(mark: MarkRoutes) {
+  const { what } = mark;
+  const evidence = EVIDENCE_PATTERN.describe(mark.evidence);
+  const confirmed = z.literal(mark.confirmed).describe(`What you confirm: ${mark.words}`);
+  // The version of the words a confirm was shown (CO3), sent back with the step-up.
+  const version = statementVersion(mark.statement);
+  // The paid mark names the partner's payment; the failed one never does.
+  const refs = mark.what === 'paid' ? { evidenceRef: evidence, partnerRef: PARTNER_REF } : { evidenceRef: evidence };
+  return {
+    propose: {
+      summary:
+        what === 'paid'
+          ? 'Ask to propose marking a payment paid, once your bank has confirmed in writing that the money left'
+          : 'Ask to propose marking a payment failed, once your bank has confirmed in writing it never accepted it',
+      params: PAYMENT_ID,
+      body: z.strictObject({ ...refs, confirmed }).describe('The references, and the consequence confirmed.'),
+      response: {
+        202: stepUpAsked(mark.names.asked, `Proposing a payment be marked ${what}, waiting for you to sign in again.`),
+      },
+    },
+    proposeConfirm: {
+      summary: `Propose marking a payment ${what}, once signed in again for it: a second admin must confirm it`,
+      params: PAYMENT_ID,
+      body: z
+        .strictObject({ ...refs, confirmed, stepUpChallengeId: STEP_UP_SIGNED_IN, statementVersion: version })
+        .describe(
+          'The same references and confirmation as the ask, the step-up signed in again for, and the words’ version.',
+        ),
+      response: { 201: PROPOSAL.describe('The proposal, OPEN; the payment stays as it was.') },
+    },
+    approve: {
+      summary: `Ask to confirm another admin’s proposal to mark a payment ${what}`,
+      params: PAYMENT_ID,
+      body: z.strictObject({ confirmed }).describe('The consequence confirmed.'),
+      response: {
+        202: stepUpAskedWith(
+          mark.names.approveAsked,
+          `Confirming a proposal to mark a payment ${what}, waiting for you to sign in again; the proposal you confirm.`,
+          { proposal: PROPOSAL },
+        ),
+      },
+    },
+    approveConfirm: {
+      summary: `Mark a payment ${what}, confirming another admin’s proposal, once signed in again for it`,
+      params: PAYMENT_ID,
+      body: z
+        .strictObject({ confirmed, stepUpChallengeId: STEP_UP_SIGNED_IN, statementVersion: version })
+        .describe('The same confirmation as the ask, the step-up signed in again for, and the words’ version.'),
+      response: {
+        200: z
+          .object({
+            id: z.uuid().describe('The payment.'),
+            status: z.literal(mark.status).describe(mark.markedMeans),
+          })
+          .register(API_SCHEMAS, { id: mark.names.marked, description: `The payment, marked ${what}.` }),
+      },
+    },
+    withdraw: {
+      summary: `Ask to withdraw the proposal to mark a payment ${what}`,
+      params: PAYMENT_ID,
+      body: NOTHING,
+      response: {
+        202: stepUpAsked(mark.names.withdrawAsked, 'Withdrawing a proposal, waiting for you to sign in again.'),
+      },
+    },
+    withdrawConfirm: {
+      summary: `Withdraw the proposal to mark a payment ${what}, once signed in again for it`,
+      params: PAYMENT_ID,
+      body: STEP_UP_CONFIRM,
+      response: { 200: PROPOSAL.describe('The proposal, WITHDRAWN; the payment stays as it was.') },
+    },
+  };
+}
 
 const PAYMENT_LISTED = z
   .object({
@@ -298,14 +412,21 @@ const PAYMENT_DETAILS = PAYMENT_LISTED.extend({
     .object({
       markableFrom: z.iso
         .datetime()
-        .describe('After this an admin may propose marking it failed, once their bank confirms it in writing.'),
-      openProposal: PROPOSAL.nullable().describe('The proposal waiting for a second admin, or null.'),
+        .describe('After this an admin may propose marking it failed or paid, once their bank confirms it in writing.'),
+      openProposal: PROPOSAL.nullable().describe(
+        'The proposal waiting for a second admin, to mark it failed or paid (one at most), or null.',
+      ),
     })
     .nullable()
-    .describe('For an UNKNOWN payment: where marking it failed stands. Null for any other.'),
+    .describe('For an UNKNOWN payment: where marking it failed or paid stands. Null for any other.'),
   caseRefs: z
     .array(z.string())
     .describe('The payment partner’s case references for a refund or dispute, oldest first, as admins added them.'),
+  remittanceHeld: z
+    .boolean()
+    .describe(
+      'Two admins marked it paid, and its supplier hasn’t been emailed yet: Agent X waits for the bank’s own records to agree. False for any other payment, and once the email is queued.',
+    ),
   timeline: z
     .array(TIMELINE_ENTRY)
     .describe(`Its history, oldest first: its newest events, at most ${String(TIMELINE_MOST)}.`),
@@ -365,6 +486,7 @@ const detailed = ({
   shown: one,
   markFailed,
   caseRefs,
+  remittanceHeld,
   timeline,
   earlier,
 }: Extract<PaymentFound, { outcome: 'found' }>) => ({
@@ -377,6 +499,7 @@ const detailed = ({
           openProposal: markFailed.openProposal === null ? null : shown(markFailed.openProposal),
         },
   caseRefs: [...caseRefs],
+  remittanceHeld,
   timeline: timeline.map((entry) => ({ ...entry, at: entry.at.toISOString() })),
   earlier,
 });
@@ -387,7 +510,14 @@ export function registerPayments(
     marks,
     reads,
     cases,
-  }: { marks: PaymentMarks | undefined; reads: PaymentReads | undefined; cases?: PaymentCaseReferences | undefined },
+    paidMarks,
+  }: {
+    marks: PaymentMarks | undefined;
+    reads: PaymentReads | undefined;
+    cases?: PaymentCaseReferences | undefined;
+    /** LP11: the same steps, to mark a payment paid. */
+    paidMarks?: PaymentMarks | undefined;
+  },
 ): void {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const access = [...MARKING_ROLES];
@@ -444,16 +574,33 @@ export function registerPayments(
     },
   );
 
+  for (const mark of MARK_ROUTES) registerMark(app, mark, mark.what === 'paid' ? paidMarks : marks);
+}
+
+/** One mark's six steps (H10, LP11): each asked, then confirmed with a passkey. */
+function registerMark(app: FastifyInstance, mark: MarkRoutes, marks: PaymentMarks | undefined): void {
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const access = [...MARKING_ROLES];
+  const schemas = markSchemas(mark);
+  const base = `/v1/payments/:id/${mark.path}`;
+  const { operations } = mark;
+  const statements = confirmedWith(mark.statement);
+  /** The references a step sends, as its body named them: the partner's on a paid mark's alone (its schema's). */
+  const refsOf = (body: { readonly evidenceRef: string; readonly partnerRef?: unknown }) =>
+    typeof body.partnerRef === 'string'
+      ? { evidenceRef: body.evidenceRef, partnerRef: body.partnerRef }
+      : { evidenceRef: body.evidenceRef };
+
   routes.post(
-    '/v1/payments/:id/failure-proposal',
-    { schema: PROPOSE_SCHEMA, bodyLimit: MARK_BODY_LIMIT, config: { access, operation: PROPOSE_OPERATION } },
+    base,
+    { schema: schemas.propose, bodyLimit: MARK_BODY_LIMIT, config: { access, operation: operations.propose } },
     async (request, reply) => {
       const member = memberInSessionOf(request);
       const asked = await need(marks).propose(
         member,
         idempotentRequest(request, member.orgId),
         request.params.id,
-        request.body.evidenceRef,
+        refsOf(request.body),
         request.id,
       );
       return answerAsked(asked, request, reply);
@@ -461,20 +608,19 @@ export function registerPayments(
   );
 
   routes.post(
-    '/v1/payments/:id/failure-proposal/confirm',
+    `${base}/confirm`,
     {
-      schema: PROPOSE_CONFIRM_SCHEMA,
+      schema: schemas.proposeConfirm,
       bodyLimit: MARK_BODY_LIMIT,
-      config: { access, operation: PROPOSE_CONFIRM_OPERATION, statements: confirmedWith('mark_failed') },
+      config: { access, operation: operations.proposeConfirm, statements },
     },
     async (request, reply) => {
       const member = memberInSessionOf(request);
-      const { evidenceRef, stepUpChallengeId } = request.body;
       const proposed = await need(marks).confirmProposal(
         member,
         idempotentRequest(request, member.orgId),
         request.params.id,
-        { evidenceRef, stepUpChallengeId },
+        { ...refsOf(request.body), stepUpChallengeId: request.body.stepUpChallengeId },
         request.id,
       );
       if (isUnwritten(proposed)) return answerRefusal(proposed, request, reply);
@@ -483,8 +629,8 @@ export function registerPayments(
   );
 
   routes.post(
-    '/v1/payments/:id/failure-proposal/approve',
-    { schema: APPROVE_SCHEMA, bodyLimit: MARK_BODY_LIMIT, config: { access, operation: APPROVE_OPERATION } },
+    `${base}/approve`,
+    { schema: schemas.approve, bodyLimit: MARK_BODY_LIMIT, config: { access, operation: operations.approve } },
     async (request, reply) => {
       const member = memberInSessionOf(request);
       const asked = await need(marks).approve(
@@ -499,11 +645,11 @@ export function registerPayments(
   );
 
   routes.post(
-    '/v1/payments/:id/failure-proposal/approve/confirm',
+    `${base}/approve/confirm`,
     {
-      schema: APPROVE_CONFIRM_SCHEMA,
+      schema: schemas.approveConfirm,
       bodyLimit: MARK_BODY_LIMIT,
-      config: { access, operation: APPROVE_CONFIRM_OPERATION, statements: confirmedWith('mark_failed') },
+      config: { access, operation: operations.approveConfirm, statements },
     },
     async (request, reply) => {
       const member = memberInSessionOf(request);
@@ -515,13 +661,13 @@ export function registerPayments(
         request.id,
       );
       if (isUnwritten(marked)) return answerRefusal(marked, request, reply);
-      return reply.code(200).send({ id: marked.paymentId, status: 'FAILED' });
+      return reply.code(200).send({ id: marked.paymentId, status: mark.status });
     },
   );
 
   routes.post(
-    '/v1/payments/:id/failure-proposal/withdraw',
-    { schema: WITHDRAW_SCHEMA, bodyLimit: NOTHING_BODY_LIMIT, config: { access, operation: WITHDRAW_OPERATION } },
+    `${base}/withdraw`,
+    { schema: schemas.withdraw, bodyLimit: NOTHING_BODY_LIMIT, config: { access, operation: operations.withdraw } },
     async (request, reply) => {
       const member = memberInSessionOf(request);
       const asked = await need(marks).withdraw(
@@ -535,11 +681,11 @@ export function registerPayments(
   );
 
   routes.post(
-    '/v1/payments/:id/failure-proposal/withdraw/confirm',
+    `${base}/withdraw/confirm`,
     {
-      schema: WITHDRAW_CONFIRM_SCHEMA,
+      schema: schemas.withdrawConfirm,
       bodyLimit: CHALLENGE_BODY_LIMIT,
-      config: { access, operation: WITHDRAW_CONFIRM_OPERATION },
+      config: { access, operation: operations.withdrawConfirm },
     },
     async (request, reply) => {
       const member = memberInSessionOf(request);

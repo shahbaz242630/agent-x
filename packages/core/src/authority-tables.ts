@@ -33,7 +33,7 @@ import {
   SUPPLIER_VERSIONS,
   SUPPLIERS,
 } from './modules/suppliers/index.ts';
-import { FAILURE_PROPOSALS, TRANSACTIONS } from './modules/transactions/index.ts';
+import { FAILURE_PROPOSALS, PAID_PROPOSALS, TRANSACTIONS } from './modules/transactions/index.ts';
 
 /**
  * What an entry's status machine must show: its states, the one a new row
@@ -85,7 +85,8 @@ export interface AuthorityTableEntry extends SignedStateTable {
  * Phase 4 C2a), then its agents' month zones (7, with the agent's month,
  * 0054), then its spend requests (8, Phase 2 D1), then a handed-off one's
  * instruction and transaction (10, Phase 4 B3), then an admin's proposal to
- * mark the transaction failed (10, after it: 0066, gate H10), then its agents'
+ * mark the transaction failed (10, after it: 0066, gate H10) and to mark it
+ * paid (10, after those: 0130, LP11), then its agents'
  * month totals (11a, after the reservations and before the audit head: 0110,
  * GM-1a), then its payees' split windows (11b, after the month totals and
  * before the audit head: 0112, GM-1b), then its orders' slots (11c, after the
@@ -119,6 +120,7 @@ export const AUTHORITY_TABLES: readonly AuthorityTableEntry[] = [
   INSTRUCTIONS,
   TRANSACTIONS,
   FAILURE_PROPOSALS,
+  PAID_PROPOSALS,
   MONTH_TOTALS,
   PAYEE_WINDOWS,
   ORDER_SLOTS,

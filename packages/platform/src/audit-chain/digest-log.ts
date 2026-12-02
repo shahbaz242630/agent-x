@@ -320,6 +320,7 @@ const GROWING_SUBJECTS: ReadonlySet<string> = new Set([
   'instruction',
   'transaction',
   'failure_proposal',
+  'paid_proposal',
   'supplier_remittance',
   'identity.session_ended',
   'identity.session_rotated',

@@ -22,6 +22,8 @@ import { type AuditTables, createAuditTrail, withSignedStates } from '@agentx/co
 import { instructionOf, type InstructionsTables } from '@agentx/core/modules/instructions';
 import type { RemittanceRead, Remittances } from '@agentx/core/modules/notifications';
 import type { OrganizationsTables } from '@agentx/core/modules/organizations';
+// What a remittance's outcome is recorded about, by the payment's ID: core's, a paid mark's release under it too (LP11).
+import { REMITTANCE_SUBJECT } from '@agentx/core/modules/outcomes';
 import { requestOf, type SpendRequestsTables } from '@agentx/core/modules/spend-requests';
 import { contactsOf, remittanceOf, type SuppliersTables, versionOf } from '@agentx/core/modules/suppliers';
 import { transactionOf, type TransactionsTables } from '@agentx/core/modules/transactions';
@@ -39,9 +41,6 @@ export type RemittanceTables = OrganizationsTables &
 
 /** The API, as the actor of the remittance's events. */
 const ACTOR = { type: 'system', id: 'api' } as const;
-
-/** What a payment's remittance outcome is recorded about, by the payment's ID (a spend request's evidence reads it too). */
-export const REMITTANCE_SUBJECT = 'payment_remittance';
 
 /** Why a remittance was skipped, as its event keeps it. */
 const SKIPPED_BECAUSE = { off: 'setting_off', no_email: 'no_email', not_succeeded: 'payment_not_succeeded' } as const;

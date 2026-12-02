@@ -26,6 +26,7 @@ const REQUEST = '0199a0f0-0000-7000-8000-0000000000a1';
 const CHALLENGE = '0199a0f0-0000-7000-8000-0000000c0ffe';
 const LONG_AGO = '2026-10-20T05:00:00.000Z';
 const MARK_WORDS = 'Marking this payment failed frees its invoice, so it could be paid twice.';
+const PAID_WORDS = 'Marking this payment paid counts it as spent; your supplier is emailed once the bank agrees.';
 
 const listed = (id: string, overrides: Record<string, unknown> = {}) => ({
   id,
@@ -94,6 +95,7 @@ const details = (overrides: Record<string, unknown> = {}) => ({
   ...listed(ID, { status: 'UNKNOWN', partnerReference: 'PSP-1182', bankStatus: 'PDNG', rejectCode: 'AC04' }),
   markFailed: { markableFrom: '2026-10-21T05:00:00.000Z', openProposal: null },
   caseRefs: [],
+  remittanceHeld: false,
   timeline: TIMELINE,
   earlier: false,
   ...overrides,
@@ -105,7 +107,10 @@ const page = (payments: readonly unknown[], extra: Record<string, unknown> = {})
 });
 
 const STATEMENTS = {
-  statements: [{ id: 'mark_failed', version: 1, words: [{ choice: 'confirm', text: MARK_WORDS }] }],
+  statements: [
+    { id: 'mark_failed', version: 1, words: [{ choice: 'confirm', text: MARK_WORDS }] },
+    { id: 'mark_paid', version: 1, words: [{ choice: 'confirm', text: PAID_WORDS }] },
+  ],
 };
 
 interface Answer {
@@ -399,13 +404,13 @@ describe('marking a payment failed (CO6, decision 38)', () => {
     answer(`GET /v1/payments/${ID}`, { status: 200, body: details() });
     open(`/payments/${ID}`);
     expect(await screen.findByRole('heading', { name: 'History' })).toBeDefined();
-    expect(screen.queryByRole('heading', { name: 'Mark as failed' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Mark as failed or paid' })).toBeNull();
     cleanup();
     signedIn();
     answer(`GET /v1/payments/${ID}`, { status: 200, body: details({ status: 'SUCCEEDED', markFailed: null }) });
     open(`/payments/${ID}`);
     expect(await screen.findByRole('heading', { name: 'History' })).toBeDefined();
-    expect(screen.queryByRole('heading', { name: 'Mark as failed' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Mark as failed or paid' })).toBeNull();
   });
 
   it('says from when it can be proposed, before then', async () => {
@@ -416,7 +421,7 @@ describe('marking a payment failed (CO6, decision 38)', () => {
       body: details({ markFailed: { markableFrom: soon, openProposal: null } }),
     });
     open(`/payments/${ID}`);
-    expect(await screen.findByText(/an admin can propose marking it failed, once your bank/)).toBeDefined();
+    expect(await screen.findByText(/an admin can propose marking it failed or paid, once your bank/)).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Propose marking it failed' })).toBeNull();
   });
 
@@ -487,7 +492,7 @@ describe('marking a payment failed (CO6, decision 38)', () => {
       body: { stepUpChallengeId: CHALLENGE, proposal: { ...proposal(), evidenceRef: 'ENBD/2026/99999' } },
     });
     open(`/payments/${ID}`);
-    const mark = await screen.findByRole('region', { name: 'Mark as failed' });
+    const mark = await screen.findByRole('region', { name: 'Mark as failed or paid' });
     expect(within(mark).getByText(OTHER_ADMIN)).toBeDefined();
     expect(within(mark).getByText('ENBD/2026/88812')).toBeDefined();
     expect(screen.queryByLabelText("Your bank's reference for its written confirmation")).toBeNull();
@@ -536,7 +541,7 @@ describe('marking a payment failed (CO6, decision 38)', () => {
       body: details({ markFailed: { markableFrom: LONG_AGO, openProposal: proposal(ME) } }),
     });
     open(`/payments/${ID}`);
-    const mark = await screen.findByRole('region', { name: 'Mark as failed' });
+    const mark = await screen.findByRole('region', { name: 'Mark as failed or paid' });
     expect(within(mark).getByText(/\(you\)/)).toBeDefined();
   });
 
@@ -675,6 +680,124 @@ describe('marking a payment failed (CO6, decision 38)', () => {
     open(`/payments/${ID}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm it failed' }));
     expect(await screen.findByText('Your session ended. Sign in again to carry on.')).toBeDefined();
+  });
+});
+
+describe('marking a payment paid (LP11)', () => {
+  const PAID_PATH = `/v1/payments/${ID}/paid-proposal`;
+  const paidProposal = () => ({ ...proposal(), marks: 'SUCCEEDED', partnerRef: 'PSP-1182' });
+
+  it('proposes paid with the bank’s reference and the partner’s own, shown from the payment, in mark_paid’s words', async () => {
+    signedIn();
+    answer(`GET /v1/payments/${ID}`, { status: 200, body: details() });
+    answer(`POST ${PAID_PATH}`, { status: 202, body: { stepUpChallengeId: CHALLENGE } });
+    open(`/payments/${ID}`);
+    await userEvent.click(await screen.findByRole('radio', { name: 'Paid: the money left your account' }));
+    const partner = screen.getByLabelText("The payment partner's own reference for this payment");
+    // The payment shows the partner's reference already: the one offered.
+    expect((partner as HTMLInputElement).value).toBe('PSP-1182');
+    expect(partner.getAttribute('maxlength')).toBe('128');
+    await userEvent.type(
+      screen.getByLabelText("Your bank's reference for its written confirmation that the money left"),
+      'ENBD-PAID-1',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Propose marking it paid' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Propose marking this payment paid?' });
+    expect(await within(dialog).findByText(PAID_WORDS)).toBeDefined();
+    expect(within(dialog).getByText('PSP-1182')).toBeDefined();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue with passkey' }));
+    await waitFor(() => {
+      expect(goTo).toHaveBeenCalledWith(expect.stringContaining(`challenge=${CHALLENGE}`));
+    });
+    expect(sentTo('POST', PAID_PATH)[0]?.body).toEqual({
+      evidenceRef: 'ENBD-PAID-1',
+      partnerRef: 'PSP-1182',
+      confirmed: 'counts_as_spent',
+    });
+    expect(kept()).toMatchObject({
+      label: 'Propose marking AED 2,500.00 to Gulf Office Supplies LLC paid',
+      confirmPath: `${PAID_PATH}/confirm`,
+    });
+  });
+
+  it('checks the partner’s reference by the API’s rule before anything is sent', async () => {
+    signedIn();
+    answer(`GET /v1/payments/${ID}`, { status: 200, body: details({ partnerReference: null }) });
+    open(`/payments/${ID}`);
+    await userEvent.click(await screen.findByRole('radio', { name: 'Paid: the money left your account' }));
+    await userEvent.type(
+      screen.getByLabelText("Your bank's reference for its written confirmation that the money left"),
+      'ENBD-PAID-1',
+    );
+    await userEvent.type(screen.getByLabelText("The payment partner's own reference for this payment"), 'has space');
+    await userEvent.click(screen.getByRole('button', { name: 'Propose marking it paid' }));
+    expect(await screen.findByText(/Use 1 to 128 letters, digits and symbols/)).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Back to failed: the partner's field goes, and the bank's reference alone is asked.
+    await userEvent.click(screen.getByRole('radio', { name: 'Failed: the bank never accepted it' }));
+    expect(screen.queryByLabelText("The payment partner's own reference for this payment")).toBeNull();
+    expect(sent.filter((one) => one.method === 'POST')).toHaveLength(0);
+  });
+
+  it('shows an open paid proposal with its partner reference, and confirms it as paid', async () => {
+    signedIn();
+    answer(`GET /v1/payments/${ID}`, {
+      status: 200,
+      body: details({ markFailed: { markableFrom: LONG_AGO, openProposal: paidProposal() } }),
+    });
+    answer(`POST ${PAID_PATH}/approve`, {
+      status: 202,
+      body: { stepUpChallengeId: CHALLENGE, proposal: paidProposal() },
+    });
+    open(`/payments/${ID}`);
+    const mark = await screen.findByRole('region', { name: 'Mark as failed or paid' });
+    expect(
+      within(mark).getByText(
+        'An admin has proposed marking this payment paid. A second admin must confirm it, or any admin can withdraw it.',
+      ),
+    ).toBeDefined();
+    expect(within(mark).getByText('Paid: the money left your account')).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm it paid' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm this payment paid?' });
+    expect(await within(dialog).findByText(PAID_WORDS)).toBeDefined();
+    expect(sentTo('POST', `${PAID_PATH}/approve`)[0]?.body).toEqual({ confirmed: 'counts_as_spent' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue with passkey' }));
+    await waitFor(() => {
+      expect(goTo).toHaveBeenCalled();
+    });
+    expect(kept()).toMatchObject({
+      label: 'Mark AED 2,500.00 to Gulf Office Supplies LLC paid',
+      confirmPath: `${PAID_PATH}/approve/confirm`,
+    });
+  });
+
+  it('says the supplier hasn’t been emailed yet on a payment two admins marked paid', async () => {
+    signedIn();
+    answer(`GET /v1/payments/${ID}`, {
+      status: 200,
+      body: details({ status: 'SUCCEEDED', markFailed: null, remittanceHeld: true }),
+    });
+    open(`/payments/${ID}`);
+    expect(await screen.findByText(/Its supplier hasn't been emailed yet/)).toBeDefined();
+  });
+
+  it('withdraws an open paid proposal at its own address', async () => {
+    signedIn();
+    answer(`GET /v1/payments/${ID}`, {
+      status: 200,
+      body: details({ markFailed: { markableFrom: LONG_AGO, openProposal: paidProposal() } }),
+    });
+    answer(`POST ${PAID_PATH}/withdraw`, { status: 202, body: { stepUpChallengeId: CHALLENGE } });
+    open(`/payments/${ID}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Withdraw proposal' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText('Withdraw the proposal to mark AED 2,500.00 to Gulf Office Supplies LLC paid'),
+    ).toBeDefined();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue with passkey' }));
+    await waitFor(() => {
+      expect(sentTo('POST', `${PAID_PATH}/withdraw`)).toHaveLength(1);
+    });
   });
 });
 

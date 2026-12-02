@@ -514,6 +514,40 @@ const WORDING: Readonly<Record<NoticeKind, Wording>> = {
     check:
       "Sign in to Agent X to see who withdrew it, in your audit log. Don't pay its invoice again until your bank confirms the money didn't leave your account.",
   },
+  // About a payment (0130, LP11): the mirror of the four above, to mark it paid, to every admin.
+  payment_paid_proposed: {
+    subject: () => 'Agent X: a second admin is needed to mark a payment paid',
+    firstLine: () =>
+      "An admin of one of your organisations proposed marking a payment as paid, on their bank's written word that the money left your account, naming which of the payment partner's payments it was. Agent X can't check either reference itself, so the payment stays as it is until a second admin confirms it. If your organisation has one admin only, that admin can confirm it a day after proposing.",
+    check:
+      "Sign in to Agent X to see the payment and the references given. Confirm it only once you have checked with your bank. Your supplier is emailed only once the bank's own records agree. Any admin can withdraw the proposal.",
+  },
+  payment_paid_ended: {
+    subject: () => 'Agent X: the bank answered about a payment proposed to be marked paid',
+    firstLine: () =>
+      "The bank gave its final answer about a payment from one of your organisations that an admin had proposed marking as paid. Agent X has updated the payment with the bank's answer, so the proposal is closed and nothing more is needed to confirm it.",
+    check: "Sign in to Agent X to see the payment and the bank's answer in your audit log.",
+  },
+  payment_paid_withdrawn: {
+    subject: () => 'Agent X: a proposal to mark a payment paid was withdrawn',
+    firstLine: () =>
+      'An admin of one of your organisations withdrew the proposal to mark a payment as paid. The payment stays as it was, its amount still held against your limits, and Agent X keeps checking it with the bank automatically.',
+    check: 'Sign in to Agent X to see who withdrew it, in your audit log.',
+  },
+  payment_marked_paid: {
+    subject: () => 'Agent X: a payment was marked paid',
+    firstLine: () =>
+      "A payment from one of your organisations was marked as paid: one admin proposed it on their bank's written word that the money left your account, and a second admin confirmed it (or, with one admin only, they confirmed it a day on). Its amount now counts as spent against your limits. Your supplier is emailed only once the bank's own records agree.",
+    check:
+      "Sign in to Agent X to see who proposed and confirmed it and the references given, in your audit log. Agent X keeps checking the payment with the bank, and tells you if the bank's records say otherwise.",
+  },
+  payment_paid_unconfirmed: {
+    subject: () => "Agent X: the bank hasn't confirmed a payment marked paid",
+    firstLine: () =>
+      "A payment from one of your organisations was marked as paid by two admins nearly a week ago, and the bank's own records still don't show it paid. Its supplier hasn't been emailed, and Agent X stops checking it with the bank in about a day.",
+    check:
+      'Sign in to Agent X to see the payment and the references given. Confirm with your bank that the money reached the supplier, and tell the supplier yourself if it did.',
+  },
   // About a payment (0065, partner decision 37b), to every admin: between them and their bank (decision 38).
   payment_contradicted: {
     subject: () => "Agent X: the bank's answer on a payment changed",

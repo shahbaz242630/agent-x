@@ -106,8 +106,8 @@ describe('the authority-table registry takes the modules’ own descriptions', (
     expect(misnamed).toBeDefined();
   });
 
-  it("holds each module's own description, not a copy: the organisation's row (B1a), a membership (B4-1), an invitation (B4-3a), a membership's grant summary (OR1), a registered contact (B6-1a), a factor reset (B6-3a), an agent, an agent key (C1-1), a connection (6E3a) and its refresh head (R-15, 0102), a mandate and a mandate version (Phase 2 B1), a policy and a policy version (Phase 2 C1), a funding source (D2-2), a supplier and a supplier version (E1-1), a beneficiary registration (E2-1), a supplier's remittance setting (Phase 4 C2a), an agent's month zone (0054, PL-40), a spend request (Phase 2 D1), its instruction and transaction (Phase 4 B3), a proposal to mark that failed (gate H10), an agent's month total (GM-1a, 0110), a payee's split window (GM-1b, 0112), and an order's slot (TR-2, 0114)", () => {
-    // In the lock order (ADR-006 §6): the organisation, then invitations before memberships, then each one's grant summary, then contacts, then resets, then agents before their keys, then the keys' connections, then each one's refresh head, then mandates before their versions, then policies before theirs, then funding sources, then suppliers, their payee registrations, then their versions, then their remittance settings, then the agents' month zones, then spend requests, then their instructions and transactions, then the proposals to mark those failed, then the agents' month totals, then the payees' split windows, then the orders' slots.
+  it("holds each module's own description, not a copy: the organisation's row (B1a), a membership (B4-1), an invitation (B4-3a), a membership's grant summary (OR1), a registered contact (B6-1a), a factor reset (B6-3a), an agent, an agent key (C1-1), a connection (6E3a) and its refresh head (R-15, 0102), a mandate and a mandate version (Phase 2 B1), a policy and a policy version (Phase 2 C1), a funding source (D2-2), a supplier and a supplier version (E1-1), a beneficiary registration (E2-1), a supplier's remittance setting (Phase 4 C2a), an agent's month zone (0054, PL-40), a spend request (Phase 2 D1), its instruction and transaction (Phase 4 B3), a proposal to mark that failed (gate H10) and one to mark it paid (LP11, 0130), an agent's month total (GM-1a, 0110), a payee's split window (GM-1b, 0112), and an order's slot (TR-2, 0114)", () => {
+    // In the lock order (ADR-006 §6): the organisation, then invitations before memberships, then each one's grant summary, then contacts, then resets, then agents before their keys, then the keys' connections, then each one's refresh head, then mandates before their versions, then policies before theirs, then funding sources, then suppliers, their payee registrations, then their versions, then their remittance settings, then the agents' month zones, then spend requests, then their instructions and transactions, then the proposals to mark those failed, then those to mark them paid, then the agents' month totals, then the payees' split windows, then the orders' slots.
     const [
       organizations,
       invitations,
@@ -133,6 +133,7 @@ describe('the authority-table registry takes the modules’ own descriptions', (
       instructionRows,
       transactionRows,
       proposalRows,
+      paidProposalRows,
       monthTotals,
       payeeWindows,
       orderSlots,
@@ -163,6 +164,7 @@ describe('the authority-table registry takes the modules’ own descriptions', (
     expect(instructionRows).toBe(instructions.INSTRUCTIONS);
     expect(transactionRows).toBe(transactions.TRANSACTIONS);
     expect(proposalRows).toBe(transactions.FAILURE_PROPOSALS);
+    expect(paidProposalRows).toBe(transactions.PAID_PROPOSALS);
     expect(monthTotals).toBe(limitReservations.MONTH_TOTALS);
     expect(payeeWindows).toBe(limitReservations.PAYEE_WINDOWS);
     expect(orderSlots).toBe(spendRequests.ORDER_SLOTS);
@@ -362,6 +364,15 @@ describe('the authority-table registry takes the modules’ own descriptions', (
         fixedAtCreation: ['transaction_id', 'evidence_ref', 'proposed_by', 'created_at'],
         liveStatuses: ['OPEN'],
       },
+      // A proposal to mark it paid alike, its partner reference fixed too (LP11, 0130).
+      {
+        table: transactions.PAID_PROPOSALS.table,
+        subject: transactions.PAID_PROPOSALS.subject,
+        fields: transactions.PAID_PROPOSALS.fields,
+        status: transactions.PAID_PROPOSAL,
+        fixedAtCreation: ['transaction_id', 'evidence_ref', 'partner_ref', 'proposed_by', 'created_at'],
+        liveStatuses: ['OPEN'],
+      },
       // A month's total moves with each reservation and release (R-15, 0110): no status; its agent, month, currency and making fixed.
       {
         table: limitReservations.MONTH_TOTALS.table,
@@ -432,12 +443,14 @@ describe('the authority-table registry takes the modules’ own descriptions', (
     expect(AUTHORITY_TABLES[22]?.status).toBe(transactions.TRANSACTION);
     expect(AUTHORITY_TABLES[23]?.fields).toBe(transactions.FAILURE_PROPOSALS.fields);
     expect(AUTHORITY_TABLES[23]?.status).toBe(transactions.FAILURE_PROPOSAL);
-    expect(AUTHORITY_TABLES[24]?.fields).toBe(limitReservations.MONTH_TOTALS.fields);
-    expect(AUTHORITY_TABLES[24]?.status).toBeUndefined();
-    expect(AUTHORITY_TABLES[25]?.fields).toBe(limitReservations.PAYEE_WINDOWS.fields);
+    expect(AUTHORITY_TABLES[24]?.fields).toBe(transactions.PAID_PROPOSALS.fields);
+    expect(AUTHORITY_TABLES[24]?.status).toBe(transactions.PAID_PROPOSAL);
+    expect(AUTHORITY_TABLES[25]?.fields).toBe(limitReservations.MONTH_TOTALS.fields);
     expect(AUTHORITY_TABLES[25]?.status).toBeUndefined();
-    expect(AUTHORITY_TABLES[26]?.fields).toBe(spendRequests.ORDER_SLOTS.fields);
+    expect(AUTHORITY_TABLES[26]?.fields).toBe(limitReservations.PAYEE_WINDOWS.fields);
     expect(AUTHORITY_TABLES[26]?.status).toBeUndefined();
+    expect(AUTHORITY_TABLES[27]?.fields).toBe(spendRequests.ORDER_SLOTS.fields);
+    expect(AUTHORITY_TABLES[27]?.status).toBeUndefined();
   });
 
   it('names no table the schema policy lists as a fill-in table, so each table is held to one list of columns (A5b)', () => {

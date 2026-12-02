@@ -4,8 +4,9 @@
 // /v1/payments/{id}). The shapes are the contract's (payments.ts in the API);
 // the console only shows them. A payment whose records can't be checked right
 // now is never listed: its ID comes back in `unchecked`, which the page says.
-// Marking an UNKNOWN payment failed is two admins' (decision 38): the rules
-// for what they type, and the refusals they can meet, are here too.
+// Marking an UNKNOWN payment failed (decision 38) or paid (LP11) is two
+// admins': the rules for what they type, and the refusals they can meet, are
+// here too.
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import { api, isIntegrityFailed, isUuid } from './api.ts';
@@ -39,11 +40,15 @@ export interface ListedPayment {
   readonly contradicted: boolean;
 }
 
-/** An admin's proposal to mark a payment failed, waiting for a second admin. */
+/** An admin's proposal to mark a payment failed or paid, waiting for a second admin. */
 export interface Proposal {
   readonly id: string;
   readonly paymentId: string;
+  /** What confirming it moves the payment to: FAILED, or SUCCEEDED (paid, LP11). */
+  readonly marks: 'FAILED' | 'SUCCEEDED';
   readonly evidenceRef: string;
+  /** The payment partner's own ID for the payment, on a proposal to mark it paid; else null. */
+  readonly partnerRef: string | null;
   readonly proposedBy: string;
   readonly status: 'OPEN' | 'WITHDRAWN' | 'CONFIRMED' | 'ENDED';
   readonly proposedAt: string;
@@ -66,10 +71,12 @@ export interface TimelineEntry {
 }
 
 export interface PaymentDetails extends ListedPayment {
-  /** For an UNKNOWN payment, where marking it failed stands; null for any other. */
+  /** For an UNKNOWN payment, where marking it failed or paid stands; null for any other. */
   readonly markFailed: { readonly markableFrom: string; readonly openProposal: Proposal | null } | null;
   /** The payment partner's case references for a refund or dispute, oldest first (5E2, LP9). */
   readonly caseRefs: readonly string[];
+  /** Two admins marked it paid and its supplier hasn't been emailed yet: waiting for the bank's own records (LP11). */
+  readonly remittanceHeld: boolean;
   /** Its newest events, oldest first. */
   readonly timeline: readonly TimelineEntry[];
   /** Whether older events were left out of `timeline`. */
@@ -124,6 +131,13 @@ export const EVIDENCE_MOST = 64;
 /** The choice each admin's request makes explicit, confirming the `mark_failed` words. */
 export const MARK_FAILED_CONFIRMED = 'invoice_can_be_paid_again';
 
+/** LP11: the choice each admin's request makes explicit, confirming the `mark_paid` words. */
+export const MARK_PAID_CONFIRMED = 'counts_as_spent';
+
+/** The payment partner's own ID for a payment, as the API takes it (PARTNER_REFERENCE): 1 to 128 visible characters. */
+export const PARTNER_REFERENCE = /^[!-~]{1,128}$/;
+export const PARTNER_MOST = 128;
+
 /** The most case references a payment keeps, as the API holds it (MOST_CASE_REFERENCES). */
 export const MOST_CASE_REFERENCES = 20;
 
@@ -153,6 +167,7 @@ const REFUSALS = new Set([
   'FAILURE_PROPOSAL_GRANTED_BY_PROPOSER',
   'FAILURE_PROPOSAL_CONFIRMER_TOO_NEW',
   'FAILURE_PROPOSAL_ALONE_LOCKED',
+  'PARTNER_REF_MISMATCH',
   'STEP_UP_NOT_ASKED',
   'BAD_REQUEST',
   'FORBIDDEN',
@@ -163,7 +178,7 @@ const REFUSALS = new Set([
 const PROPOSE_WORDS = { BAD_REQUEST: 'payments.refused.badReference' } as const;
 
 /**
- * What a refusal or failure marking a payment failed says: a record that
+ * What a refusal or failure marking a payment failed or paid says: a record that
  * failed the integrity check first (a 503, said as itself); a proposal's
  * BAD_REQUEST is about the bank's reference, any other step's isn't.
  */
