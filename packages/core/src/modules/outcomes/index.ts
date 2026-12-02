@@ -18,6 +18,7 @@ export {
   type PaymentMoved,
   settlePayment,
 } from './infrastructure/payment-outcome.ts';
+export { BLOCKED_ACTION, blockedPaymentsOf } from './infrastructure/blocked-payments.ts';
 export { contradicts, PAYMENT_ALERT_SUBJECT } from './infrastructure/contradiction.ts';
 export {
   contradictionsOf,

@@ -67,6 +67,7 @@ const LISTED_ANSWER = {
   partnerReference: 'fake-pi-0001',
   bankStatus: 'Rejected',
   rejectCode: 'AANI.FF01',
+  block: null,
   createdAt: '2026-10-14T09:00:00.000Z',
   changedAt: '2026-10-14T09:31:00.000Z',
   contradicted: true,
@@ -233,6 +234,16 @@ describe('GET /v1/payments/exceptions: what to follow up with the bank (Phase 6 
     expect(reply.statusCode).toBe(200);
     expect(reply.json()).toEqual({ payments: [LISTED_ANSWER], next: null, unchecked: [] });
     expect(asked).toEqual([[ORG, { after: null, limit: 10 }, 'exceptions', expect.any(String)]]);
+  });
+
+  it('says what the bank refused one for, by the partner’s reading of its code (5E3, LP10)', async () => {
+    const { app } = await withReads(
+      { listed: { outcome: 'listed', payments: [{ ...SHOWN, block: 'payee_blocked' }], next: null, unchecked: [] } },
+      'viewer',
+    );
+    const reply = await app.inject(get('/v1/payments/exceptions?limit=10'));
+
+    expect(reply.json()).toMatchObject({ payments: [{ id: PAYMENT_ID, block: 'payee_blocked' }] });
   });
 
   it('refuses a page past the most, or a group, before the use case runs; answers a list refused', async () => {

@@ -467,7 +467,14 @@ export async function startWeb(
       }),
     }),
     spendRequestCancels: createSpendRequestCancels({ database, keys, ids: uuidV7Ids, clock: systemClock, logger }),
-    spendRequestReads: createSpendRequestReads({ database, keys, ids: uuidV7Ids, logger }),
+    spendRequestReads: createSpendRequestReads({
+      database,
+      keys,
+      ids: uuidV7Ids,
+      logger,
+      // The partner's own map of its reject codes (5E3); with no partner, none is known.
+      ...(rail !== undefined && { blockOf: rail.blockOf }),
+    }),
     spendRequestRejects: createSpendRequestRejects({
       database,
       keys,
@@ -493,7 +500,14 @@ export async function startWeb(
       outbox,
       logger,
     }),
-    paymentReads: createPaymentReads({ database, keys, ids: uuidV7Ids, logger }),
+    paymentReads: createPaymentReads({
+      database,
+      keys,
+      ids: uuidV7Ids,
+      logger,
+      // The partner's own map of its reject codes (5E3); with no partner, none is known.
+      ...(rail !== undefined && { blockOf: rail.blockOf }),
+    }),
     paymentCaseReferences: createPaymentCaseReferences({ database, keys, ids: uuidV7Ids, logger }),
     spendRequestEvidence: createSpendRequestEvidence({
       database,

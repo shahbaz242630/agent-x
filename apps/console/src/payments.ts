@@ -31,6 +31,8 @@ export interface ListedPayment {
   readonly partnerReference: string | null;
   readonly bankStatus: string | null;
   readonly rejectCode: string | null;
+  /** What the bank refused it for, by the payment partner's reading of its reject code (5E3), or null. */
+  readonly block: 'payer_blocked' | 'payee_blocked' | 'regulatory_block' | 'unknown_block' | null;
   readonly createdAt: string;
   readonly changedAt: string;
   /** Settled, and the bank's latest word on it says otherwise. */

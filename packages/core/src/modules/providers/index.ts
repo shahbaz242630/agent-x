@@ -23,6 +23,7 @@ export {
   type SubmissionResult,
 } from './domain/payments.ts';
 export { KEPT_STATUS_WORDS, keptWordState } from './domain/kept-status-words.ts';
+export { PAYMENT_BLOCKS, type PaymentBlock, uaeBlockOf } from './domain/uae-reject-codes.ts';
 export {
   UAE_PAYMENT_RAILS,
   UAE_PAYMENT_STATUSES,

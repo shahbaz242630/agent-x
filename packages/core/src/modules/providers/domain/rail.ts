@@ -22,6 +22,7 @@
 
 import type { EventCheck, EventHeaders } from './events.ts';
 import type { ApprovedPaymentIntent, ExecutionLookup, PartnerExecutionRef, SubmissionResult } from './payments.ts';
+import type { PaymentBlock } from './uae-reject-codes.ts';
 
 /** A partner's name, as Agent X keeps it on a link or a registration: lower-case words, such as `fake`. */
 export const PARTNER_NAME = /^[a-z][a-z0-9_]{0,31}$/;
@@ -336,6 +337,12 @@ export interface FinancialRailAdapter {
    * Never throws for a message, whatever it holds.
    */
   verifyEvent(body: Uint8Array, headers: EventHeaders): Promise<EventCheck>;
+  /**
+   * The block a reject code this partner gave says (5E3, LP10, BR-13), by its own map: who the bank refused for, or
+   * null for a plain failure. The core reads this, never a code (partner S225, plug and play). A plain function of
+   * the code (no `this`), so it may be handed on alone.
+   */
+  readonly blockOf: (rejectCode: string | null) => PaymentBlock | null;
 }
 
 /**

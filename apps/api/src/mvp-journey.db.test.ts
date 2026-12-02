@@ -160,7 +160,7 @@ async function apiServer(): Promise<FastifyInstance> {
     spendRequestReads: createSpendRequestReads(all),
     spendRequestApprovals: createSpendRequestApprovals(all),
     spendRequestEvidence: createSpendRequestEvidence({ ...all, directory: undefined }),
-    paymentReads: createPaymentReads(all),
+    paymentReads: createPaymentReads({ ...all, blockOf: (code) => rail.blockOf(code) }),
     partnerEvents: createPartnerEventIntake({
       database: app,
       rail,

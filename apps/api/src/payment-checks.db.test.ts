@@ -479,6 +479,86 @@ describe('what the bank’s word can’t prove (ADR-007 §11; SEC-PTR-09)', () =
     expect(lines('payment_check.run_unchanged')).toEqual([expect.objectContaining({ unchanged: 1, notFound: 0 })]);
   });
 
+  it('seals a block the bank reveals on one two admins already marked failed, and nothing more goes to that payee (5E3, BR-13)', async () => {
+    const { w, acting } = await ready();
+    // .02 fils: the hand-off's answer lost, UNKNOWN with no word of the bank's.
+    const request = await ask(acting, w, { amount: ALLOWED(2n) });
+    await handoffOf(w).run();
+    const { id } = await transactionOf(w, request.id);
+    await withSignedStates(app, w.org, { keys, ids, logger: testLogger(capture) }, (tx, states) =>
+      markFailed(tx, states, createOutbox({ ids, clock, keys }), {
+        orgId: w.org,
+        transactionId: id,
+        userId: w.admin.userId,
+        details: { evidenceRef: 'BANK-NACK-5E3' },
+        at: clock.now(),
+      }),
+    );
+    expect(await transactionOf(w, request.id)).toMatchObject({ status: 'FAILED' });
+
+    // The bank's word at last: refused, the supplier's account closed.
+    clock.advanceBy(STEP);
+    await checksOf(
+      w,
+      answering(w, (found) =>
+        found.kind === 'found'
+          ? {
+              kind: 'found',
+              execution: { ...found.execution, providerStatus: 'Rejected', state: 'FAILED', rejectCode: 'AANI.AC07' },
+            }
+          : found,
+      ),
+    ).run();
+
+    expect(await transactionOf(w, request.id)).toMatchObject({ status: 'FAILED', rejectCode: 'AANI.AC07' });
+    expect((await alertsOf(w, id)).kept.filter(({ action }) => action === 'payment.blocked')).toHaveLength(1);
+    const next = await ask(acting, w, { amount: ALLOWED(7n) });
+    await handoffOf(w).run();
+    // Never handed off: no payment made for it.
+    await expect(transactionOf(w, next.id)).rejects.toThrow('no transaction');
+  });
+
+  it('tells its admins once when the bank rejects it for a block, as the bank first says it (5E3, LP10)', async () => {
+    const { w, acting } = await ready();
+    const request = await ask(acting, w, { amount: ALLOWED() });
+    await handoffOf(w).run();
+    const { id } = await transactionOf(w, request.id);
+    const rejected = answering(w, (found) =>
+      found.kind === 'found'
+        ? {
+            kind: 'found',
+            execution: {
+              ...found.execution,
+              providerStatus: 'Rejected',
+              state: 'UNKNOWN',
+              rejectCode: 'AANI.ScreeningRejected',
+            },
+          }
+        : found,
+    );
+
+    await checksOf(w, rejected).run();
+    clock.advanceBy(STEP);
+    await checksOf(w, rejected).run();
+
+    expect(await transactionOf(w, request.id)).toMatchObject({
+      status: 'UNKNOWN',
+      rejectCode: 'AANI.ScreeningRejected',
+    });
+    const told = await alertsOf(w, id);
+    expect(told.kept.filter(({ action }) => action === 'payment.blocked')).toEqual([
+      {
+        action: 'payment.blocked',
+        details: {
+          block: 'regulatory_block',
+          payeeRef: expect.any(String) as unknown,
+          consentRef: expect.any(String) as unknown,
+        },
+      },
+    ]);
+    expect(told.emailed.filter((kind) => kind === 'payment_blocked')).toEqual(['payment_blocked']);
+  });
+
   it('tells no one of a paid one the bank check later can’t tell from another: settled, nothing to settle (5D)', async () => {
     const { w, acting } = await ready();
     const request = await ask(acting, w, { amount: ALLOWED() });

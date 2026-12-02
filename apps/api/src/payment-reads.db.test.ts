@@ -20,7 +20,7 @@ import {
   paymentsPage,
   settlePayment,
 } from '@agentx/core/modules/outcomes';
-import type { ExecutionLookup, FakeRail } from '@agentx/core/modules/providers';
+import { type ExecutionLookup, type FakeRail, uaeBlockOf } from '@agentx/core/modules/providers';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
 import { SUPPLIER_VERSIONS } from '@agentx/core/modules/suppliers';
 import {
@@ -378,7 +378,7 @@ beforeEach(() => {
     clock,
     logger,
   });
-  reads = createPaymentReads({ database: app, keys, ids, logger });
+  reads = createPaymentReads({ database: app, keys, ids, logger, blockOf: uaeBlockOf });
   marks = createPaymentMarks({
     database: app,
     keys,

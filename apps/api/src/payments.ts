@@ -29,6 +29,7 @@
 // history. Each names the supplier it was handed off to pay by ID and the name
 // those details gave it, and never the payee's reference or the consent.
 import { MOST_PAYMENTS_A_PAGE } from '@agentx/core/modules/outcomes';
+import { PAYMENT_BLOCKS } from '@agentx/core/modules/providers';
 import { FAILURE_PROPOSAL, type FailureProposalRecord, TRANSACTION } from '@agentx/core/modules/transactions';
 import { isUnwritten } from '@agentx/platform/db';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -241,6 +242,12 @@ const PAYMENT_LISTED = z
       .nullable()
       .describe('The payment partner’s own word for where it stands, as it gave it, or null until it has spoken.'),
     rejectCode: z.string().nullable().describe('The reject code the partner gave, as it gave it, or null.'),
+    block: z
+      .enum(PAYMENT_BLOCKS)
+      .nullable()
+      .describe(
+        'What the bank refused it for, by the payment partner’s reading of its reject code: the business’s account (`payer_blocked`), the supplier’s (`payee_blocked`), a compliance check (`regulatory_block`), a block whose side it doesn’t say (`unknown_block`); null for none.',
+      ),
     createdAt: z.iso.datetime().describe('When it was handed off.'),
     changedAt: z.iso.datetime().describe('When it last moved, as its signed record says.'),
     contradicted: z
@@ -336,7 +343,7 @@ const SHOW_SCHEMA = {
 };
 
 /** A payment as a list shows it to the team: never its payee's reference or its consent. */
-const listed = ({ payment, supplierId, supplierName }: PaymentShown) => ({
+const listed = ({ payment, supplierId, supplierName, block = null }: PaymentShown) => ({
   id: payment.transaction.id,
   spendRequestId: payment.spendRequestId,
   status: payment.transaction.status,
@@ -347,6 +354,7 @@ const listed = ({ payment, supplierId, supplierName }: PaymentShown) => ({
   partnerReference: payment.transaction.paymentInstructionRef,
   bankStatus: payment.transaction.providerStatus,
   rejectCode: payment.transaction.rejectCode,
+  block,
   createdAt: payment.transaction.createdAt.toISOString(),
   changedAt: payment.changedAt.toISOString(),
   contradicted: payment.contradicted,

@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import type { AcceptedKey, Scope } from '@agentx/core/modules/agents';
 import type { OrganisationRequest } from '@agentx/core/modules/activity';
 import type { SourceRecord } from '@agentx/core/modules/funding-sources';
+import type { PaymentBlock } from '@agentx/core/modules/providers';
 import type { SpendRequestRecord } from '@agentx/core/modules/spend-requests';
 import type { SupplierShown } from '@agentx/core/modules/suppliers';
 import { money, REASON_CODES, type ReasonCode } from '@agentx/core/shared-kernel';
@@ -178,7 +179,11 @@ interface Stubs {
   mode: Mode;
   supplierName: string;
   /** The payment the agent's read finds (GA1): none until a test hands its request off. */
-  payment?: { readonly id: string; readonly status: 'SUCCEEDED' | 'UNKNOWN' };
+  payment?: {
+    readonly id: string;
+    readonly status: 'SUCCEEDED' | 'UNKNOWN' | 'FAILED';
+    readonly block: PaymentBlock | null;
+  };
   /** The notices the agent's read finds (5B3c): none until a test says it waits for the bank. */
   notices?: readonly ReasonCode[];
   /** Set when a test says its notices couldn't be checked (5B3c). */
@@ -786,15 +791,27 @@ describe('SEC-MCP-03 tool answers are typed, plain and never instructions', () =
     const before = await callTool(app, 'get_spend_request', { id: REQUEST_ID });
     expect(before.structuredContent).toMatchObject({ payment: null });
     expect(before.content[0]?.text).not.toContain('Payment');
-    stubs.payment = { id: PAYMENT_ID, status: 'UNKNOWN' };
+    stubs.payment = { id: PAYMENT_ID, status: 'UNKNOWN', block: null };
     const result = await callTool(app, 'get_spend_request', { id: REQUEST_ID });
     expect(result.structuredContent).toMatchObject({
       status: 'HANDED_OFF',
       payment: { id: PAYMENT_ID, status: 'UNKNOWN' },
     });
-    expect(Object.keys((result.structuredContent as { payment: object }).payment)).toEqual(['id', 'status']);
+    expect(Object.keys((result.structuredContent as { payment: object }).payment)).toEqual(['id', 'status', 'block']);
     expect(
       result.content[0]?.text.startsWith(`Payment ${PAYMENT_ID}: UNKNOWN. Spend request ${REQUEST_ID}: HANDED_OFF`),
+    ).toBe(true);
+  });
+
+  it('5E3 (BR-13, LP10): tells the agent why the bank refused its payment, in the answer and summary', async () => {
+    const { app, stubs } = await server();
+    stubs.payment = { id: PAYMENT_ID, status: 'FAILED', block: 'payee_blocked' };
+    const result = await callTool(app, 'get_spend_request', { id: REQUEST_ID });
+    expect(result.structuredContent).toMatchObject({
+      payment: { id: PAYMENT_ID, status: 'FAILED', block: 'payee_blocked' },
+    });
+    expect(
+      result.content[0]?.text.startsWith(`Payment ${PAYMENT_ID}: FAILED (refused by the bank: payee_blocked).`),
     ).toBe(true);
   });
 

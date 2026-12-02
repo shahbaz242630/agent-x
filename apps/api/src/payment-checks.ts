@@ -89,6 +89,8 @@ import {
 } from '@agentx/core/modules/provider-events';
 import {
   type ExecutionLookup,
+  type PaymentExecution,
+  type PaymentState,
   type FinancialRailAdapter,
   paymentStateOf,
   RailUnavailable,
@@ -119,7 +121,7 @@ import {
   UNKNOWN_AFTER_MS,
   withinTime,
 } from './handoff.ts';
-import { alertAdmins, type PaymentAlert } from './payment-alerts.ts';
+import { alertAdmins, blockDetails, type PaymentAlert } from './payment-alerts.ts';
 import type { RailHealth } from './rail-health.ts';
 import type { VoidTables } from './request-voids.ts';
 
@@ -623,6 +625,34 @@ export function createPaymentChecks({
         return (await move('lose_track', NO_FACTS, 'bank_unmatched')) ?? from;
       };
 
+      /** What its admins are told of a word the bank first says of a payment settled already. */
+      const toldOfSettled = (found: PaymentExecution, state: PaymentState): void => {
+        if (contradicts(from, state)) {
+          log.error('payment_check.contradicts', {
+            transactionId: listed.id,
+            status: from,
+            bank: found.providerStatus,
+          });
+          alerts.push({ alert: 'contradicted', details: { status: from, bank: found.providerStatus } });
+        }
+        // A block found on one settled already (two admins' failed mark among them) is sealed all the same: the
+        // hand-off reads it to send nothing more to that payee or from that account (5E3, BR-13).
+        const block = rail.blockOf(found.rejectCode);
+        if (block !== null) alerts.push({ alert: 'blocked', details: blockDetails(block, locked.instruction) });
+      };
+
+      /** What its admins are told of a word the bank first says of a payment not settled. */
+      const toldAsNew = (found: PaymentExecution, state: PaymentState): void => {
+        // Refused for a block, by the partner's own map (5E3, LP10).
+        const block = rail.blockOf(found.rejectCode);
+        if (block !== null) alerts.push({ alert: 'blocked', details: blockDetails(block, locked.instruction) });
+        // Rejected with no proof the money stayed: reconciliation's (rail map §4).
+        if (state === 'UNKNOWN') {
+          log.error('payment_check.rejected_unproven', { transactionId: listed.id });
+          alerts.push({ alert: 'rejected_unproven', details: { bank: found.providerStatus } });
+        }
+      };
+
       /** Where the bank's word takes it. */
       const movedBy = async (): Promise<TransactionStatus> => {
         if (word.kind === 'not_found') return notFound();
@@ -639,21 +669,10 @@ export function createPaymentChecks({
         if (newly) newBankStatus = found.providerStatus;
         if (isSettled(from)) {
           await noteTransactionFacts(tx, states, key, facts, { actor: ACTOR, details: { via: 'bank_check' } });
-          if (newly && contradicts(from, state)) {
-            log.error('payment_check.contradicts', {
-              transactionId: listed.id,
-              status: from,
-              bank: found.providerStatus,
-            });
-            alerts.push({ alert: 'contradicted', details: { status: from, bank: found.providerStatus } });
-          }
+          if (newly) toldOfSettled(found, state);
           return from;
         }
-        // Rejected with no proof the money stayed: reconciliation's (rail map §4).
-        if (state === 'UNKNOWN' && newly) {
-          log.error('payment_check.rejected_unproven', { transactionId: listed.id });
-          alerts.push({ alert: 'rejected_unproven', details: { bank: found.providerStatus } });
-        }
+        if (newly) toldAsNew(found, state);
         // Its run died before Tx B: both steps here, each in its history (ADR-007 §13).
         const submitted = from === 'SUBMISSION_PENDING' ? await move('submitted', facts, 'bank_check') : null;
         return (await move(AFTER_SUBMITTED[state], facts, 'bank_check')) ?? submitted ?? from;

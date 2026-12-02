@@ -66,6 +66,7 @@ import {
   type SpendRequestsTables,
   type VoidingShown,
 } from '@agentx/core/modules/spend-requests';
+import type { FinancialRailAdapter, PaymentBlock } from '@agentx/core/modules/providers';
 import { supplierOf, suppliersNamed, type SuppliersTables, versionOf } from '@agentx/core/modules/suppliers';
 import { paymentsOfRequests, type PaymentsTables, type TransactionStatus } from '@agentx/core/modules/transactions';
 import type { IdGenerator, ReasonCode } from '@agentx/core/shared-kernel';
@@ -128,7 +129,15 @@ interface Denial {
 interface RequestPayment {
   readonly id: string;
   readonly status: TransactionStatus;
+  /** What the bank refused it for, by the partner's map of its kept reject code (5E3, LP10), else null. */
+  readonly block: PaymentBlock | null;
 }
+
+/** The partner's map of a reject code to a block (5E3): the rail's own, never read here. */
+type BlockOf = FinancialRailAdapter['blockOf'];
+
+/** No partner's map given: no block is known (a read with no rail, as its tests). */
+const NO_BLOCKS: BlockOf = () => null;
 
 export type RequestFound =
   | ({
@@ -300,6 +309,7 @@ async function paymentIn(
   states: SignedStates,
   orgId: string,
   request: SpendRequestRecord,
+  blockOf: BlockOf,
 ): Promise<RequestPayment | null> {
   if (request.status !== 'HANDED_OFF') return null;
   const payment = (await paymentsOfRequests(tx, states, orgId, [request.id])).get(request.id.toLowerCase());
@@ -307,7 +317,7 @@ async function paymentIn(
   // and the evidence read, which judge a request's payment whole, raise it.
   if (payment === undefined) return null;
   if (payment.outcome === 'tampered') throw integrityFailed();
-  return { id: payment.transactionId, status: payment.status };
+  return { id: payment.transactionId, status: payment.status, block: blockOf(payment.rejectCode) };
 }
 
 /** What the agent is told of a denial: a reject alone, never why; a void with its causes. */
@@ -353,11 +363,14 @@ export function createSpendRequestReads({
   keys,
   ids,
   logger,
+  blockOf = NO_BLOCKS,
 }: {
   readonly database: Database<RequestReadTables & PaymentsTables>;
   readonly keys: KeyProvider;
   readonly ids: IdGenerator;
   readonly logger: Logger;
+  /** The partner's map of a reject code to a block (5E3); none given, none known. */
+  readonly blockOf?: BlockOf;
 }): SpendRequestReads {
   const work = createUseCaseWork({ database, keys, ids, logger, Refusal: RequestReadRefused });
   /** Where a request's notices are read, after its answer (bank-approval.ts, 5B3c). */
@@ -442,7 +455,7 @@ export function createSpendRequestReads({
         return {
           outcome: read.outcome,
           shown: read.shown,
-          payment: await paymentIn(tx, states, orgId, request),
+          payment: await paymentIn(tx, states, orgId, request, blockOf),
           ...denial,
         };
       });
@@ -462,7 +475,7 @@ export function createSpendRequestReads({
           outcome: 'found' as const,
           request: read.request,
           endedBecause: toldToAgent(denial),
-          payment: await paymentIn(tx, states, orgId, read.request),
+          payment: await paymentIn(tx, states, orgId, read.request, blockOf),
         };
       });
       return withNotices(noticeReading, orgId, correlationId, found, ({ request }) => request);

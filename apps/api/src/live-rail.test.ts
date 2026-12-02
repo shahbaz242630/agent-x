@@ -11,6 +11,7 @@ import type {
   LinkOutcome,
   PartnerExecutionRef,
   PartnerLinkSession,
+  PaymentBlock,
   RailCapabilities,
   RenewalContext,
   SourceLookup,
@@ -70,6 +71,10 @@ class LiveRail implements FinancialRailAdapter {
   }
   verifyEvent(body: Uint8Array, headers: EventHeaders): Promise<EventCheck> {
     return this.#answer('verifyEvent', body, headers);
+  }
+  blockOf(rejectCode: string | null): PaymentBlock | null {
+    this.#asked.push('blockOf');
+    return rejectCode === 'X.AC07' ? 'payee_blocked' : null;
   }
 
   #answer<T>(name: string, ...given: unknown[]): Promise<T> {
@@ -152,6 +157,7 @@ describe('SEC-OPS-07 the live adapter refuses to move money unless this process 
       { name: 'getExecution', given: [ref] },
       { name: 'verifyEvent', given: [body, headers] },
     ]);
+    expect(guarded.blockOf('X.AC07')).toBe('payee_blocked');
     await expect(guarded.submitApprovedIntent(INTENT)).rejects.toThrow(NotStartedLive);
     expect(rail.asked).not.toContain('submitApprovedIntent');
   });

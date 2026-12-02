@@ -196,6 +196,7 @@ export function handoffWorld({
               'payment_still_unknown',
               'payment_bank_lost',
               'payment_unmatched',
+              'payment_blocked',
             ])
             .orderBy('created_at')
             .orderBy('id')

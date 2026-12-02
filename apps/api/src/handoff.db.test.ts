@@ -31,7 +31,7 @@ import { MANDATE_VERSIONS } from '@agentx/core/modules/mandates';
 import { createOutbox } from '@agentx/core/modules/notifications';
 import { addTradeLicence, ORGANIZATIONS } from '@agentx/core/modules/organizations';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
-import { type FakeRail, type PaymentExecution, RailUnavailable } from '@agentx/core/modules/providers';
+import { type FakeRail, type PaymentExecution, RailUnavailable, uaeBlockOf } from '@agentx/core/modules/providers';
 import {
   APPROVAL_HORIZON_MS,
   approveRequest,
@@ -94,7 +94,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } fro
 
 import { createAnchorCheck } from './anchor-check.ts';
 import type { Gate } from './fair-lanes.ts';
-import { createHandoff, HEARTBEAT_STALE_MS, QUEUE_STALE_MS, handoffDatabaseGate } from './handoff.ts';
+import { BLOCK_HOLD_MS, createHandoff, HEARTBEAT_STALE_MS, QUEUE_STALE_MS, handoffDatabaseGate } from './handoff.ts';
 import {
   ALLOWED,
   handoffWorld,
@@ -107,6 +107,7 @@ import { heartbeatChecks } from './health.ts';
 import { createHoldingsCheck } from './holdings-check.ts';
 import { createMandateRegistry, type MandateRegistry } from './mandate-registry.ts';
 import { AED, keys, OPERATOR, type World } from './mandate-world.helper.test.ts';
+import { alertAdmins, blockDetails } from './payment-alerts.ts';
 import { createRailHealth } from './rail-health.ts';
 import { createRemittances } from './remittances.ts';
 import { authorityOf, createRequestVoids } from './request-voids.ts';
@@ -464,6 +465,187 @@ describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-0
     await job.run();
     expect(await statusOf(w, request.id)).toBe('HANDED_OFF');
     expect(submitted()).toBe(1);
+  });
+
+  /** Past a block's day, as the hold reads it: from when the refusal was sealed (Postgres's clock), a little after the test's start. */
+  const PAST_THE_HOLD = BLOCK_HOLD_MS + 60_000;
+
+  /** A rail whose first hand-off the bank refuses with this code, the rest as the fake answers them (5E3). */
+  function refusedFirst(w: World, code: string): { rail: FakeRail; submitted: () => number } {
+    let submitted = 0;
+    return {
+      rail: {
+        ...w.rail,
+        submitApprovedIntent: (intent) => {
+          submitted += 1;
+          return submitted === 1 ? Promise.resolve({ kind: 'refused', code }) : w.rail.submitApprovedIntent(intent);
+        },
+      },
+      submitted: () => submitted,
+    };
+  }
+
+  it('never hands off to a payee the bank blocked: the next to it waits, never sent, its money held (5E3, BR-13)', async () => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = refusedFirst(w, 'AANI.AC07');
+    const job = handoffOf(w, rail);
+    const first = await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    expect(await paymentOf(w, first.id)).toMatchObject({ transaction: { status: 'FAILED', rejectCode: 'AANI.AC07' } });
+
+    const second = await ask(acting, w, { amount: SMALL(7n) });
+    await job.run();
+    clock.advanceBy(BLOCK_HOLD_MS * 2);
+    await job.run();
+
+    // Not a hold that runs out: it waits for the supplier's new details (a new payee reference has no refusal).
+    expect(await statusOf(w, second.id)).toBe('APPROVED');
+    expect(submitted()).toBe(1);
+    expect(lines('handoff.waiting')).toEqual([expect.objectContaining({ requestId: second.id, why: 'payee_blocked' })]);
+    expect(await holdingsOf(w, second.id)).toEqual({ reservation: 'HELD', released: false });
+  });
+
+  it.each([
+    ['the business’s own account', 'Consent.AccountTemporarilyBlocked', 'payer_blocked'],
+    ['an account the bank didn’t say whose', 'AANI.AC06', 'payee_blocked'],
+  ])('holds a day after the bank blocked %s, then lets one try (5E3, BR-13)', async (_, code, why) => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = refusedFirst(w, code);
+    const job = handoffOf(w, rail);
+    await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    const second = await ask(acting, w, { amount: SMALL(7n) });
+
+    await job.run();
+    expect(await statusOf(w, second.id)).toBe('APPROVED');
+    expect(lines('handoff.waiting')).toEqual([expect.objectContaining({ requestId: second.id, why })]);
+
+    clock.advanceBy(PAST_THE_HOLD);
+    await job.run();
+    expect(await statusOf(w, second.id)).toBe('HANDED_OFF');
+    expect(submitted()).toBe(2);
+  });
+
+  /**
+   * The bank's later word on a payment whose answer was lost, as the bank check records it: rejected with this code,
+   * kept beside its UNKNOWN, and its block sealed for its admins (payment-checks.ts).
+   */
+  const rejectedLater = async (w: World, requestId: string, rejectCode: string) => {
+    const id = await transactionIdOf(w, requestId);
+    const payment = await paymentOf(w, requestId);
+    if (!('transaction' in payment) || typeof payment.instruction === 'string') throw new Error('no payment');
+    const block = uaeBlockOf(rejectCode);
+    await withSignedStates(app, w.org, quiet(), async (tx, states) => {
+      await noteTransactionFacts(
+        tx,
+        states,
+        { orgId: w.org, id },
+        { providerStatus: 'Rejected', paymentInstructionRef: null, rejectCode, providerChangedAt: null },
+        { actor: { type: 'system', id: 'api' }, details: { via: 'test' } },
+      );
+      if (block === null) return;
+      await alertAdmins(
+        tx,
+        { keys, ids, outbox: createOutbox({ ids, clock, keys }) },
+        { orgId: w.org, transactionId: id, alert: 'blocked', details: blockDetails(block, payment.instruction) },
+      );
+    });
+  };
+
+  /** A rail whose first hand-off's answer is lost (UNKNOWN), its second refused with this code if any, the rest the fake's. */
+  function lostThen(w: World, second?: string): { rail: FakeRail; submitted: () => number } {
+    let submitted = 0;
+    return {
+      rail: {
+        ...w.rail,
+        submitApprovedIntent: (intent) => {
+          submitted += 1;
+          if (submitted === 1) return Promise.reject(new RailUnavailable());
+          if (submitted === 2 && second !== undefined) return Promise.resolve({ kind: 'refused', code: second });
+          return w.rail.submitApprovedIntent(intent);
+        },
+      },
+      submitted: () => submitted,
+    };
+  }
+
+  it.each([
+    ['a payment to it still at the bank', undefined],
+    ['a newer refusal for another reason', 'AANI.AM04'],
+  ])('never lets %s hide a payee block the bank gave an older one (5E3, BR-13)', async (_, second) => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = lostThen(w, second);
+    const job = handoffOf(w, rail);
+    const older = await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    await ask(acting, w, { amount: SMALL(7n) });
+    await job.run();
+    expect(submitted()).toBe(2);
+    // The bank check finds the older one's word at last: refused, the supplier's account closed.
+    await rejectedLater(w, older.id, 'AANI.AC07');
+
+    const third = await ask(acting, w, { amount: SMALL(9n) });
+    await job.run();
+
+    expect(await statusOf(w, third.id)).toBe('APPROVED');
+    expect(submitted()).toBe(2);
+    expect(lines('handoff.waiting')).toEqual([expect.objectContaining({ requestId: third.id, why: 'payee_blocked' })]);
+  });
+
+  it('never counts a lost answer from before the block as the one trying: the day over, one goes (5E3, BR-13)', async () => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = lostThen(w, 'Consent.AccountTemporarilyBlocked');
+    const job = handoffOf(w, rail);
+    const lost = await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    await ask(acting, w, { amount: SMALL(7n) });
+    await job.run();
+    expect(await paymentOf(w, lost.id)).toMatchObject({ transaction: { status: 'UNKNOWN', rejectCode: null } });
+    const third = await ask(acting, w, { amount: SMALL(9n) });
+    await job.run();
+    expect(await statusOf(w, third.id)).toBe('APPROVED');
+
+    clock.advanceBy(PAST_THE_HOLD);
+    await job.run();
+
+    expect(await statusOf(w, third.id)).toBe('HANDED_OFF');
+    expect(submitted()).toBe(3);
+  });
+
+  it('lets one try once the day is over, the rest waiting while it is under way (5E3, BR-13)', async () => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = refusedFirst(w, 'Consent.AccountTemporarilyBlocked');
+    const job = handoffOf(w, rail);
+    await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    const waiting = [await ask(acting, w, { amount: SMALL(7n) }), await ask(acting, w, { amount: SMALL(9n) })];
+    await job.run();
+    expect(submitted()).toBe(1);
+
+    clock.advanceBy(PAST_THE_HOLD);
+    await job.run();
+    await job.run();
+
+    const statuses = await Promise.all(waiting.map(({ id }) => statusOf(w, id)));
+    expect(statuses.toSorted()).toEqual(['APPROVED', 'HANDED_OFF']);
+    expect(submitted()).toBe(2);
+  });
+
+  it.each([
+    ['a compliance check, about that one payment', 'AANI.ScreeningRejected'],
+    ['a plain failure', 'AANI.AM04'],
+  ])('holds nothing after a refusal for %s (5E3)', async (_, code) => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = refusedFirst(w, code);
+    const job = handoffOf(w, rail);
+    await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    const second = await ask(acting, w, { amount: SMALL(7n) });
+
+    await job.run();
+
+    expect(await statusOf(w, second.id)).toBe('HANDED_OFF');
+    expect(submitted()).toBe(2);
   });
 
   /** A rail with no idempotency key (5D, Spare's), whose first hand-off's answer is lost: UNKNOWN, no partner reference. */
@@ -2295,6 +2477,36 @@ describe('the answer believed only about this payment, never undoing the bank’
         why: 'not_this_payment',
       }),
     ]);
+  });
+
+  it('tells its admins once when the bank refuses it for a block, by the partner’s map (5E3, LP10)', async () => {
+    const { w, acting } = await ready();
+    const blocked = await ask(acting, w, { amount: ALLOWED() });
+    const rail: FakeRail = {
+      ...w.rail,
+      submitApprovedIntent: () => Promise.resolve({ kind: 'refused', code: 'AANI.AC07' }),
+    };
+
+    await handoffOf(w, rail).run();
+
+    // FAILED on its code as any refusal, never sent again; the block said once.
+    expect(await paymentOf(w, blocked.id)).toMatchObject({
+      transaction: { status: 'FAILED', rejectCode: 'AANI.AC07' },
+    });
+    expect(await holdingsOf(w, blocked.id)).toEqual(HOLDS_AFTER.FAILED);
+    expect(await alertsOf(w, await transactionIdOf(w, blocked.id))).toEqual({
+      kept: [
+        {
+          action: 'payment.blocked',
+          details: {
+            block: 'payee_blocked',
+            payeeRef: expect.any(String) as unknown,
+            consentRef: expect.any(String) as unknown,
+          },
+        },
+      ],
+      emailed: ['payment_blocked'],
+    });
   });
 
   it('leaves a payment the bank check found under way as it found it, when a refusal comes late: said, never FAILED', async () => {

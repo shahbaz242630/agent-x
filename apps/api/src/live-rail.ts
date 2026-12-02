@@ -41,5 +41,6 @@ export function liveOnly(rail: FinancialRailAdapter, logger: Logger): FinancialR
     },
     getExecution: (ref) => rail.getExecution(ref),
     verifyEvent: (body, headers) => rail.verifyEvent(body, headers),
+    blockOf: (rejectCode) => rail.blockOf(rejectCode),
   };
 }

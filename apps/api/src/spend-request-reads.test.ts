@@ -295,7 +295,7 @@ describe('GET /v1/spend-requests/{id}: one in full (Phase 3 B3)', () => {
 
   it('shows one handed off with its payment: its ID and status, for the payment’s own page (S212 G2)', async () => {
     const handedOff = { ...SHOWN, request: { ...SHOWN.request, status: 'HANDED_OFF' as const }, expiresAt: null };
-    const payment = { id: PAYMENT_ID, status: 'SUCCEEDED' as const };
+    const payment = { id: PAYMENT_ID, status: 'SUCCEEDED' as const, block: null };
     const { app } = await withReads({
       found: { outcome: 'found', shown: handedOff, payment, rejection: null, voiding: null, notices: [] },
     });
@@ -356,7 +356,7 @@ describe('GET /v1/agent/spend-requests/{id}: the agent reads its own (Phase 3 B4
           outcome: 'found',
           request: handedOff,
           endedBecause: null,
-          payment: { id: PAYMENT_ID, status },
+          payment: { id: PAYMENT_ID, status, block: null },
           notices: [],
         },
       });
@@ -364,10 +364,26 @@ describe('GET /v1/agent/spend-requests/{id}: the agent reads its own (Phase 3 B4
 
       expect(reply.statusCode).toBe(200);
       expect(reply.json()).toMatchObject({ status: 'HANDED_OFF', payment: { id: PAYMENT_ID, status } });
-      // The two fields people see, nothing more: no partner reference, payee or amount of the payment's own.
-      expect(Object.keys(reply.json<{ payment: object }>().payment)).toEqual(['id', 'status']);
+      // The fields people see, nothing more: no partner reference, payee or amount of the payment's own.
+      expect(Object.keys(reply.json<{ payment: object }>().payment)).toEqual(['id', 'status', 'block']);
     },
   );
+
+  it('tells the agent why the bank refused its payment, where it did for a block (5E3, LP10)', async () => {
+    const { app } = await withReads({
+      own: {
+        outcome: 'found',
+        request: { ...WAITING, status: 'HANDED_OFF' as const },
+        endedBecause: null,
+        payment: { id: PAYMENT_ID, status: 'FAILED', block: 'payee_blocked' },
+        notices: [],
+      },
+    });
+    const reply = await app.inject(asAgent());
+
+    expect(reply.statusCode).toBe(200);
+    expect(reply.json()).toMatchObject({ payment: { id: PAYMENT_ID, status: 'FAILED', block: 'payee_blocked' } });
+  });
 
   it('tells the agent one waits for its business’s bank to approve the supplier, its reasons as decided (5B3c)', async () => {
     const { app } = await withReads({

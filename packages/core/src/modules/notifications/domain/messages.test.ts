@@ -637,6 +637,20 @@ describe('a notice’s email (B5-1b)', () => {
       expect(told.text).not.toMatch(/our team|Agent X support/);
       expect(told.text).toContain(`Payment: ${payment}`);
     });
+
+    it('tells every admin of a payment the bank refused for a block, with what to do: never "keeps checking" (0128, 5E3)', () => {
+      const told = messageFor(
+        { ...remittanceNotice, kind: 'payment_blocked', recipientUserId: NOTICE.recipientUserId },
+        'a@example.test',
+      );
+
+      expect(isAboutAPayment('payment_blocked')).toBe(true);
+      expect(told.subject).toBe('Agent X: the bank refused a payment for a block');
+      expect(told.text).toContain('Agent X never sends it again');
+      expect(told.text).toContain('suspend the supplier or ask them for new bank details');
+      expect(told.text).not.toContain('Agent X keeps checking it');
+      expect(told.text).toContain(`Payment: ${payment}`);
+    });
   });
 
   describe('E2-1 a change to a supplier (0033)', () => {

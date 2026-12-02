@@ -303,10 +303,22 @@ export type PaymentCheck =
   | {
       readonly outcome: 'found';
       readonly status: TransactionStatus;
+      /** The partner's reject code as its signed state keeps it, or null: whose block, the partner's map says (5E3). */
+      readonly rejectCode: string | null;
       readonly transactionId: string;
       readonly eventId: string;
     }
   | { readonly outcome: 'tampered' };
+
+/** A payment found whole, as its transaction's signed state holds it. */
+const foundPayment = (
+  transactionId: string,
+  fields: Parameters<typeof transactionFrom>[1],
+  eventId: string,
+): PaymentCheck => {
+  const { status, rejectCode } = transactionFrom(transactionId, fields);
+  return { outcome: 'found', status, rejectCode, transactionId: transactionId.toLowerCase(), eventId };
+};
 
 /**
  * The payments of the requests named (at most 500), by request ID in lower
@@ -359,12 +371,7 @@ export async function paymentsOfRequests(
     payments.set(
       requestId.toLowerCase(),
       whole && transactionId !== null
-        ? {
-            outcome: 'found',
-            status: transactionFrom(transactionId, transaction.fields).status,
-            transactionId: transactionId.toLowerCase(),
-            eventId: transaction.eventId,
-          }
+        ? foundPayment(transactionId, transaction.fields, transaction.eventId)
         : { outcome: 'tampered' },
     );
   }
@@ -403,6 +410,47 @@ export async function consentInFlight(
       row.or([
         row('t.status', '=', 'SUBMISSION_PENDING'),
         row.and([row('t.status', '=', 'UNKNOWN'), row('t.payment_instruction_ref', 'is', null)]),
+      ]),
+    )
+    .limit(1)
+    .executeTakeFirst();
+  if (found === undefined) return false;
+  await states.verifiedStates(tx, TRANSACTIONS, orgId, [found.id]);
+  return true;
+}
+
+/**
+ * Whether one of the organisation's payments to this payee, or on this consent, handed off after `since`, is still
+ * under way (SUBMISSION_PENDING, SUBMITTED, PROCESSING, or UNKNOWN with no reject code: a lost answer) (Phase 5 slice
+ * 5E3): the one that tries after a block's day, while the rest wait. One found is under way whatever its signed state
+ * says, held to it for the alarm alone, as consentInFlight's. Found by 0129's indexes and 0063's `transactions_under_way`.
+ */
+export async function underWaySince(
+  tx: Transaction<PaymentsTables & AuditTables>,
+  states: SignedStates,
+  orgId: string,
+  to: { readonly beneficiaryRef: string } | { readonly consentId: string },
+  since: Date,
+): Promise<boolean> {
+  const [column, value] =
+    'beneficiaryRef' in to
+      ? (['i.beneficiary_ref', to.beneficiaryRef] as const)
+      : (['i.account_consent_id', to.consentId] as const);
+  const found = await tx
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- its ID alone, then read through its signed state
+    .selectFrom(`${TRANSACTIONS.table} as t`)
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- the same: its payee or consent alone to choose it
+    .innerJoin(`${INSTRUCTIONS.table} as i`, (join) =>
+      join.onRef('i.org_id', '=', 't.org_id').onRef('i.id', '=', 't.instruction_id'),
+    )
+    .select('t.id')
+    .where('t.org_id', '=', orgId)
+    .where(column, '=', value)
+    .where('i.created_at', '>', since)
+    .where((row) =>
+      row.or([
+        row('t.status', 'in', ['SUBMISSION_PENDING', 'SUBMITTED', 'PROCESSING']),
+        row.and([row('t.status', '=', 'UNKNOWN'), row('t.reject_code', 'is', null)]),
       ]),
     )
     .limit(1)

@@ -34,6 +34,7 @@ import {
   type PayeeDetails,
   type SourceSummary,
 } from '../../domain/rail.ts';
+import { uaeBlockOf } from '../../domain/uae-reject-codes.ts';
 import { createSpareEvents, SPARE_PARTNER } from './spare-events.ts';
 import { createSpareHttp, type SpareFetch } from './spare-http.ts';
 import { createSpareLinks, type SpareConsentTerms, type SparePayee } from './spare-links.ts';
@@ -161,5 +162,7 @@ export function createSpareRail(options: SpareRailOptions): SpareRail {
     submitApprovedIntent: (intent) => payments.submit(intent),
     getExecution: (ref) => payments.lookup(ref),
     verifyEvent: (body, headers) => events.verify(body, headers),
+    // Spare passes the bank's codes through as given (research §4): the standard's map (SPR-13 to confirm).
+    blockOf: uaeBlockOf,
   };
 }

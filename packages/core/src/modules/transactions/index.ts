@@ -27,5 +27,6 @@ export {
   transactionFrom,
   transactionOf,
   type TransactionRecord,
+  underWaySince,
 } from './infrastructure/transactions.ts';
 export type { PaymentsTables, TransactionsTables } from './infrastructure/tables.ts';

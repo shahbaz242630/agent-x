@@ -56,6 +56,12 @@ function Facts({ payment }: { readonly payment: PaymentDetails }) {
       <Maybe label={t('payments.partnerReference')} value={payment.partnerReference} />
       <Maybe label={t('payments.bankStatus')} value={payment.bankStatus} />
       <Maybe label={t('payments.rejectCode')} value={payment.rejectCode} />
+      {payment.block !== null && (
+        <>
+          <dt>{t('payments.blockLabel')}</dt>
+          <dd>{t(`payments.block.${payment.block}`)}</dd>
+        </>
+      )}
       <dt>{t('payments.handedOff')}</dt>
       <dd>{timeText(payment.createdAt)}</dd>
       <dt>{t('request.changed')}</dt>

@@ -47,6 +47,7 @@ import {
   type PaymentsAsked,
   paymentsPage,
 } from '@agentx/core/modules/outcomes';
+import type { FinancialRailAdapter, PaymentBlock } from '@agentx/core/modules/providers';
 import { SUPPLIER_VERSIONS, type SuppliersTables, versionOf, versionsNamed } from '@agentx/core/modules/suppliers';
 import { caseReferencesOf } from './payment-case-references.ts';
 import {
@@ -91,6 +92,8 @@ export interface PaymentShown {
   readonly payment: PaymentRecord;
   readonly supplierId: string;
   readonly supplierName: string;
+  /** The block the bank refused it for, by the partner's own map of its kept reject code (5E3, LP10), else null. */
+  readonly block?: PaymentBlock | null;
 }
 
 export type PaymentsListed =
@@ -358,13 +361,20 @@ export function createPaymentReads({
   keys,
   ids,
   logger,
+  blockOf = () => null,
 }: {
   readonly database: Database<PaymentReadTables>;
   readonly keys: KeyProvider;
   readonly ids: IdGenerator;
   readonly logger: Logger;
+  /** The partner's map of a reject code to a block (5E3): the rail's own, never read here; none given, none known. */
+  readonly blockOf?: FinancialRailAdapter['blockOf'];
 }): PaymentReads {
   const work = createUseCaseWork({ database, keys, ids, logger, Refusal: PaymentReadRefused });
+  const withBlock = (shown: PaymentShown): PaymentShown => ({
+    ...shown,
+    block: blockOf(shown.payment.transaction.rejectCode),
+  });
 
   return {
     async list(orgId, page, which, correlationId) {
@@ -384,7 +394,7 @@ export function createPaymentReads({
           .filter((payment) => !stuck(payment))
           .map((payment) => {
             const version = pointedTo(named.versions, payment.supplierVersionId);
-            return { payment, supplierId: version.supplierId, supplierName: version.displayName };
+            return withBlock({ payment, supplierId: version.supplierId, supplierName: version.displayName });
           }),
         next: listed.next,
         unchecked: [...listed.unchecked, ...listed.items.filter(stuck).map(({ transaction }) => transaction.id)],
@@ -401,7 +411,7 @@ export function createPaymentReads({
         const history = await historyIn(tx, states, orgId, [ids.instructionId, ids.transactionId, ...read.proposalIds]);
         return {
           outcome: 'found' as const,
-          shown: read.shown,
+          shown: withBlock(read.shown),
           markFailed: read.markFailed,
           caseRefs: read.caseRefs,
           timeline: timelineOf(history.events, ids),
