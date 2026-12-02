@@ -466,6 +466,9 @@ describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-0
     expect(submitted()).toBe(1);
   });
 
+  /** Past a block's day, as the hold reads it: from when the refusal was sealed (Postgres's clock), a little after the test's start. */
+  const PAST_THE_HOLD = BLOCK_HOLD_MS + 60_000;
+
   /** A rail whose first hand-off the bank refuses with this code, the rest as the fake answers them (5E3). */
   function refusedFirst(w: World, code: string): { rail: FakeRail; submitted: () => number } {
     let submitted = 0;
@@ -516,9 +519,82 @@ describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-0
     expect(await statusOf(w, second.id)).toBe('APPROVED');
     expect(lines('handoff.waiting')).toEqual([expect.objectContaining({ requestId: second.id, why })]);
 
-    clock.advanceBy(BLOCK_HOLD_MS);
+    clock.advanceBy(PAST_THE_HOLD);
     await job.run();
     expect(await statusOf(w, second.id)).toBe('HANDED_OFF');
+    expect(submitted()).toBe(2);
+  });
+
+  /** The bank's later word on a payment whose answer was lost: rejected with this code, kept beside its UNKNOWN. */
+  const rejectedLater = async (w: World, requestId: string, rejectCode: string) => {
+    const id = await transactionIdOf(w, requestId);
+    await withSignedStates(app, w.org, quiet(), (tx, states) =>
+      noteTransactionFacts(
+        tx,
+        states,
+        { orgId: w.org, id },
+        { providerStatus: 'Rejected', paymentInstructionRef: null, rejectCode, providerChangedAt: null },
+        { actor: { type: 'system', id: 'api' }, details: { via: 'test' } },
+      ),
+    );
+  };
+
+  /** A rail whose first hand-off's answer is lost (UNKNOWN), its second refused with this code if any, the rest the fake's. */
+  function lostThen(w: World, second?: string): { rail: FakeRail; submitted: () => number } {
+    let submitted = 0;
+    return {
+      rail: {
+        ...w.rail,
+        submitApprovedIntent: (intent) => {
+          submitted += 1;
+          if (submitted === 1) return Promise.reject(new RailUnavailable());
+          if (submitted === 2 && second !== undefined) return Promise.resolve({ kind: 'refused', code: second });
+          return w.rail.submitApprovedIntent(intent);
+        },
+      },
+      submitted: () => submitted,
+    };
+  }
+
+  it.each([
+    ['a payment to it still at the bank', undefined],
+    ['a newer refusal for another reason', 'AANI.AM04'],
+  ])('never lets %s hide a payee block the bank gave an older one (5E3, BR-13)', async (_, second) => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = lostThen(w, second);
+    const job = handoffOf(w, rail);
+    const older = await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    await ask(acting, w, { amount: SMALL(7n) });
+    await job.run();
+    expect(submitted()).toBe(2);
+    // The bank check finds the older one's word at last: refused, the supplier's account closed.
+    await rejectedLater(w, older.id, 'AANI.AC07');
+
+    const third = await ask(acting, w, { amount: SMALL(9n) });
+    await job.run();
+
+    expect(await statusOf(w, third.id)).toBe('APPROVED');
+    expect(submitted()).toBe(2);
+    expect(lines('handoff.waiting')).toEqual([expect.objectContaining({ requestId: third.id, why: 'payee_blocked' })]);
+  });
+
+  it('lets one try once the day is over, the rest waiting while it is under way (5E3, BR-13)', async () => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = refusedFirst(w, 'Consent.AccountTemporarilyBlocked');
+    const job = handoffOf(w, rail);
+    await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    const waiting = [await ask(acting, w, { amount: SMALL(7n) }), await ask(acting, w, { amount: SMALL(9n) })];
+    await job.run();
+    expect(submitted()).toBe(1);
+
+    clock.advanceBy(PAST_THE_HOLD);
+    await job.run();
+    await job.run();
+
+    const statuses = await Promise.all(waiting.map(({ id }) => statusOf(w, id)));
+    expect(statuses.toSorted()).toEqual(['APPROVED', 'HANDED_OFF']);
     expect(submitted()).toBe(2);
   });
 

@@ -409,28 +409,52 @@ export async function consentInFlight(
   return true;
 }
 
-/** The bank's refusal of a payment: its reject code, and when the bank said it (or the payment was made, if it didn't say). */
-export interface Refusal {
-  readonly rejectCode: string;
-  readonly at: Date;
+/** How many payments since the last one paid a block read takes: past it, the read says so and the caller holds. */
+export const MOST_SINCE_PAID = 50;
+
+/** One of the organisation's payments since its last one paid, as its signed state holds it. */
+export interface SincePaid {
+  readonly status: TransactionStatus;
+  readonly rejectCode: string | null;
+  /** When its newest signed event was sealed (Postgres's clock): for a refusal, when Agent X recorded it, never the bank's time. */
+  readonly recordedAt: Date;
+  /** When it was handed off. */
+  readonly createdAt: Date;
 }
 
 /**
- * The bank's refusal of the organisation's newest payment to this payee, or on this consent, or null where the newest
- * wasn't refused (Phase 5 slice 5E3, LP10, BR-13): FAILED or UNKNOWN with a reject code, as its signed state holds it.
- * The hand-off asks the partner's map whether it was refused for a block, and sends nothing to a payee or from an
- * account the bank blocked. Only the newest counts: one paid since says the block is over. Found by 0129's indexes,
- * newest first; the one row then read through its signed state, so one changed past the app raises its alarm and
- * throws (the hand-off leaves the request for its next run).
+ * The organisation's payments to this payee, or on this consent, handed off after the newest one there paid (all, if
+ * none paid), oldest first, each read through its signed state (Phase 5 slice 5E3, LP10, BR-13): what the hand-off's
+ * block check reads, so a payment still at the bank, or a newer refusal for another reason, never hides a block (only a
+ * payment paid since says it is over). `too_many` past MOST_SINCE_PAID: the caller holds rather than guess. Found by
+ * 0129's indexes. One changed past the app raises its alarm and throws (the hand-off leaves the request for its next run).
  */
-export async function newestRefusal(
+export async function paymentsSincePaid(
   tx: Transaction<PaymentsTables & AuditTables>,
   states: SignedStates,
   orgId: string,
   to: { readonly beneficiaryRef: string } | { readonly consentId: string },
-): Promise<Refusal | null> {
-  const newest = await tx
-    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- its payment's ID alone, then read through its signed state
+): Promise<readonly SincePaid[] | 'too_many'> {
+  const [column, value] =
+    'beneficiaryRef' in to
+      ? (['i.beneficiary_ref', to.beneficiaryRef] as const)
+      : (['i.account_consent_id', to.consentId] as const);
+  const paid = await tx
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- a time alone, to start from; each row since is read through its signed state
+    .selectFrom(`${INSTRUCTIONS.table} as i`)
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- the same: its status to choose it
+    .innerJoin(`${TRANSACTIONS.table} as t`, (join) =>
+      join.onRef('t.org_id', '=', 'i.org_id').onRef('t.instruction_id', '=', 'i.id'),
+    )
+    .select('i.created_at')
+    .where('i.org_id', '=', orgId)
+    .where(column, '=', value)
+    .where('t.status', '=', 'SUCCEEDED')
+    .orderBy('i.created_at', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  const since = await tx
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- their IDs alone, each then read through its signed state
     .selectFrom(`${INSTRUCTIONS.table} as i`)
     // eslint-disable-next-line agentx/authority-tables-through-signed-state -- the same: the ID alone
     .innerJoin(`${TRANSACTIONS.table} as t`, (join) =>
@@ -438,21 +462,25 @@ export async function newestRefusal(
     )
     .select('t.id')
     .where('i.org_id', '=', orgId)
-    .where((row) =>
-      'beneficiaryRef' in to
-        ? row('i.beneficiary_ref', '=', to.beneficiaryRef)
-        : row('i.account_consent_id', '=', to.consentId),
-    )
-    .orderBy('i.created_at', 'desc')
-    .orderBy('i.id', 'desc')
-    .limit(1)
-    .executeTakeFirst();
-  if (newest === undefined) return null;
-  const check = (await states.verifiedStates(tx, TRANSACTIONS, orgId, [newest.id])).get(newest.id.toLowerCase());
-  if (check?.outcome !== 'verified') throw new Error(`A payment's signed state can't be believed: ${newest.id}`);
-  const payment = transactionFrom(newest.id, check.fields);
-  if ((payment.status !== 'FAILED' && payment.status !== 'UNKNOWN') || payment.rejectCode === null) return null;
-  return { rejectCode: payment.rejectCode, at: payment.providerChangedAt ?? payment.createdAt };
+    .where(column, '=', value)
+    .$if(paid !== undefined, (query) => query.where('i.created_at', '>', paid?.created_at ?? new Date(0)))
+    .orderBy('i.created_at', 'asc')
+    .orderBy('i.id', 'asc')
+    .limit(MOST_SINCE_PAID + 1)
+    .execute();
+  if (since.length > MOST_SINCE_PAID) return 'too_many';
+  const checks = await states.verifiedStates(
+    tx,
+    TRANSACTIONS,
+    orgId,
+    since.map(({ id }) => id),
+  );
+  return since.map(({ id }) => {
+    const check = checks.get(id.toLowerCase());
+    if (check?.outcome !== 'verified') throw new Error(`A payment's signed state can't be believed: ${id}`);
+    const { status, rejectCode, createdAt } = transactionFrom(id, check.fields);
+    return { status, rejectCode, recordedAt: check.recordedAt, createdAt };
+  });
 }
 
 /**

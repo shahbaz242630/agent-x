@@ -124,6 +124,7 @@ import { handoffPauseOf, type PlatformControlsTables } from '@agentx/core/module
 import {
   type ApprovedPaymentIntent,
   type FinancialRailAdapter,
+  type PaymentBlock,
   type PaymentExecution,
   payeeCovered,
   paymentStateOf,
@@ -142,9 +143,10 @@ import {
 import { versionOf } from '@agentx/core/modules/suppliers';
 import {
   consentInFlight,
+  isSettled,
   moveTransaction,
-  newestRefusal,
-  type Refusal,
+  paymentsSincePaid,
+  type SincePaid,
   openTransaction,
   TRANSACTIONS,
   transactionDueAfter,
@@ -263,14 +265,17 @@ const ROUTE = { route: 'push', reason: 'mandate_source_push_rail' } as const;
 type Blocked = 'payee_blocked' | 'payer_blocked';
 
 /**
- * How long a payment from an account the bank blocked, or to a payee it blocked without saying whose account, waits
- * after that refusal before one may try again (5E3): a day, as a business sorts it with its bank; never the payee's own
- * block, which waits for new details.
+ * How long a payment from an account the bank blocked, or after a block whose side it didn't say, waits from when
+ * Agent X recorded that refusal before one may try again (5E3): a day, as a business sorts it with its bank; never the
+ * payee's own block, which waits for new details.
  */
 export const BLOCK_HOLD_MS = 24 * 60 * 60_000;
 
 /** The lock that keeps one payment in flight on a consent, for a partner with no idempotency key (5D): Tx A's alone. */
 const CONSENT_LOCK = 'handoff-consent';
+
+/** The lock a payee's block check reads under (5E3), taken after its consent's: Tx A's alone. */
+const PAYEE_LOCK = 'handoff-payee';
 
 /** The API, as the hand-off's actor in the signed events. */
 const ACTOR = { type: 'system', id: 'api' } as const;
@@ -763,26 +768,51 @@ export function createHandoff({
 
   /**
    * Whether the partner blocked this payment's payee or account (5E3, LP10, BR-13: a blocked customer or payee is never
-   * handed off), by the bank's refusal of the organisation's newest payment to the payee, and on the consent, read by
-   * the partner's own map (`blockOf`): the payee's account blocked waits until the supplier's details change (a new
-   * payee reference has no refusals); the business's own account, or a block whose side the bank didn't say, waits
-   * BLOCK_HOLD_MS from that refusal, then one may try (the bank refuses it again with proof if still blocked, and the
-   * wait starts over). A compliance refusal is about its one payment: nothing waits on it. Read before the head (12):
-   * the payments' rows at 10, as 5D's guard.
+   * handed off), read from the organisation's payments to the payee, and on the consent, since the newest one there
+   * paid (paymentsSincePaid), each refusal by the partner's own map (`blockOf`):
+   * - the supplier's account blocked: waits until a payment to it is paid (none can be until its details change: a new
+   *   payee reference starts with no refusals)
+   * - the business's own account, or a block whose side the bank didn't say (on either): waits BLOCK_HOLD_MS from when
+   *   Agent X recorded that refusal, then one may try; while that one is under way the rest wait, so a still-blocked
+   *   account is tried once a day, never by every request at once
+   * - a compliance refusal is about its one payment: nothing waits on it.
+   * A payment still at the bank, or a newer refusal for another reason, never hides a block. The consent's and the
+   * payee's own locks first, in that order, Tx A's alone, before the payments' rows (10) and the head (12): two
+   * hand-offs on either read in turn, the second after the first commits. Past MOST_SINCE_PAID it holds, never guesses.
    */
   const blockedBy = async (
     tx: HandoffTx,
     states: SignedStates,
     { orgId, consentId, beneficiaryRef }: { orgId: string; consentId: string; beneficiaryRef: string },
   ): Promise<Blocked | undefined> => {
-    const held = (refusal: Refusal | null) =>
-      refusal !== null && clock.now().getTime() - refusal.at.getTime() < BLOCK_HOLD_MS;
-    const toPayee = await newestRefusal(tx, states, orgId, { beneficiaryRef });
-    const payeeBlock = rail.blockOf(toPayee?.rejectCode ?? null);
-    if (payeeBlock === 'payee_blocked' || (payeeBlock === 'unknown_block' && held(toPayee))) return 'payee_blocked';
-    const onConsent = await newestRefusal(tx, states, orgId, { consentId });
-    if (rail.blockOf(onConsent?.rejectCode ?? null) === 'payer_blocked' && held(onConsent)) return 'payer_blocked';
+    await holdTransactionLock(tx, CONSENT_LOCK, orgId, consentId);
+    await holdTransactionLock(tx, PAYEE_LOCK, orgId, beneficiaryRef);
+    const toPayee = await paymentsSincePaid(tx, states, orgId, { beneficiaryRef });
+    if (blockedAmong(toPayee, ['payee_blocked'], ['unknown_block'])) return 'payee_blocked';
+    const onConsent = await paymentsSincePaid(tx, states, orgId, { consentId });
+    if (blockedAmong(onConsent, [], ['payer_blocked', 'unknown_block'])) return 'payer_blocked';
     return undefined;
+  };
+
+  /** Whether these payments since the last paid say a block stands: one for good, or one for a day (blockedBy). */
+  const blockedAmong = (
+    payments: readonly SincePaid[] | 'too_many',
+    forGood: readonly PaymentBlock[],
+    forADay: readonly PaymentBlock[],
+  ): boolean => {
+    if (payments === 'too_many') return true;
+    let heldFrom: Date | undefined;
+    for (const { status, rejectCode, recordedAt } of payments) {
+      const block = status === 'FAILED' || status === 'UNKNOWN' ? rail.blockOf(rejectCode) : null;
+      if (block !== null && forGood.includes(block)) return true;
+      if (block !== null && forADay.includes(block) && (heldFrom === undefined || recordedAt > heldFrom)) {
+        heldFrom = recordedAt;
+      }
+    }
+    if (heldFrom === undefined) return false;
+    if (clock.now().getTime() - heldFrom.getTime() < BLOCK_HOLD_MS) return true;
+    // Past the day: one tries, and the rest wait while it is under way (a lost answer's UNKNOWN among them).
+    return payments.some(({ status, rejectCode }) => !isSettled(status) && rejectCode === null);
   };
 
   /** Tx A's checks and moves for one request, in the lock order above. */
