@@ -283,6 +283,87 @@ describe('a lost answer found by matching (slice 5D)', () => {
   });
 });
 
+describe('a lost answer two admins marked paid, naming the debit (LP11)', () => {
+  /** Two answers lost alike: the debits Spare made, in order, and a lookup naming one. */
+  async function twoAlike() {
+    const under = await linked();
+    const first = under.intentOf();
+    const second = under.intentOf();
+    await under.sentAndLost(first);
+    await under.sentAndLost(second);
+    const [firstMade, secondMade] = under.stub.bank.transactions();
+    if (firstMade === undefined || secondMade === undefined) throw new Error('nothing made');
+    const named = (intent: ApprovedPaymentIntent, partnerRef: string) => {
+      under.clock.advanceBy(PAST_IN_FLIGHT_MS);
+      return under.rail.getExecution({ organizationId: ORG, instructionId: intent.instructionId, partnerRef });
+    };
+    return { ...under, first, second, firstMade, secondMade, named };
+  }
+
+  it('claims the debit named for the payment, and the look-alike is then matched by itself', async () => {
+    const { first, second, firstMade, secondMade, named, lookup } = await twoAlike();
+
+    expect(await named(first, firstMade.id)).toMatchObject({
+      kind: 'found',
+      execution: { instructionId: first.instructionId, paymentInstructionRef: firstMade.id },
+    });
+    // The first holds its debit now: the second's only match is the other, no rival left.
+    expect(await lookup(second)).toMatchObject({ kind: 'found', execution: { paymentInstructionRef: secondMade.id } });
+    // Named again, it reads the one it holds; another name is not borne out.
+    expect(await named(first, firstMade.id)).toMatchObject({ kind: 'found' });
+    expect(await named(first, secondMade.id)).toEqual({ kind: 'ref_mismatch' });
+  });
+
+  it("answers ref_mismatch for a debit not on the mandate, another instruction's, or another payee, day or amount", async () => {
+    const { stub, first, second, firstMade, secondMade, named, lookup } = await twoAlike();
+    const listed = rowOf(stub, firstMade.id);
+    stub.bank.listAlso({ ...listed, id: 'tx_payee', creditorAccount: { id: 'another' } });
+    stub.bank.listAlso({ ...listed, id: 'tx_day', executionDate: '2026-12-02' });
+    stub.bank.listAlso({ ...listed, id: 'tx_amount', approvedAmount: 999.99 });
+
+    for (const id of ['tx_nowhere', 'tx_payee', 'tx_day', 'tx_amount']) {
+      expect(await named(first, id), id).toEqual({ kind: 'ref_mismatch' });
+    }
+    expect(await named(second, secondMade.id)).toMatchObject({ kind: 'found' });
+    expect(await named(first, secondMade.id)).toEqual({ kind: 'ref_mismatch' });
+    // Still unclaimed: matched by itself, the first finds its own.
+    expect(await lookup(first)).toMatchObject({ kind: 'found', execution: { paymentInstructionRef: firstMade.id } });
+  });
+
+  it('waits on a named debit Spare has not approved yet, and reads a list it can’t have as no answer', async () => {
+    const { stub, first, firstMade, named } = await twoAlike();
+    stub.bank.setListed(firstMade.id, { isApproved: false, approvedAmount: 0 });
+    expect(await named(first, firstMade.id)).toEqual({ kind: 'not_found' });
+
+    stub.failNext({ status: 200, code: '' }, '/mandate/');
+    await expect(named(first, firstMade.id)).rejects.toBeInstanceOf(RailUnavailable);
+  });
+
+  it('answers ref_mismatch where the claim finds the debit taken, or this instruction holding another', async () => {
+    for (const taken of [true, false]) {
+      const base = createMemorySpareRecords();
+      const records: SpareRecords = {
+        ...base,
+        claim: (_organizationId, _instructionId, body) =>
+          Promise.resolve(
+            taken
+              ? ({ kind: 'taken' } as const)
+              : ({ kind: 'claimed', instruction: { ...body, transactionId: 'tx_other' } } as const),
+          ),
+      };
+      const { stub, intentOf, sentAndLost, rail, clock } = await linked(records);
+      const intent = intentOf();
+      await sentAndLost(intent);
+      const [made] = stub.bank.transactions();
+      clock.advanceBy(PAST_IN_FLIGHT_MS);
+
+      expect(
+        await rail.getExecution({ organizationId: ORG, instructionId: intent.instructionId, partnerRef: made?.id }),
+      ).toEqual({ kind: 'ref_mismatch' });
+    }
+  });
+});
+
 /** The stub's own list row for a transaction, for a test to vary. */
 function rowOf(stub: Awaited<ReturnType<typeof linked>>['stub'], transactionId: string | undefined) {
   if (transactionId === undefined) throw new Error('nothing made');

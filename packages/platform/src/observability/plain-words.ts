@@ -1145,6 +1145,12 @@ export const PLAIN_WORDS = {
     broke: 'It is marked unknown, its money held; Agent X does not guess, and nothing is sent again.',
     next: 'Its admins are emailed once to confirm with their bank which one it is.',
   },
+  'payment_check.ref_mismatch': {
+    happened:
+      "Two admins marked a payment paid naming one of the bank's payments, and the bank says that one isn't it.",
+    broke: 'The payment stays marked paid, and its supplier is not emailed; nothing is sent again.',
+    next: 'Its admins are emailed once to check with their bank which payment it was.',
+  },
   'payment_check.still_unknown': {
     happened: 'A payment has been unknown for more than a day.',
     broke: 'Its money stays held, and the agent cannot ask for the same order again.',

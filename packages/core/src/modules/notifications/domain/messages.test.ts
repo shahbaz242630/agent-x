@@ -582,7 +582,27 @@ describe('a notice’s email (B5-1b)', () => {
         'Agent X: the bank answered about a payment proposed to be marked failed',
         'so the proposal is closed',
       ],
-    ] as const)('tells every admin, by the payment’s ID, of a %s (0066, H10)', (kind, subject, line) => {
+      [
+        'payment_paid_proposed',
+        'Agent X: a second admin is needed to mark a payment paid',
+        "Agent X can't check either reference itself",
+      ],
+      [
+        'payment_paid_withdrawn',
+        'Agent X: a proposal to mark a payment paid was withdrawn',
+        'withdrew the proposal to mark a payment as paid',
+      ],
+      [
+        'payment_paid_ended',
+        'Agent X: the bank answered about a payment proposed to be marked paid',
+        'so the proposal is closed',
+      ],
+      [
+        'payment_marked_paid',
+        'Agent X: a payment was marked paid',
+        "Your supplier is emailed only once the bank's own records agree.",
+      ],
+    ] as const)('tells every admin, by the payment’s ID, of a %s (0066, H10; 0130, LP11)', (kind, subject, line) => {
       const told = messageFor({ ...remittanceNotice, kind, recipientUserId: NOTICE.recipientUserId }, 'a@example.test');
 
       expect(isAboutAPayment(kind)).toBe(true);

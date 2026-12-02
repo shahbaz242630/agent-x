@@ -2,9 +2,11 @@
 // transaction that moved it, once its holdings are locked (ADR-006 §6: the
 // transaction read for change, 10; its holdings, 11; the move, 12): what its
 // request holds settled as it now stands (the outcomes module); on
-// SUCCEEDED, its supplier's remittance email queued (partner decision 34a);
-// and, out of UNKNOWN, an admin's open proposal to mark it failed ended, every
-// admin told (0066, gate H10; locked at 10 by `lockPayment`).
+// SUCCEEDED, its supplier's remittance email queued (partner decision 34a),
+// except on two admins' mark (LP11, partner S228: held until the bank's own
+// word agrees, `queueRemittance`); and, out of UNKNOWN, an admin's open
+// proposal to mark it failed (0066, gate H10) or paid (0130, LP11) ended,
+// every admin told (locked at 10 by `lockPayment`).
 // Every move of a payment goes through here (Tx B, the sweep, the bank check
 // and an admin marking one failed, E1a, E1c), so neither is ever left
 // out, each after `lockPayment`. The email's setting and address are read as it
@@ -21,8 +23,9 @@ import type { SpendRequestsTables } from '../../spend-requests/index.ts';
 import {
   type FailureProposalRecord,
   moveProposal,
-  openProposalOf,
+  openMarkOf,
   type ProviderFacts,
+  proposalTableOf,
   type TransactionEvent,
   transactionOf,
   type TransactionsTables,
@@ -58,7 +61,8 @@ export const NO_FACTS: ProviderFacts = {
 
 /**
  * The transaction and its instruction, both verified, and an admin's open
- * proposal to mark it failed (0066, gate H10), if any, as `lockPayment` read them.
+ * proposal to mark it failed (0066, gate H10) or paid (0130, LP11), if any, as
+ * `lockPayment` read them.
  */
 export type LockedPayment = Readonly<{
   transaction: Extract<Awaited<ReturnType<typeof transactionOf>>, { outcome: 'found' }>['transaction'];
@@ -120,8 +124,8 @@ export async function lockPayment(
   ) {
     throw new Error(`A handed-off transaction's instruction can't be believed: ${key.id}`);
   }
-  // An admin's open proposal to mark it failed, at its transaction's level (10), before the holdings (11).
-  const proposal = await openProposalOf(tx, states, { orgId: key.orgId, transactionId: read.transaction.id }, 'change');
+  // An admin's open proposal to mark it failed or paid, at its transaction's level (10), before the holdings (11).
+  const proposal = await openMarkOf(tx, states, { orgId: key.orgId, transactionId: read.transaction.id }, 'change');
   if (proposal.outcome === 'tampered')
     throw new Error(`A handed-off transaction's proposal can't be believed: ${key.id}`);
   await lockHoldingsOf(tx, states, {
@@ -145,6 +149,11 @@ export interface PaymentMoved {
   readonly at: Date;
   /** Null for none, and for the move that confirms it (two admins' mark, which moves the proposal itself). */
   readonly openProposal: FailureProposalRecord | null;
+  /**
+   * Two admins marked it paid (LP11): its supplier's remittance email held, never queued on their word alone
+   * (partner S228); the bank check queues it once the bank's own word agrees (`queueRemittance`).
+   */
+  readonly byHand?: boolean;
 }
 
 /** The supplier's remittance email for the payment, to the supplier itself (0062). */
@@ -169,29 +178,56 @@ export async function settlePayment(
   tx: DatabaseTransaction<PaymentOutcomeTables & TransactionsTables>,
   states: SignedStates,
   outbox: Outbox,
-  { orgId, requestId, transactionId, status, at, openProposal }: PaymentMoved,
+  { orgId, requestId, transactionId, status, at, openProposal, byHand = false }: PaymentMoved,
 ): Promise<void> {
   await settleHoldings(tx, states, { orgId, requestId, status, at });
-  // The bank's answer came first (partner S145): an admin's proposal to mark it failed ends with the move, all told.
-  const ended = openProposal !== null && status !== 'UNKNOWN';
-  if (ended) {
-    await moveProposal(tx, states, { orgId, id: openProposal.id }, 'end', {
-      actor: { type: 'system', id: 'api' },
-      details: { status },
-    });
+  // The bank's answer came first (partner S145): an admin's proposal to mark it failed or paid ends with the move,
+  // all told.
+  const ended = openProposal !== null && status !== 'UNKNOWN' ? openProposal : null;
+  if (ended !== null) {
+    await moveProposal(
+      tx,
+      states,
+      { orgId, id: ended.id },
+      'end',
+      { actor: { type: 'system', id: 'api' }, details: { status } },
+      proposalTableOf(ended.marks),
+    );
   }
   // The notices last: each one's record takes the chain head's lock, which comes after the proposal's (S206 V4).
   await outbox.add(tx, [
-    ...(status === 'SUCCEEDED' ? [remittanceOf(orgId, transactionId)] : []),
-    ...(ended ? [endedOf(orgId, transactionId)] : []),
+    ...(status === 'SUCCEEDED' && !byHand ? [remittanceOf(orgId, transactionId)] : []),
+    ...(ended === null ? [] : [endedOf(orgId, ended.marks, transactionId)]),
   ]);
 }
 
-/** Every admin told that the bank's answer ended a proposal to mark the payment failed (0066). */
-const endedOf = (orgId: string, transactionId: string): Notice => ({
+/**
+ * Queues a payment's remittance email to its supplier, once, where two admins marked it paid (LP11) and the bank's
+ * own word on it now agrees (partner S228), in the bank check's transaction, with the payment read for change: none
+ * is queued twice (0062's `one_remittance_a_payment`, read first under that lock).
+ */
+export async function queueRemittance(
+  tx: DatabaseTransaction<PaymentOutcomeTables & TransactionsTables>,
+  outbox: Outbox,
+  { orgId, transactionId }: { readonly orgId: string; readonly transactionId: string },
+): Promise<boolean> {
+  const queued = await tx
+    .selectFrom('notifications.outbox')
+    .select('id')
+    .where('org_id', '=', orgId)
+    .where('kind', '=', 'payment_remittance')
+    .where('about_id', '=', transactionId)
+    .executeTakeFirst();
+  if (queued !== undefined) return false;
+  await outbox.add(tx, [remittanceOf(orgId, transactionId)]);
+  return true;
+}
+
+/** Every admin told that the bank's answer ended a proposal to mark the payment failed (0066) or paid (0130). */
+const endedOf = (orgId: string, marks: FailureProposalRecord['marks'], transactionId: string): Notice => ({
   orgId,
   recipientUserId: null,
-  kind: 'payment_mark_ended',
+  kind: marks === 'FAILED' ? 'payment_mark_ended' : 'payment_paid_ended',
   membershipId: null,
   role: null,
   aboutId: transactionId,

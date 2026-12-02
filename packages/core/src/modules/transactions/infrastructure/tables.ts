@@ -6,6 +6,12 @@ import type { InstructionsTables } from '../../instructions/index.ts';
 export interface TransactionsTables {
   'transactions.transactions': TransactionsTable;
   'transactions.failure_proposals': FailureProposalsTable;
+  'transactions.paid_proposals': PaidProposalsTable;
+}
+
+/** 0130 (LP11): a failure proposal's columns, with the partner's own ID for the payment. */
+interface PaidProposalsTable extends FailureProposalsTable {
+  partner_ref: string;
 }
 
 /** The tables a payment is read from (paymentsOfRequests): its instruction and its transaction. */

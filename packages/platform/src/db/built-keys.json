@@ -110,6 +110,7 @@
   {"table":"suppliers.supplier_versions","name":"supplier_versions_pkey","definition":"PRIMARY KEY (org_id, id)"},
   {"table":"suppliers.suppliers","name":"suppliers_pkey","definition":"PRIMARY KEY (org_id, id)"},
   {"table":"transactions.failure_proposals","name":"failure_proposals_pkey","definition":"PRIMARY KEY (org_id, id)"},
+  {"table":"transactions.paid_proposals","name":"paid_proposals_pkey","definition":"PRIMARY KEY (org_id, id)"},
   {"table":"transactions.transactions","name":"one_transaction_an_instruction","definition":"UNIQUE (org_id, instruction_id)"},
   {"table":"transactions.transactions","name":"transactions_pkey","definition":"PRIMARY KEY (org_id, id)"}
 ]
