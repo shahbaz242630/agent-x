@@ -55,6 +55,10 @@ export interface TimelineEntry {
   readonly by: { readonly type: 'user' | 'agent' | 'system'; readonly id: string };
   readonly via: string | null;
   readonly evidenceRef: string | null;
+  /** The bank's own word at this step, as it gave it (5E1), else null. */
+  readonly bankStatus: string | null;
+  /** The bank's reject code at this step, else null. */
+  readonly rejectCode: string | null;
 }
 
 export interface PaymentDetails extends ListedPayment {

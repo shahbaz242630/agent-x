@@ -61,6 +61,8 @@ const TIMELINE = [
     by: { type: 'system', id: 'api' },
     via: null,
     evidenceRef: null,
+    bankStatus: null,
+    rejectCode: null,
   },
   {
     at: '2026-10-21T05:00:00.000Z',
@@ -69,6 +71,8 @@ const TIMELINE = [
     by: { type: 'system', id: 'worker' },
     via: 'bank_check',
     evidenceRef: 'RJCT-AC04',
+    bankStatus: 'Rejected',
+    rejectCode: 'AANI.AC04',
   },
   {
     at: '2026-10-26T07:00:00.000Z',
@@ -77,6 +81,8 @@ const TIMELINE = [
     by: { type: 'user', id: OTHER_ADMIN },
     via: null,
     evidenceRef: 'ENBD/2026/88812',
+    bankStatus: null,
+    rejectCode: null,
   },
 ];
 
@@ -283,6 +289,7 @@ describe('one payment’s page (6C1)', () => {
     expect(screen.getByText('PSP-1182')).toBeDefined();
     expect(screen.getByText('PDNG')).toBeDefined();
     expect(screen.getByText('AC04')).toBeDefined();
+    expect(screen.getByText('Reject code')).toBeDefined();
     expect(screen.getByRole('link', { name: REQUEST }).getAttribute('href')).toBe(`/approvals/${REQUEST}`);
     const events = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(events.map((one) => one.querySelector('.mono')?.textContent)).toEqual([
@@ -293,6 +300,11 @@ describe('one payment’s page (6C1)', () => {
     expect(within(nth(events, 0)).getByText(/By a person/).textContent).toBe(`By a person ${OTHER_ADMIN}`);
     expect(within(nth(events, 1)).getByText(/By Agent X/).textContent).toBe('By Agent X worker · via bank_check');
     expect(within(nth(events, 1)).getByText('RJCT-AC04')).toBeDefined();
+    // The bank's own words at that step (5E1), and none where the step has none.
+    expect(within(nth(events, 1)).getByText(/The bank said/).textContent).toBe(
+      'The bank said Rejected · its reason code AANI.AC04',
+    );
+    expect(within(nth(events, 0)).queryByText(/The bank said/)).toBeNull();
     expect(screen.queryByText(/Older events aren't shown/)).toBeNull();
     expect(sent.find((one) => one.path === `/v1/payments/${ID}`)).toBeDefined();
   });

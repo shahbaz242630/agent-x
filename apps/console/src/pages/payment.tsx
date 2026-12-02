@@ -91,6 +91,17 @@ function Event({ entry }: { readonly entry: TimelineEntry }) {
             {t('payments.evidence')} <span className="mono">{entry.evidenceRef}</span>
           </span>
         )}
+        {entry.bankStatus !== null && (
+          <span className="muted">
+            {t('payments.bankSaid')} <span className="mono">{entry.bankStatus}</span>
+            {entry.rejectCode !== null && (
+              <>
+                {' · '}
+                {t('payments.bankReason')} <span className="mono">{entry.rejectCode}</span>
+              </>
+            )}
+          </span>
+        )}
       </span>
     </li>
   );
