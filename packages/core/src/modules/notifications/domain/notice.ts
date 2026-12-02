@@ -160,13 +160,15 @@ const MARK_PROPOSAL_KINDS = ['payment_mark_proposed', 'payment_mark_withdrawn', 
 /**
  * The kinds that tell every admin an admin proposed marking a payment paid, a
  * second admin to confirm it, or withdrew that, or the bank's answer ended it,
- * or two admins marked it paid (0130, LP11), `aboutId` the transaction.
+ * or two admins marked it paid, or the bank never agreed with that mark
+ * within its watch (0130, LP11), `aboutId` the transaction.
  */
 const PAID_MARK_KINDS = [
   'payment_paid_proposed',
   'payment_paid_withdrawn',
   'payment_paid_ended',
   'payment_marked_paid',
+  'payment_paid_unconfirmed',
 ] as const;
 
 /**

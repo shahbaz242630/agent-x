@@ -388,6 +388,11 @@ export function createPaymentMarks({
     const now = clock.now();
     const read = await markable(tx, states, { orgId: member.orgId, id: paymentId }, lock, now);
     const open = await openIn(tx, states, { orgId: member.orgId, transactionId: read.transaction.id }, lock, kind);
+    // The bank check noted a partner reference since the proposal named another: refused, never a mark that can't move.
+    const held = read.transaction.paymentInstructionRef;
+    if (open.proposal.partnerRef !== null && held !== null && held !== open.proposal.partnerRef) {
+      throw new MarkRefused(409, 'PARTNER_REF_MISMATCH');
+    }
     // A membership is never deleted (deactivated, it stays): a proposer with none is past the app.
     const proposer = facts.members.find(({ userId }) => userId.toLowerCase() === open.proposal.proposedBy);
     if (proposer === undefined) throw new MarkRefused(503, 'INTEGRITY_FAILED');

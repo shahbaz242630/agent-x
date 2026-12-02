@@ -279,6 +279,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
             openProposalEventId: '0199a0f0-0000-7000-8000-0000000c1e01',
           },
           caseRefs: ['SPARE-DSP/2026-0042'],
+          remittanceHeld: false,
           timeline: [
             {
               at: new Date('2026-10-14T09:00:00.000Z'),
@@ -329,6 +330,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
         },
       },
       caseRefs: ['SPARE-DSP/2026-0042'],
+      remittanceHeld: false,
       timeline: [
         {
           at: '2026-10-14T09:00:00.000Z',
@@ -369,6 +371,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
           openProposalEventId: null,
         },
         caseRefs: [],
+        remittanceHeld: false,
         timeline: [],
         earlier: false,
       },
@@ -380,7 +383,15 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
     });
 
     const paid = await withReads({
-      found: { outcome: 'found', shown: SHOWN, markFailed: null, caseRefs: [], timeline: [], earlier: false },
+      found: {
+        outcome: 'found',
+        shown: SHOWN,
+        markFailed: null,
+        caseRefs: [],
+        remittanceHeld: false,
+        timeline: [],
+        earlier: false,
+      },
     });
     expect((await paid.app.inject(get(`/v1/payments/${PAYMENT_ID}`))).json()).toMatchObject({
       status: 'SUCCEEDED',

@@ -598,6 +598,11 @@ describe('a notice’s email (B5-1b)', () => {
         'so the proposal is closed',
       ],
       [
+        'payment_paid_unconfirmed',
+        "Agent X: the bank hasn't confirmed a payment marked paid",
+        "Its supplier hasn't been emailed",
+      ],
+      [
         'payment_marked_paid',
         'Agent X: a payment was marked paid',
         "Your supplier is emailed only once the bank's own records agree.",

@@ -74,7 +74,12 @@
 // finds it so, the payment staying waiting, and its admins are emailed once
 // (`bank_lost`, partner S170): following it up is the user's with their bank,
 // decision 38.
-import { type AuditTables, type SignedStatesServices, withSignedStates } from '@agentx/core/modules/audit';
+import {
+  type AuditTables,
+  type SignedStates,
+  type SignedStatesServices,
+  withSignedStates,
+} from '@agentx/core/modules/audit';
 import type { InstructionsTables } from '@agentx/core/modules/instructions';
 import type { NotificationsTables, Outbox } from '@agentx/core/modules/notifications';
 import {
@@ -86,6 +91,7 @@ import {
   moveDetails,
   NO_FACTS,
   queueRemittance,
+  remittanceQueued,
   settlePayment,
 } from '@agentx/core/modules/outcomes';
 import {
@@ -104,12 +110,12 @@ import {
 } from '@agentx/core/modules/providers';
 import {
   isSettled,
-  markedPaid,
   moveTransaction,
   noteTransactionFacts,
   type ProviderFacts,
   TRANSACTIONS,
   type TransactionEvent,
+  transactionOf,
   type TransactionsTables,
   type TransactionStatus,
 } from '@agentx/core/modules/transactions';
@@ -260,18 +266,42 @@ interface Listed {
   readonly instructionId: string;
   /** Its request's ID through its instruction; none where that is gone (the transaction then can't be believed). */
   readonly requestId: string | null;
-  /** Its status and the partner's reference its row keeps, as listed: a paid one is asked about by that one (LP11). */
+  /** Its status as listed, and a paid one's partner reference as its signed state keeps it (`refsVerified`, LP11). */
   readonly status: string;
   readonly partnerRef: string | null;
 }
 
 /**
- * The partner's reference a paid payment is asked about by (LP11): the one it keeps, two admins' mark's where they
- * marked it. As listed, unverified: the answer is applied only to the payment read through its signed state, so a row
- * changed past the app is refused there, its alarm raised.
+ * The listed rows, each paid one's partner reference read through its signed state in the listing's own transaction
+ * (LP11): the one it keeps, two admins' mark's where they marked it, which the bank is then asked by. Any other row
+ * keeps none, and a paid one that doesn't verify (its alarm raised) none either: a reference written past the app
+ * never reaches the partner, whose adapter may claim a payment by it.
  */
-const askedBy = ({ status, partnerRef }: Listed): string | undefined =>
-  status === 'SUCCEEDED' && partnerRef !== null ? partnerRef : undefined;
+async function refsVerified(
+  tx: DatabaseTransaction<TransactionsTables & AuditTables>,
+  states: SignedStates,
+  orgId: string,
+  rows: readonly Listed[],
+): Promise<Listed[]> {
+  const verified: Listed[] = [];
+  for (const row of rows) {
+    let partnerRef: string | null = null;
+    if (row.status === 'SUCCEEDED' && row.partnerRef !== null) {
+      const read = await transactionOf(tx, states, { orgId, id: row.id }, 'share');
+      if (read.outcome === 'found' && read.transaction.status === 'SUCCEEDED') {
+        partnerRef = read.transaction.paymentInstructionRef;
+      }
+    }
+    verified.push({ ...row, partnerRef });
+  }
+  return verified;
+}
+
+/**
+ * How long after a paid payment's last move (the mark, or the bank's word noted since) a bank that never agreed with
+ * two admins' mark is told to its admins: a day before its watch (PAID_WATCH_MS, from the same move) ends.
+ */
+const PAID_UNCONFIRMED_MS = 6 * DAY_MS;
 
 /** A listed payment's columns, as both lists read them. */
 const LISTED_COLUMNS = [
@@ -439,44 +469,43 @@ export function createPaymentChecks({
     { statuses, since, watchPaid }: Due,
     log: Logger,
   ): Promise<Listed[]> =>
-    withSignedStates(database, orgId, services(log), (tx) => {
+    withSignedStates(database, orgId, services(log), async (tx, states) => {
       const answerDue = new Date(clock.now().getTime() - ANSWER_DUE_MS);
-      return (
-        tx
-          // eslint-disable-next-line agentx/authority-tables-through-signed-state -- IDs alone, each read through its signed state before it moves
-          .selectFrom(`${TRANSACTIONS.table} as t`)
-          // eslint-disable-next-line agentx/authority-tables-through-signed-state -- its request's ID alone, read again through its signed instruction before anything moves
-          .leftJoin('instructions.instructions as i', (join) =>
-            join.onRef('i.org_id', '=', 't.org_id').onRef('i.id', '=', 't.instruction_id'),
-          )
-          // When it last moved (its signed state's newest event, Postgres's clock): a watch runs from there (gate H3).
-          .leftJoin('audit.events as e', (join) =>
-            join.onRef('e.org_id', '=', 't.org_id').onRef('e.id', '=', 't.state_event_id'),
-          )
-          .select(LISTED_COLUMNS)
-          .where('t.org_id', '=', orgId)
-          .where((where) =>
-            where.or([
-              where.and([
-                where('t.status', 'in', statuses),
-                // One still waiting for its own answer is its Tx B's (or the hand-off's sweep's) until the answer is due.
-                where.or([where('t.status', '!=', 'SUBMISSION_PENDING'), where('t.created_at', '<=', answerDue)]),
-                since === undefined ? where.lit(true) : where('t.created_at', '>=', since),
-              ]),
-              // Paid and failed ones too, every ALL_EVERY runs, for PAID_WATCH_MS: the bank going back on one is said (rail map §4).
-              watchPaid
-                ? where.and([
-                    where('t.status', 'in', WATCHED),
-                    where('e.recorded_at', '>=', new Date(clock.now().getTime() - PAID_WATCH_MS)),
-                  ])
-                : where.lit(false),
+      const rows = await tx
+        // eslint-disable-next-line agentx/authority-tables-through-signed-state -- IDs alone, each read through its signed state before it moves
+        .selectFrom(`${TRANSACTIONS.table} as t`)
+        // eslint-disable-next-line agentx/authority-tables-through-signed-state -- its request's ID alone, read again through its signed instruction before anything moves
+        .leftJoin('instructions.instructions as i', (join) =>
+          join.onRef('i.org_id', '=', 't.org_id').onRef('i.id', '=', 't.instruction_id'),
+        )
+        // When it last moved (its signed state's newest event, Postgres's clock): a watch runs from there (gate H3).
+        .leftJoin('audit.events as e', (join) =>
+          join.onRef('e.org_id', '=', 't.org_id').onRef('e.id', '=', 't.state_event_id'),
+        )
+        .select(LISTED_COLUMNS)
+        .where('t.org_id', '=', orgId)
+        .where((where) =>
+          where.or([
+            where.and([
+              where('t.status', 'in', statuses),
+              // One still waiting for its own answer is its Tx B's (or the hand-off's sweep's) until the answer is due.
+              where.or([where('t.status', '!=', 'SUBMISSION_PENDING'), where('t.created_at', '<=', answerDue)]),
+              since === undefined ? where.lit(true) : where('t.created_at', '>=', since),
             ]),
-          )
-          .where((where) => (after === undefined ? where.lit(true) : where('t.id', '>', after)))
-          .orderBy('t.id')
-          .limit(page)
-          .execute()
-      );
+            // Paid and failed ones too, every ALL_EVERY runs, for PAID_WATCH_MS: the bank going back on one is said (rail map §4).
+            watchPaid
+              ? where.and([
+                  where('t.status', 'in', WATCHED),
+                  where('e.recorded_at', '>=', new Date(clock.now().getTime() - PAID_WATCH_MS)),
+                ])
+              : where.lit(false),
+          ]),
+        )
+        .where((where) => (after === undefined ? where.lit(true) : where('t.id', '>', after)))
+        .orderBy('t.id')
+        .limit(page)
+        .execute();
+      return refsVerified(tx, states, orgId, rows);
     });
 
   /**
@@ -486,38 +515,37 @@ export function createPaymentChecks({
    * a page of those under way or settled (paid or failed) in PAID_WATCH_MS.
    */
   const namedBy = (nudge: Nudge, log: Logger): Promise<Listed[]> =>
-    withSignedStates(database, nudge.orgId, services(log), (tx) => {
+    withSignedStates(database, nudge.orgId, services(log), async (tx, states) => {
       const paidSince = new Date(clock.now().getTime() - PAID_WATCH_MS);
       const { reference } = nudge;
-      return (
-        tx
-          // eslint-disable-next-line agentx/authority-tables-through-signed-state -- IDs alone, each read through its signed state before it moves
-          .selectFrom(`${TRANSACTIONS.table} as t`)
-          // eslint-disable-next-line agentx/authority-tables-through-signed-state -- its request's ID and consent alone, read again through its signed instruction before anything moves
-          .innerJoin('instructions.instructions as i', (join) =>
-            join.onRef('i.org_id', '=', 't.org_id').onRef('i.id', '=', 't.instruction_id'),
-          )
-          // When it last moved (its signed state's newest event, Postgres's clock): a watch runs from there (gate H3).
-          .leftJoin('audit.events as e', (join) =>
-            join.onRef('e.org_id', '=', 't.org_id').onRef('e.id', '=', 't.state_event_id'),
-          )
-          .select(LISTED_COLUMNS)
-          .where('t.org_id', '=', nudge.orgId)
-          .where((where) =>
-            reference.kind === 'instruction'
-              ? where('i.id', '=', reference.instructionId)
-              : where.and([
-                  where('i.account_consent_id', '=', reference.consentId),
-                  where.or([
-                    where('t.status', 'in', UNDER_WAY),
-                    where.and([where('t.status', 'in', WATCHED), where('e.recorded_at', '>=', paidSince)]),
-                  ]),
+      const rows = await tx
+        // eslint-disable-next-line agentx/authority-tables-through-signed-state -- IDs alone, each read through its signed state before it moves
+        .selectFrom(`${TRANSACTIONS.table} as t`)
+        // eslint-disable-next-line agentx/authority-tables-through-signed-state -- its request's ID and consent alone, read again through its signed instruction before anything moves
+        .innerJoin('instructions.instructions as i', (join) =>
+          join.onRef('i.org_id', '=', 't.org_id').onRef('i.id', '=', 't.instruction_id'),
+        )
+        // When it last moved (its signed state's newest event, Postgres's clock): a watch runs from there (gate H3).
+        .leftJoin('audit.events as e', (join) =>
+          join.onRef('e.org_id', '=', 't.org_id').onRef('e.id', '=', 't.state_event_id'),
+        )
+        .select(LISTED_COLUMNS)
+        .where('t.org_id', '=', nudge.orgId)
+        .where((where) =>
+          reference.kind === 'instruction'
+            ? where('i.id', '=', reference.instructionId)
+            : where.and([
+                where('i.account_consent_id', '=', reference.consentId),
+                where.or([
+                  where('t.status', 'in', UNDER_WAY),
+                  where.and([where('t.status', 'in', WATCHED), where('e.recorded_at', '>=', paidSince)]),
                 ]),
-          )
-          .orderBy('t.id')
-          .limit(page)
-          .execute()
-      );
+              ]),
+        )
+        .orderBy('t.id')
+        .limit(page)
+        .execute();
+      return refsVerified(tx, states, nudge.orgId, rows);
     });
 
   /** The bank's unanswered call counted against its organisation; `end_turn` once UNREACHED_IN_A_ROW went unanswered. */
@@ -582,11 +610,12 @@ export function createPaymentChecks({
 
   /** The bank's word on the payment, within its time: unreachable is asked again; anything else it can't give is unreadable. */
   const wordOf = async (orgId: string, listed: Listed, log: Logger): Promise<Word> => {
+    const partnerRef = listed.partnerRef ?? undefined;
     // Begun before the call, so one under way at a trip proves nothing since it.
     const answered = health.lookupBegun(orgId);
     try {
       const word = await withinTime(
-        rail.getExecution({ organizationId: orgId, instructionId: listed.instructionId, partnerRef: askedBy(listed) }),
+        rail.getExecution({ organizationId: orgId, instructionId: listed.instructionId, partnerRef }),
         callTimeoutMs,
       );
       answered();
@@ -654,11 +683,12 @@ export function createPaymentChecks({
       };
 
       /**
-       * The partner's payment two admins marked it paid by isn't this one (LP11): left as marked, its admins told once.
-       * Asked so only of a payment listed as paid; one the signed state now reads otherwise is left as it is.
+       * The partner's payment this settled one keeps isn't the one the bank now answers with (LP11: the one two admins
+       * named, or a reference swapped since): left as it is, its kept facts untouched, its admins told once. One not
+       * settled (the signed state reads otherwise than its row did) is left as it is.
        */
       const notTheNamed = (): TransactionStatus => {
-        if (from !== 'SUCCEEDED') return from;
+        if (!isSettled(from)) return from;
         log.error('payment_check.ref_mismatch', {
           transactionId: listed.id,
           partnerRef: transaction.paymentInstructionRef,
@@ -667,15 +697,19 @@ export function createPaymentChecks({
         return from;
       };
 
-      /** What its admins are told of a word the bank first says of a payment settled already. */
-      const toldOfSettled = (found: PaymentExecution, state: PaymentState): void => {
+      /** What its admins are told of a word the bank says of a payment settled already, by `alert` where it contradicts. */
+      const toldOfSettled = (
+        found: PaymentExecution,
+        state: PaymentState,
+        alert: 'contradicted' | 'paid_contradicted',
+      ): void => {
         if (contradicts(from, state)) {
           log.error('payment_check.contradicts', {
             transactionId: listed.id,
             status: from,
             bank: found.providerStatus,
           });
-          alerts.push({ alert: 'contradicted', details: { status: from, bank: found.providerStatus } });
+          alerts.push({ alert, details: { status: from, bank: found.providerStatus } });
         }
         // A block found on one settled already (two admins' failed mark among them) is sealed all the same: the
         // hand-off reads it to send nothing more to that payee or from that account (5E3, BR-13).
@@ -697,23 +731,22 @@ export function createPaymentChecks({
 
       /**
        * What the bank's word on a payment settled already tells its admins, and its supplier. Two admins marked it paid
-       * (LP11): the word is weighed against the mark, not only as it changes, and the supplier's email held by the mark
-       * (partner S228) goes once the bank's own word says paid.
+       * (LP11, read by `lockPayment` at 10): the word is weighed against the mark on every check, not only as it
+       * changes, and told once a payment (`paid_contradicted`, never `contradicted` as well); the supplier's email held
+       * by the mark (partner S228) goes once the bank's own word says paid.
        */
       const heardOnSettled = async (found: PaymentExecution, state: PaymentState, newly: boolean): Promise<void> => {
-        const byHand = from === 'SUCCEEDED' && (await markedPaid(tx, states, key));
-        if (newly) toldOfSettled(found, state);
-        else if (byHand && contradicts(from, state)) {
-          // The word it kept from before the mark still says otherwise: its admins told once.
-          log.error('payment_check.contradicts', {
-            transactionId: listed.id,
-            status: from,
-            bank: found.providerStatus,
-          });
-          alerts.push({ alert: 'paid_contradicted', details: { status: from, bank: found.providerStatus } });
-        }
+        const byHand = locked.paidMark;
+        if (byHand) toldOfSettled(found, state, 'paid_contradicted');
+        else if (newly) toldOfSettled(found, state, 'contradicted');
         if (byHand && state === 'SUCCEEDED') await queueRemittance(tx, outbox, { orgId, transactionId: listed.id });
       };
+
+      /** Whether the bank answers with another partner payment than the one this settled payment keeps (LP11). */
+      const swapped = (found: PaymentExecution): boolean =>
+        isSettled(from) &&
+        transaction.paymentInstructionRef !== null &&
+        found.paymentInstructionRef !== transaction.paymentInstructionRef;
 
       /** Where the bank's word takes it. */
       const movedBy = async (): Promise<TransactionStatus> => {
@@ -722,6 +755,7 @@ export function createPaymentChecks({
         if (word.kind === 'ref_mismatch') return notTheNamed();
         const found = word.kind === 'found' && answerAbout(word.execution, orgId, locked) ? word.execution : undefined;
         if (found === undefined) return unreadable();
+        if (swapped(found)) return notTheNamed();
         // Older than the word kept (another check's newer answer won the lock): already read, nothing new.
         if (transaction.providerChangedAt !== null && found.statusChangedAt < transaction.providerChangedAt)
           return from;
@@ -752,6 +786,15 @@ export function createPaymentChecks({
           openProposal: locked.openProposal,
         });
       }
+      // Two admins marked it paid and the bank hasn't agreed, its watch nearly over: its admins told once (LP11).
+      if (
+        to === 'SUCCEEDED' &&
+        locked.paidMark &&
+        clock.now().getTime() - locked.movedAt.getTime() > PAID_UNCONFIRMED_MS &&
+        !(await remittanceQueued(tx, { orgId, transactionId: listed.id }))
+      ) {
+        alerts.push({ alert: 'paid_unconfirmed', details: {} });
+      }
       if (to === 'UNKNOWN' && clock.now().getTime() - transaction.createdAt.getTime() > STILL_UNKNOWN_MS) {
         log.warn('payment_check.still_unknown', { transactionId: listed.id });
         alerts.push({ alert: 'still_unknown', details: {} });
@@ -761,6 +804,8 @@ export function createPaymentChecks({
         // Said as its admins are first told, not on every check after (the answer stays the same until a person acts).
         if (told && alert === 'unmatched')
           log.error('payment_check.unmatched', { transactionId: listed.id, ...details });
+        if (told && alert === 'paid_unconfirmed')
+          log.warn('payment_check.paid_unconfirmed', { transactionId: listed.id });
       }
       return { from, to, newBankStatus, bankLost };
     });

@@ -214,7 +214,7 @@ export const REASON_CODES = {
   PARTNER_EVENT_REFUSED:
     "The partner's message didn't carry a signature that holds, so it was refused and nothing was taken in.",
   PARTNER_REF_MISMATCH:
-    "The payment already holds the payment partner's own reference for it, and the one given is another, so it isn't marked paid by that one. Nothing was changed. Check the reference with your bank: it is the one shown on the payment.",
+    "The payment already holds the payment partner's own reference for it, and the one given (or the open proposal's) is another, so it isn't marked paid by that one. Nothing was changed. Check the reference with your bank: it is the one shown on the payment; withdraw a proposal naming another.",
   PARTNER_UNAVAILABLE:
     "The payment partner didn't answer, or none is set up here, so nothing was done at the partner. Try again in a few minutes.",
   PASSKEY_REFUSED:

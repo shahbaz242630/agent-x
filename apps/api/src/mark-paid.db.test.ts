@@ -22,7 +22,14 @@ import { createStepUpChallenges, createSessions, ESTABLISHED_DAYS } from '@agent
 import { createOutbox } from '@agentx/core/modules/notifications';
 import { MARK_FAILED_AFTER_MS, markPaid } from '@agentx/core/modules/outcomes';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
-import { FAILURE_PROPOSALS, PAID_PROPOSALS, proposeMark, TRANSACTIONS } from '@agentx/core/modules/transactions';
+import type { ExecutionLookup, PartnerExecutionRef } from '@agentx/core/modules/providers';
+import {
+  FAILURE_PROPOSALS,
+  noteTransactionFacts,
+  PAID_PROPOSALS,
+  proposeMark,
+  TRANSACTIONS,
+} from '@agentx/core/modules/transactions';
 import { DAY_MS } from '@agentx/core/shared-kernel';
 import { createDatabase, type Database, withTenant } from '@agentx/platform/db';
 import {
@@ -30,8 +37,10 @@ import {
   FixedClock,
   LogCapture,
   SequentialIds,
+  tamperAsOwner,
   type TestDatabase,
   testLogger,
+  waitUntilQueued,
 } from '@agentx/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
@@ -40,6 +49,7 @@ import { ALLOWED, handoffWorld, type HandoffWorldTables, HOLDS_AFTER } from './h
 import { createMandateRegistry, type MandateRegistry } from './mandate-registry.ts';
 import { askedFor, keys, type Member, PASSKEY, refused, type World } from './mandate-world.helper.test.ts';
 import { createPaymentChecks } from './payment-checks.ts';
+import { createPaymentReads } from './payment-reads.ts';
 import {
   createPaymentMarks,
   LONE_ADMIN_WAIT_MS,
@@ -683,5 +693,229 @@ describe('LP11 a paid proposal in the request’s evidence (BR-16)', () => {
     if (read.outcome !== 'read') throw new Error(`not read: ${JSON.stringify(read)}`);
     expect(read.evidence.payment).toMatchObject({ reconciliation: { openProposalId: proposal } });
     expect(read.evidence.events.map(({ action }) => action)).toContain('paid_proposal.made');
+  });
+});
+
+describe('LP11 review fix round (PR #837)', () => {
+  /** The world's rail, its lookups answered by `answer` from the real one's, each asked reference kept. */
+  const railAnswering = (w: World, answer: (real: ExecutionLookup, ref: PartnerExecutionRef) => ExecutionLookup) => {
+    const asked: (string | undefined)[] = [];
+    const rail = {
+      ...w.rail,
+      getExecution: async (ref: PartnerExecutionRef) => {
+        asked.push(ref.partnerRef);
+        return answer(await w.rail.getExecution(ref), ref);
+      },
+    };
+    return { rail, asked };
+  };
+
+  /** A lone admin's payment, lost on the way back and marked paid by its own reference, the bank's credit not yet read. */
+  async function markedLost() {
+    const handed = await loneMarkable(ANSWER_LOST);
+    const partnerRef = await fakeRefOf(handed.w, handed.request.id);
+    await markedAlone(handed.w, handed.transaction.id, partnerRef);
+    return { ...handed, partnerRef };
+  }
+
+  const notices = (w: World, kind: string) =>
+    withTenant(
+      app,
+      w.org,
+      async (tx) =>
+        (
+          await tx
+            .selectFrom('notifications.outbox')
+            .select('id')
+            .where('org_id', '=', w.org)
+            .where('kind', '=', kind)
+            .execute()
+        ).length,
+    );
+
+  const exceptions = async (w: World) => {
+    const page = await createPaymentReads({ database: app, keys, ids, logger: testLogger() }).list(
+      w.org,
+      { after: null, limit: 50 },
+      'exceptions',
+      CORRELATION,
+    );
+    if (page.outcome === 'refused') throw new Error('exceptions refused');
+    return page.payments.map(({ payment }) => payment.transaction.id);
+  };
+
+  it('ADR-006 §6: reads the paid mark (10) before the head (12), so a check noting new facts never waits on it holding the head', async () => {
+    const { w, request } = await markedLost();
+    const holder = await database.connect('owner');
+    let checking: Promise<unknown> | undefined;
+    try {
+      await holder.query("select pg_catalog.set_config('app.org_id', $1, false)", [w.org]);
+      await holder.query('begin');
+      await holder.query('select id from transactions.paid_proposals where org_id = $1 for update', [w.org]);
+      checking = createPaymentChecks(services(w)).run();
+      await waitUntilQueued(database.as('admin'), 1);
+      // The check waits at the mark holding nothing of the head: the organisation's head is free.
+      const looker = await database.connect('owner');
+      try {
+        await looker.query("select pg_catalog.set_config('app.org_id', $1, false)", [w.org]);
+        await expect(
+          looker.query('select org_id from audit.heads where org_id = $1 for update nowait', [w.org]),
+        ).resolves.toHaveLength(1);
+      } finally {
+        await looker.end();
+      }
+      await holder.query('commit');
+    } finally {
+      await holder.end();
+    }
+    await checking;
+
+    // The bank's new facts noted on the paid payment, and its supplier's held email queued.
+    expect(await transactionOf(w, request.id)).toMatchObject({
+      status: 'SUCCEEDED',
+      providerStatus: 'AcceptedCreditSettlementCompleted',
+    });
+    expect(await notices(w, 'payment_remittance')).toBe(1);
+  });
+
+  it('emails its admins once when the bank first goes back on a paid mark after it: paid_contradicted alone', async () => {
+    const { w, transaction } = await markedLost();
+    const { rail } = railAnswering(w, (real) =>
+      real.kind === 'found'
+        ? {
+            kind: 'found',
+            execution: {
+              ...real.execution,
+              providerStatus: 'Rejected',
+              state: 'FAILED',
+              noDebitProven: false,
+              statusChangedAt: clock.now(),
+            },
+          }
+        : real,
+    );
+
+    await createPaymentChecks({ ...services(w), rail }).run();
+    await createPaymentChecks({ ...services(w), rail }).run();
+
+    expect(await alertsOf(w)).toEqual(['payment.paid_contradicted']);
+    expect(await notices(w, 'payment_contradicted')).toBe(1);
+    expect(await notices(w, 'payment_remittance')).toBe(0);
+    expect(await exceptions(w)).toContain(transaction.id);
+  });
+
+  it('refuses the approve, ask and confirm, when the payment holds another partner reference since: PARTNER_REF_MISMATCH', async () => {
+    const { w, transaction, first, second } = await markable(ANSWER_LOST);
+    expect(transaction.paymentInstructionRef).toBeNull();
+    await proposed(first, transaction.id, 'named-by-admins-1');
+    const challengeId = askedFor(await approving(second, transaction.id));
+    await stepUp(second, challengeId);
+    // The bank check notes a partner reference on the UNKNOWN payment in between.
+    await withSignedStates(app, w.org, quiet(), (tx, states) =>
+      noteTransactionFacts(
+        tx,
+        states,
+        { orgId: w.org, id: transaction.id },
+        {
+          providerStatus: 'Pending',
+          paymentInstructionRef: 'held-by-bank-1',
+          rejectCode: null,
+          providerChangedAt: clock.now(),
+        },
+        { actor: { type: 'system', id: 'api' }, details: { via: 'bank_check' } },
+      ),
+    );
+
+    expect(await confirmingApproval(second, transaction.id, challengeId)).toEqual(refused(409, 'PARTNER_REF_MISMATCH'));
+    expect(await approving(second, transaction.id)).toEqual(refused(409, 'PARTNER_REF_MISMATCH'));
+    expect((await proposalEventsOf(w)).map(({ action }) => action)).toEqual(['paid_proposal.made']);
+  });
+
+  it('SEC-PTR-09 never sends the partner a reference written past the app: a row that doesn’t verify names none', async () => {
+    const { w, transaction } = await markedLost();
+    const owner = await tamperAsOwner(database, TRANSACTIONS, w.org);
+    try {
+      await owner.setColumn(transaction.id, 'payment_instruction_ref', 'forged-by-owner-1');
+    } finally {
+      await owner.end();
+    }
+    const { rail, asked } = railAnswering(w, (real) => real);
+
+    await createPaymentChecks({ ...services(w), rail }).run();
+
+    expect(asked).not.toContain('forged-by-owner-1');
+    expect(asked).toEqual([undefined]);
+  });
+
+  it('leaves a settled payment as it is when the bank answers with another partner payment: no facts, no email, told once', async () => {
+    const { w, request, transaction, partnerRef } = await markedLost();
+    const { rail } = railAnswering(w, (real) =>
+      real.kind === 'found'
+        ? { kind: 'found', execution: { ...real.execution, paymentInstructionRef: 'swapped-1' } }
+        : real,
+    );
+
+    await createPaymentChecks({ ...services(w), rail }).run();
+    await createPaymentChecks({ ...services(w), rail }).run();
+
+    expect(await transactionOf(w, request.id)).toMatchObject({
+      status: 'SUCCEEDED',
+      paymentInstructionRef: partnerRef,
+    });
+    expect(await notices(w, 'payment_remittance')).toBe(0);
+    expect(await alertsOf(w)).toEqual(['payment.ref_mismatch']);
+    expect(await exceptions(w)).toContain(transaction.id);
+  });
+
+  it('tells its admins once when the bank never agrees with a paid mark as its watch nears its end, and shows the email held', async () => {
+    const { w, request, transaction } = await markedLost();
+    const { rail } = railAnswering(w, () => ({ kind: 'not_found' }));
+    const reads = createPaymentReads({ database: app, keys, ids, logger: testLogger() });
+
+    await createPaymentChecks({ ...services(w), rail }).run();
+    expect(await alertsOf(w)).toEqual([]);
+    // Six and a half days past its last move as the database sealed it (this clock is two days ahead of it by the mark).
+    clock.advanceBy(4.5 * DAY_MS);
+    await createPaymentChecks({ ...services(w), rail }).run();
+    await createPaymentChecks({ ...services(w), rail }).run();
+
+    expect(await alertsOf(w)).toEqual(['payment.paid_unconfirmed']);
+    expect(await notices(w, 'payment_paid_unconfirmed')).toBe(1);
+    expect(lines('payment_check.paid_unconfirmed')).toHaveLength(1);
+    expect(await exceptions(w)).toContain(transaction.id);
+    expect(await reads.show(w.org, transaction.id, CORRELATION)).toMatchObject({ remittanceHeld: true });
+    expect(await transactionOf(w, request.id)).toMatchObject({ status: 'SUCCEEDED' });
+  });
+
+  it('shows no held email once the bank agreed and the supplier was emailed', async () => {
+    const { w, transaction } = await markedLost();
+    const reads = createPaymentReads({ database: app, keys, ids, logger: testLogger() });
+    expect(await reads.show(w.org, transaction.id, CORRELATION)).toMatchObject({ remittanceHeld: true });
+
+    await createPaymentChecks(services(w)).run();
+
+    expect(await reads.show(w.org, transaction.id, CORRELATION)).toMatchObject({ remittanceHeld: false });
+    expect(await exceptions(w)).not.toContain(transaction.id);
+  });
+
+  it('raises the alarm for a payment an admin marked paid whose confirmed proposal is gone past the app', async () => {
+    const { w, transaction } = await markedLost();
+    const owner = await tamperAsOwner(database, PAID_PROPOSALS, w.org);
+    try {
+      await owner.query('delete from transactions.paid_proposals where org_id = $1 and transaction_id = $2', [
+        w.org,
+        transaction.id,
+      ]);
+    } finally {
+      await owner.end();
+    }
+
+    await createPaymentChecks(services(w)).run();
+
+    const holds = await withTenant(app, w.org, (tx) =>
+      tx.selectFrom('audit.events').select('id').where('action', '=', 'integrity_hold.set').execute(),
+    );
+    expect(holds).toHaveLength(1);
+    expect(await notices(w, 'payment_remittance')).toBe(0);
   });
 });

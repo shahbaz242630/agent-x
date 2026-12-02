@@ -17,7 +17,7 @@
 //   `proposalOf`, one by its ID.
 // - `moveProposal`: withdrawn, confirmed or ended, from the state verified for change.
 import type { SignedStateTable, StatusTable } from '@agentx/platform/db';
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 
 import type {
   AuditActor,
@@ -230,15 +230,21 @@ export async function openMarkOf(
   return failed.outcome === 'found' ? failed : paid;
 }
 
+/** Whether two admins marked a payment paid (LP11), or a mark that can't be believed. */
+export type MarkedPaid =
+  { readonly outcome: 'none' } | { readonly outcome: 'marked' } | { readonly outcome: 'tampered' };
+
 /**
- * Whether two admins marked the payment paid (LP11): its CONFIRMED paid proposal, read through its signed state (a
- * row whose seal fails is no mark, its alarm raised). At most one is ever confirmed: the payment left UNKNOWN with it.
+ * Whether two admins marked the payment paid (LP11): its CONFIRMED paid proposal, read through its signed state. At
+ * most one is ever confirmed: the payment left UNKNOWN with it. A row whose seal fails, or a payment whose own sealed
+ * move says an admin marked it paid (`transaction.succeed` via admin) with no confirmed proposal left (deleted past
+ * the app), is tampered: its alarm raised, never a quiet "not marked".
  */
 export async function markedPaid(
   tx: ProposalsTransaction,
   states: SignedStates,
   key: { readonly orgId: string; readonly id: string },
-): Promise<boolean> {
+): Promise<MarkedPaid> {
   const row = await tx
     // eslint-disable-next-line agentx/authority-tables-through-signed-state -- finds the ID alone; the row is read through its signed state just below
     .selectFrom(PAID_PROPOSALS.table)
@@ -247,11 +253,27 @@ export async function markedPaid(
     .where('transaction_id', '=', key.id)
     .where('status', '=', 'CONFIRMED')
     .executeTakeFirst();
-  if (row === undefined) return false;
+  if (row === undefined) {
+    const byAdmin = await tx
+      .selectFrom('audit.events')
+      .select('seq')
+      .where('org_id', '=', key.orgId)
+      .where('subject_type', '=', 'transaction')
+      .where('subject_id', '=', key.id)
+      .where('action', '=', 'transaction.succeed')
+      .where(sql<boolean>`details::jsonb ->> 'via' = 'admin'`)
+      .executeTakeFirst();
+    if (byAdmin === undefined) return { outcome: 'none' };
+    states.mismatch(PAID_PROPOSALS.subject, key);
+    return { outcome: 'tampered' };
+  }
   const read = await proposalOf(tx, states, { orgId: key.orgId, id: row.id }, 'share', PAID_PROPOSALS);
   // The sealed status as well as the row's: a second check kept on purpose, the seal making it redundant today
   // (mutation pass, LP11), so the email never rests on a row alone.
-  return read.outcome === 'found' && read.proposal.status === 'CONFIRMED';
+  if (read.outcome === 'found' && read.proposal.status === 'CONFIRMED') {
+    return { outcome: 'marked' };
+  }
+  return { outcome: 'tampered' };
 }
 
 /** A proposal by its ID, read through its signed state and locked as `lock` asks: found, missing or tampered with. */

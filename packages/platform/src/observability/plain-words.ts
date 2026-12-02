@@ -1151,6 +1151,11 @@ export const PLAIN_WORDS = {
     broke: 'The payment stays marked paid, and its supplier is not emailed; nothing is sent again.',
     next: 'Its admins are emailed once to check with their bank which payment it was.',
   },
+  'payment_check.paid_unconfirmed': {
+    happened: "Two admins marked a payment paid nearly a week ago, and the bank's own records still haven't agreed.",
+    broke: 'The payment stays marked paid; its supplier has not been emailed, and Agent X stops checking it soon.',
+    next: 'Its admins are emailed once to confirm the payment with their bank, and to tell the supplier themselves.',
+  },
   'payment_check.still_unknown': {
     happened: 'A payment has been unknown for more than a day.',
     broke: 'Its money stays held, and the agent cannot ask for the same order again.',

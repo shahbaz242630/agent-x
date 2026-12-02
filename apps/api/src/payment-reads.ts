@@ -46,13 +46,16 @@ import {
   type PaymentRecord,
   type PaymentsAsked,
   paymentsPage,
+  remittanceQueued,
 } from '@agentx/core/modules/outcomes';
+import type { NotificationsTables } from '@agentx/core/modules/notifications';
 import type { FinancialRailAdapter, PaymentBlock } from '@agentx/core/modules/providers';
 import { SUPPLIER_VERSIONS, type SuppliersTables, versionOf, versionsNamed } from '@agentx/core/modules/suppliers';
 import { caseReferencesOf } from './payment-case-references.ts';
 import {
   FAILURE_PROPOSALS,
   type FailureProposalRecord,
+  markedPaid,
   openMarkOf,
   PAID_PROPOSALS,
   TRANSACTION,
@@ -70,7 +73,11 @@ import type { Logger } from '@agentx/platform/observability';
 import { type Refused, refused } from './refused.ts';
 import { createUseCaseWork, pointedTo, UseCaseRefused, type UseCaseTables } from './use-case-work.ts';
 
-export type PaymentReadTables = UseCaseTables & SuppliersTables & InstructionsTables & TransactionsTables;
+export type PaymentReadTables = UseCaseTables &
+  SuppliersTables &
+  InstructionsTables &
+  TransactionsTables &
+  NotificationsTables;
 type ReadTx = DatabaseTransaction<PaymentReadTables>;
 
 /** The groups a list may ask for, each the statuses it holds. */
@@ -145,6 +152,8 @@ export type PaymentFound =
       readonly markFailed: MarkFailedShown | null;
       /** The payment partner's case references for a refund or dispute, oldest first (5E2, LP9). */
       readonly caseRefs: readonly string[];
+      /** Two admins marked it paid and its supplier's email waits for the bank's own word (LP11). */
+      readonly remittanceHeld: boolean;
       /** Its newest events, oldest first. */
       readonly timeline: readonly TimelineEntry[];
       /** Whether older events were left out past TIMELINE_MOST. */
@@ -303,6 +312,11 @@ interface PaymentRead {
   readonly paidProposalIds: readonly string[];
   /** The payment partner's case references an admin added, oldest first (5E2, LP9). */
   readonly caseRefs: readonly string[];
+  /**
+   * Two admins marked it paid and its supplier's email waits for the bank's own word (LP11, partner S228): true until
+   * the bank agrees and it is queued; false for any other payment.
+   */
+  readonly remittanceHeld: boolean;
 }
 
 /**
@@ -335,6 +349,13 @@ export async function paymentInOrder(
     return { outcome: 'unbelieved' };
   }
   const markFailed = await markFailedOf(tx, states, orgId, read.transaction);
+  const paid =
+    read.transaction.status === 'SUCCEEDED'
+      ? await markedPaid(tx, states, { orgId, id: read.transaction.id })
+      : ({ outcome: 'none' } as const);
+  if (paid.outcome === 'tampered') return { outcome: 'unbelieved' };
+  const remittanceHeld =
+    paid.outcome === 'marked' && !(await remittanceQueued(tx, { orgId, transactionId: read.transaction.id }));
   const alerts = await contradictionsOf(tx, states, orgId, [read.transaction]);
   const caseRefs = await caseReferencesOf(tx, states, orgId, read.transaction.id);
   if (markFailed === 'tampered' || alerts.outcome === 'tampered' || caseRefs === 'tampered') {
@@ -350,6 +371,7 @@ export async function paymentInOrder(
     proposalIds: named.proposalIds,
     paidProposalIds: named.paidProposalIds,
     caseRefs,
+    remittanceHeld,
   };
 }
 
@@ -444,6 +466,7 @@ export function createPaymentReads({
           shown: withBlock(read.shown),
           markFailed: read.markFailed,
           caseRefs: read.caseRefs,
+          remittanceHeld: read.remittanceHeld,
           timeline: timelineOf(history.events, ids),
           earlier: history.earlier,
         };

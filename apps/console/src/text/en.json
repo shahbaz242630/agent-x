@@ -356,6 +356,7 @@
   "payments.withdrawTitle": "Withdraw the proposal?",
   "payments.withdrawText": "Withdrawing ends this proposal: the payment stays as it is, with its outcome unknown. Every admin is told. An admin can propose again later.",
   "payments.withdrawLabel": "Withdraw the proposal to mark {amount} to {supplier} failed",
+  "payments.why.remittanceHeld": "Two admins marked this payment paid. Its supplier hasn't been emailed yet: Agent X waits for the bank's own records to agree, and tells your admins if they don't.",
   "payments.markWhat": "Mark it",
   "payments.markFailed": "Failed: the bank never accepted it",
   "payments.markPaid": "Paid: the money left your account",

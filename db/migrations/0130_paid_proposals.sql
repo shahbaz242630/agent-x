@@ -32,7 +32,8 @@
 --
 -- Notice kinds, to every admin, `aboutId` the payment's transaction:
 -- `payment_paid_proposed` (a second admin must confirm), `payment_paid_withdrawn`,
--- `payment_paid_ended` and `payment_marked_paid`. The outbox keeps 30 days of
+-- `payment_paid_ended`, `payment_marked_paid` and `payment_paid_unconfirmed`
+-- (the bank never agreed with the mark within its watch). The outbox keeps 30 days of
 -- notices, as each kind before these did (0087). The image before this
 -- migration never writes the new table or kinds, so it reads and writes on.
 
@@ -145,6 +146,7 @@ ALTER TABLE notifications.outbox
         'payment_paid_proposed',
         'payment_paid_withdrawn',
         'payment_paid_ended',
-        'payment_marked_paid'
+        'payment_marked_paid',
+        'payment_paid_unconfirmed'
       )
     );

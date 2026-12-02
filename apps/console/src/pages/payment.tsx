@@ -507,6 +507,7 @@ export function PaymentPage({ id }: { readonly id: string }) {
       <h1 className="amount big">{amountText(shown.amountMinor, shown.currency)}</h1>
       {shown.contradicted && <p className="notice">{t('payments.why.contradicted')}</p>}
       {shown.status === 'UNKNOWN' && <p className="notice">{t('payments.why.unknown')}</p>}
+      {shown.remittanceHeld && <p className="notice">{t('payments.why.remittanceHeld')}</p>}
       <Facts payment={shown} />
       <MarkFailed payment={shown} />
       <CaseReferences payment={shown} />

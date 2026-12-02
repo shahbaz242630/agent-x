@@ -95,6 +95,7 @@ const details = (overrides: Record<string, unknown> = {}) => ({
   ...listed(ID, { status: 'UNKNOWN', partnerReference: 'PSP-1182', bankStatus: 'PDNG', rejectCode: 'AC04' }),
   markFailed: { markableFrom: '2026-10-21T05:00:00.000Z', openProposal: null },
   caseRefs: [],
+  remittanceHeld: false,
   timeline: TIMELINE,
   earlier: false,
   ...overrides,
@@ -768,6 +769,16 @@ describe('marking a payment paid (LP11)', () => {
       label: 'Mark AED 2,500.00 to Gulf Office Supplies LLC paid',
       confirmPath: `${PAID_PATH}/approve/confirm`,
     });
+  });
+
+  it('says the supplier hasn’t been emailed yet on a payment two admins marked paid', async () => {
+    signedIn();
+    answer(`GET /v1/payments/${ID}`, {
+      status: 200,
+      body: details({ status: 'SUCCEEDED', markFailed: null, remittanceHeld: true }),
+    });
+    open(`/payments/${ID}`);
+    expect(await screen.findByText(/Its supplier hasn't been emailed yet/)).toBeDefined();
   });
 
   it('withdraws an open paid proposal at its own address', async () => {

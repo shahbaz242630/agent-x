@@ -75,6 +75,8 @@ export interface PaymentDetails extends ListedPayment {
   readonly markFailed: { readonly markableFrom: string; readonly openProposal: Proposal | null } | null;
   /** The payment partner's case references for a refund or dispute, oldest first (5E2, LP9). */
   readonly caseRefs: readonly string[];
+  /** Two admins marked it paid and its supplier hasn't been emailed yet: waiting for the bank's own records (LP11). */
+  readonly remittanceHeld: boolean;
   /** Its newest events, oldest first. */
   readonly timeline: readonly TimelineEntry[];
   /** Whether older events were left out of `timeline`. */

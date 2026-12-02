@@ -541,6 +541,13 @@ const WORDING: Readonly<Record<NoticeKind, Wording>> = {
     check:
       "Sign in to Agent X to see who proposed and confirmed it and the references given, in your audit log. Agent X keeps checking the payment with the bank, and tells you if the bank's records say otherwise.",
   },
+  payment_paid_unconfirmed: {
+    subject: () => "Agent X: the bank hasn't confirmed a payment marked paid",
+    firstLine: () =>
+      "A payment from one of your organisations was marked as paid by two admins nearly a week ago, and the bank's own records still don't show it paid. Its supplier hasn't been emailed, and Agent X stops checking it with the bank in about a day.",
+    check:
+      'Sign in to Agent X to see the payment and the references given. Confirm with your bank that the money reached the supplier, and tell the supplier yourself if it did.',
+  },
   // About a payment (0065, partner decision 37b), to every admin: between them and their bank (decision 38).
   payment_contradicted: {
     subject: () => "Agent X: the bank's answer on a payment changed",

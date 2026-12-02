@@ -9,7 +9,8 @@
 // partner's payment two admins marked it paid by isn't this one at the bank
 // (`ref_mismatch`, LP11: emailed as the bank going back on the payment), or
 // its word from before two admins marked it paid still says otherwise
-// (`paid_contradicted`, LP11, emailed alike). Each is kept
+// (`paid_contradicted`, LP11, emailed alike), or the bank never agreed
+// with that mark as its watch nears its end (`paid_unconfirmed`, LP11). Each is kept
 // in the organisation's audit log and every admin is emailed (0065, 0071,
 // 0127), in the caller's transaction: the one that read the bank's word, so
 // the alert commits with it. About the payment's transaction by a subject of
@@ -34,7 +35,8 @@ export type PaymentAlert =
   | 'unmatched'
   | 'blocked'
   | 'ref_mismatch'
-  | 'paid_contradicted';
+  | 'paid_contradicted'
+  | 'paid_unconfirmed';
 
 /** The email each alert sends its admins. */
 const KIND_OF = {
@@ -46,6 +48,7 @@ const KIND_OF = {
   blocked: 'payment_blocked',
   ref_mismatch: 'payment_contradicted',
   paid_contradicted: 'payment_contradicted',
+  paid_unconfirmed: 'payment_paid_unconfirmed',
 } as const satisfies Record<PaymentAlert, NoticeKind>;
 
 /** The alerts a check raises again each time it runs: told once a payment, by the audit entry they leave. */
@@ -56,6 +59,7 @@ const ONCE_A_PAYMENT: ReadonlySet<PaymentAlert> = new Set([
   'blocked',
   'ref_mismatch',
   'paid_contradicted',
+  'paid_unconfirmed',
 ]);
 
 /**

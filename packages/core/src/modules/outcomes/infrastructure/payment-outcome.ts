@@ -22,6 +22,7 @@ import { type PaymentExecution, paymentStateOf } from '../../providers/index.ts'
 import type { SpendRequestsTables } from '../../spend-requests/index.ts';
 import {
   type FailureProposalRecord,
+  markedPaid,
   moveProposal,
   openMarkOf,
   type ProviderFacts,
@@ -68,6 +69,10 @@ export type LockedPayment = Readonly<{
   transaction: Extract<Awaited<ReturnType<typeof transactionOf>>, { outcome: 'found' }>['transaction'];
   instruction: Extract<Awaited<ReturnType<typeof instructionOf>>, { outcome: 'found' }>['instruction'];
   openProposal: FailureProposalRecord | null;
+  /** Whether two admins marked it paid (LP11), read at 10 as the proposal is. */
+  paidMark: boolean;
+  /** When its signed state last moved (the database's time, as the bank check's watch counts from it). */
+  movedAt: Date;
 }>;
 
 /**
@@ -128,6 +133,10 @@ export async function lockPayment(
   const proposal = await openMarkOf(tx, states, { orgId: key.orgId, transactionId: read.transaction.id }, 'change');
   if (proposal.outcome === 'tampered')
     throw new Error(`A handed-off transaction's proposal can't be believed: ${key.id}`);
+  // Two admins' paid mark (LP11), at the same level, before the holdings and the head: a paid payment alone has one.
+  const paid =
+    read.transaction.status === 'SUCCEEDED' ? await markedPaid(tx, states, key) : ({ outcome: 'none' } as const);
+  if (paid.outcome === 'tampered') throw new Error(`A payment's paid mark can't be believed: ${key.id}`);
   await lockHoldingsOf(tx, states, {
     orgId: key.orgId,
     requestId: requestId ?? instruction.instruction.spendRequestId,
@@ -137,6 +146,8 @@ export async function lockPayment(
     transaction: read.transaction,
     instruction: instruction.instruction,
     openProposal: proposal.outcome === 'found' ? proposal.proposal : null,
+    paidMark: paid.outcome === 'marked',
+    movedAt: read.state.recordedAt,
   };
 }
 
@@ -211,6 +222,19 @@ export async function queueRemittance(
   outbox: Outbox,
   { orgId, transactionId }: { readonly orgId: string; readonly transactionId: string },
 ): Promise<boolean> {
+  if (await remittanceQueued(tx, { orgId, transactionId })) return false;
+  await outbox.add(tx, [remittanceOf(orgId, transactionId)]);
+  return true;
+}
+
+/**
+ * Whether the payment's remittance email to its supplier was queued (0062's one a payment): what a paid mark's held
+ * email waits for (LP11). The outbox keeps 30 days of notices, past a paid payment's 7-day watch.
+ */
+export async function remittanceQueued(
+  tx: DatabaseTransaction<NotificationsTables>,
+  { orgId, transactionId }: { readonly orgId: string; readonly transactionId: string },
+): Promise<boolean> {
   const queued = await tx
     .selectFrom('notifications.outbox')
     .select('id')
@@ -218,9 +242,7 @@ export async function queueRemittance(
     .where('kind', '=', 'payment_remittance')
     .where('about_id', '=', transactionId)
     .executeTakeFirst();
-  if (queued !== undefined) return false;
-  await outbox.add(tx, [remittanceOf(orgId, transactionId)]);
-  return true;
+  return queued !== undefined;
 }
 
 /** Every admin told that the bank's answer ended a proposal to mark the payment failed (0066) or paid (0130). */

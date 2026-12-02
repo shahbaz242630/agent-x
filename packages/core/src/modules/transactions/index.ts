@@ -8,6 +8,7 @@ export { FAILURE_PROPOSAL, type FailureProposalStatus, PAID_PROPOSAL } from './d
 export {
   FAILURE_PROPOSALS,
   type FailureProposalRecord,
+  type MarkedPaid,
   markedPaid,
   moveProposal,
   type OpenProposal,

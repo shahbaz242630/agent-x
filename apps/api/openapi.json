@@ -548,7 +548,7 @@
                   {
                     "type": "string",
                     "const": "PARTNER_REF_MISMATCH",
-                    "description": "The payment already holds the payment partner's own reference for it, and the one given is another, so it isn't marked paid by that one. Nothing was changed. Check the reference with your bank: it is the one shown on the payment."
+                    "description": "The payment already holds the payment partner's own reference for it, and the one given (or the open proposal's) is another, so it isn't marked paid by that one. Nothing was changed. Check the reference with your bank: it is the one shown on the payment; withdraw a proposal naming another."
                   },
                   {
                     "type": "string",
@@ -7859,6 +7859,9 @@
               "type": "string"
             }
           },
+          "remittanceHeld": {
+            "type": "boolean"
+          },
           "timeline": {
             "type": "array",
             "items": {
@@ -7979,6 +7982,7 @@
           "contradicted",
           "markFailed",
           "caseRefs",
+          "remittanceHeld",
           "timeline",
           "earlier"
         ],

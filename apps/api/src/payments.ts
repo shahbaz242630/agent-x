@@ -422,6 +422,11 @@ const PAYMENT_DETAILS = PAYMENT_LISTED.extend({
   caseRefs: z
     .array(z.string())
     .describe('The payment partner’s case references for a refund or dispute, oldest first, as admins added them.'),
+  remittanceHeld: z
+    .boolean()
+    .describe(
+      'Two admins marked it paid, and its supplier hasn’t been emailed yet: Agent X waits for the bank’s own records to agree. False for any other payment, and once the email is queued.',
+    ),
   timeline: z
     .array(TIMELINE_ENTRY)
     .describe(`Its history, oldest first: its newest events, at most ${String(TIMELINE_MOST)}.`),
@@ -481,6 +486,7 @@ const detailed = ({
   shown: one,
   markFailed,
   caseRefs,
+  remittanceHeld,
   timeline,
   earlier,
 }: Extract<PaymentFound, { outcome: 'found' }>) => ({
@@ -493,6 +499,7 @@ const detailed = ({
           openProposal: markFailed.openProposal === null ? null : shown(markFailed.openProposal),
         },
   caseRefs: [...caseRefs],
+  remittanceHeld,
   timeline: timeline.map((entry) => ({ ...entry, at: entry.at.toISOString() })),
   earlier,
 });

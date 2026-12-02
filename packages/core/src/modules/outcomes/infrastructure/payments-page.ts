@@ -19,8 +19,12 @@
 // where no contradiction alert can be; a real contradiction has its alert. It
 // still leaves the list by itself once the bank agrees again (the row's word),
 // the alert staying in the log.
+//
+// LP11: a payment two admins marked paid that the bank hasn't borne out (one of
+// PAID_MARK_DOUBTS raised) is an exception too, until its supplier's held email
+// is queued, which only the bank's own word that it is paid does.
 import { assertTenant } from '@agentx/platform/db';
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 
 import {
   type AuditTables,
@@ -47,7 +51,13 @@ import {
   type TransactionStatus,
 } from '../../transactions/index.ts';
 import { money, type Money } from '../../../shared-kernel/index.ts';
-import { CONTRADICTED_ALERT, CONTRADICTING, contradictedNow, PAYMENT_ALERT_SUBJECT } from './contradiction.ts';
+import {
+  CONTRADICTED_ALERT,
+  CONTRADICTING,
+  contradictedNow,
+  PAID_MARK_DOUBTS,
+  PAYMENT_ALERT_SUBJECT,
+} from './contradiction.ts';
 
 /** The most payments a page holds. */
 export const MOST_PAYMENTS_A_PAGE = 50;
@@ -162,6 +172,20 @@ const exceptionIds = (tx: PaymentsTransaction, orgId: string) => async (after: s
               .whereRef('e.subject_id', '=', 't.id')
               .where('e.action', '=', CONTRADICTED_ALERT),
           ),
+        ]),
+        row.and([
+          row('t.status', '=', 'SUCCEEDED'),
+          row.exists(
+            row
+              .selectFrom('audit.events as e')
+              .select('e.seq')
+              .whereRef('e.org_id', '=', 't.org_id')
+              .where('e.subject_type', '=', PAYMENT_ALERT_SUBJECT)
+              .whereRef('e.subject_id', '=', 't.id')
+              .where('e.action', 'in', PAID_MARK_DOUBTS),
+          ),
+          // The bank agreed since: its supplier's email queued, the doubt answered (0062's one a payment).
+          sql<boolean>`not exists (select 1 from notifications.outbox o where o.org_id = t.org_id and o.kind = 'payment_remittance' and o.about_id = t.id)`,
         ]),
       ]),
     );
