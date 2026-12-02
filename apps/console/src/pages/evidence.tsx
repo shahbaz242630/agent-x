@@ -237,6 +237,11 @@ function Payment({ payment }: { readonly payment: EvidencePayment | null }) {
         />
         <Fact label={t('evidence.markableFrom')} value={timeOrNone(reconciliation.markableFrom)} />
         <Fact label={t('evidence.openProposal')} value={reconciliation.openProposalId} mono />
+        <Fact
+          label={t('evidence.caseRefs')}
+          value={reconciliation.caseRefs.length === 0 ? null : reconciliation.caseRefs.join(', ')}
+          mono
+        />
       </dl>
     </Part>
   );

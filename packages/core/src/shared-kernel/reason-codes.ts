@@ -77,6 +77,8 @@ export const REASON_CODES = {
     "The staging partner's payee form can't take these details: the account must be a UAE IBAN with valid check digits, and the name readable. Nothing was changed. Fix them and send the form again.",
   BANK_LINK_NOT_WAITING:
     "No link of this organisation's is waiting at the staging bank under this session: it was approved or turned down already, or it ran out. Nothing was changed. Start a new link if one is still needed.",
+  CASE_REFERENCES_FULL:
+    "This payment already has the most partner case references it keeps (20), so this one wasn't added. Nothing was changed. Ask the payment partner to give one reference for the case.",
   CONNECTIONS_FULL:
     'The agent already has 10 working app connections, the most it may have at once, so this one was not made. Revoke one it no longer needs, then connect the app again.',
   CONNECTIONS_SPENT:

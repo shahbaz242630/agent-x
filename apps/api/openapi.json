@@ -192,6 +192,11 @@
                   },
                   {
                     "type": "string",
+                    "const": "CASE_REFERENCES_FULL",
+                    "description": "This payment already has the most partner case references it keeps (20), so this one wasn't added. Nothing was changed. Ask the payment partner to give one reference for the case."
+                  },
+                  {
+                    "type": "string",
                     "const": "CONNECTIONS_FULL",
                     "description": "The agent already has 10 working app connections, the most it may have at once, so this one was not made. Revoke one it no longer needs, then connect the app again."
                   },
@@ -6189,12 +6194,19 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "caseRefs": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
                       }
                     },
                     "required": [
                       "contradicted",
                       "markableFrom",
-                      "openProposalId"
+                      "openProposalId",
+                      "caseRefs"
                     ],
                     "additionalProperties": false
                   }
@@ -6935,12 +6947,19 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "caseRefs": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
                       }
                     },
                     "required": [
                       "contradicted",
                       "markableFrom",
-                      "openProposalId"
+                      "openProposalId",
+                      "caseRefs"
                     ],
                     "additionalProperties": false
                   }
@@ -7816,6 +7835,12 @@
               }
             ]
           },
+          "caseRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "timeline": {
             "type": "array",
             "items": {
@@ -7882,6 +7907,12 @@
                     "null"
                   ]
                 },
+                "caseRef": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "bankStatus": {
                   "type": [
                     "string",
@@ -7902,6 +7933,7 @@
                 "by",
                 "via",
                 "evidenceRef",
+                "caseRef",
                 "bankStatus",
                 "rejectCode"
               ],
@@ -7927,6 +7959,7 @@
           "changedAt",
           "contradicted",
           "markFailed",
+          "caseRefs",
           "timeline",
           "earlier"
         ],
@@ -18452,6 +18485,127 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaymentDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "4XX": {
+            "description": "Refused. The reason code says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "Failed on our side. Quote the correlation ID if you contact support.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Payments"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/v1/payments/{id}/case-reference": {
+      "post": {
+        "operationId": "payments.case-reference",
+        "summary": "Add the payment partner’s case reference for a refund or dispute to a payment",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "caseRef": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{2,63}$"
+                  }
+                },
+                "required": [
+                  "caseRef"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{1,255}$"
+            },
+            "in": "header",
+            "name": "idempotency-key",
+            "required": true,
+            "description": "Makes the write safe to retry: 1 to 255 visible ASCII characters, new for each change. The same key with the same request does nothing twice: it answers with the first request's status and the resource as it now stands. With another request, it is refused."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "header",
+            "name": "agentx-organization",
+            "required": true,
+            "description": "The organisation the request acts in, by its ID. The signed-in person must be an active member of it, in one of the roles the address answers."
+          }
+        ],
+        "x-access": [
+          "admin"
+        ],
+        "x-body-limit": 512,
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "paymentId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "caseRef": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "paymentId",
+                    "caseRef"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }

@@ -16,6 +16,11 @@
 // NO_FAILURE_PROPOSAL, FAILURE_PROPOSAL_TOO_RECENT; 403 FAILURE_PROPOSAL_YOURS;
 // 404 for none of the organisation's.
 //
+// `POST /v1/payments/{id}/case-reference` (5E2, LP9; payment-case-references.ts):
+// an admin adds the payment partner's case reference for a refund or dispute,
+// in one step, no passkey: a note, nothing about the payment changes. 201 with
+// it as kept; 404 for none of the organisation's; 409 CASE_REFERENCES_FULL.
+//
 // The team's reads (Phase 6 C1; payment-reads.ts), for every role, no step-up:
 // `GET /v1/payments` newest first, all or one group (`status`);
 // `GET /v1/payments/exceptions` the exception list (BR-17): every UNKNOWN
@@ -33,6 +38,12 @@ import { z } from 'zod';
 import { EVERY_MEMBER, memberInSessionOf, need } from './access.ts';
 import { API_SCHEMAS } from './api-schemas.ts';
 import { answerAsked, answerRefusal, idempotentRequest } from './idempotent-writes.ts';
+import {
+  CASE_REFERENCE,
+  CASE_REFERENCE_OPERATION,
+  MOST_CASE_REFERENCES,
+  type PaymentCaseReferences,
+} from './payment-case-references.ts';
 import { confirmedWith, statementVersion } from './statements.ts';
 import {
   APPROVE_CONFIRM_OPERATION,
@@ -84,6 +95,26 @@ const EVIDENCE = z
   .describe(
     'Your bank’s reference for its written statement that it never accepted the payment: 3 to 64 letters, digits and . _ / -. Agent X can’t check it; it is kept in the audit log.',
   );
+
+const CASE_REF = z
+  .string()
+  .regex(CASE_REFERENCE, 'The case reference is 3 to 64 letters, digits and . _ / -, starting with a letter or digit.')
+  .describe(
+    'The payment partner’s reference for its refund or dispute case: 3 to 64 letters, digits and . _ / -. Agent X can’t check it; it is kept in the audit log.',
+  );
+
+const CASE_REFERENCE_SCHEMA = {
+  summary: 'Add the payment partner’s case reference for a refund or dispute to a payment',
+  params: PAYMENT_ID,
+  body: z.strictObject({ caseRef: CASE_REF }),
+  response: {
+    201: z
+      .object({ paymentId: z.uuid().describe('The payment.'), caseRef: z.string().describe('The reference, as kept.') })
+      .describe(
+        `Kept: it shows on the payment and in its evidence. At most ${String(MOST_CASE_REFERENCES)} a payment.`,
+      ),
+  },
+};
 
 const CONFIRMED = z.literal(MARK_FAILED_CONFIRMED).describe(`What you confirm: ${MARK_FAILED_STATEMENT}`);
 
@@ -240,6 +271,10 @@ const TIMELINE_ENTRY = z
       .describe(
         'The evidence it rests on, where the event names it: the bank’s reference an admin gave, or the bank’s status.',
       ),
+    caseRef: z
+      .string()
+      .nullable()
+      .describe('The payment partner’s case reference an admin added at this step; else null.'),
     bankStatus: z
       .string()
       .nullable()
@@ -261,6 +296,9 @@ const PAYMENT_DETAILS = PAYMENT_LISTED.extend({
     })
     .nullable()
     .describe('For an UNKNOWN payment: where marking it failed stands. Null for any other.'),
+  caseRefs: z
+    .array(z.string())
+    .describe('The payment partner’s case references for a refund or dispute, oldest first, as admins added them.'),
   timeline: z
     .array(TIMELINE_ENTRY)
     .describe(`Its history, oldest first: its newest events, at most ${String(TIMELINE_MOST)}.`),
@@ -315,7 +353,13 @@ const listed = ({ payment, supplierId, supplierName }: PaymentShown) => ({
 });
 
 /** A payment in full: as listed, with where marking it failed stands and its history. */
-const detailed = ({ shown: one, markFailed, timeline, earlier }: Extract<PaymentFound, { outcome: 'found' }>) => ({
+const detailed = ({
+  shown: one,
+  markFailed,
+  caseRefs,
+  timeline,
+  earlier,
+}: Extract<PaymentFound, { outcome: 'found' }>) => ({
   ...listed(one),
   markFailed:
     markFailed === null
@@ -324,13 +368,18 @@ const detailed = ({ shown: one, markFailed, timeline, earlier }: Extract<Payment
           markableFrom: markFailed.markableFrom.toISOString(),
           openProposal: markFailed.openProposal === null ? null : shown(markFailed.openProposal),
         },
+  caseRefs: [...caseRefs],
   timeline: timeline.map((entry) => ({ ...entry, at: entry.at.toISOString() })),
   earlier,
 });
 
 export function registerPayments(
   app: FastifyInstance,
-  { marks, reads }: { marks: PaymentMarks | undefined; reads: PaymentReads | undefined },
+  {
+    marks,
+    reads,
+    cases,
+  }: { marks: PaymentMarks | undefined; reads: PaymentReads | undefined; cases?: PaymentCaseReferences | undefined },
 ): void {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const access = [...MARKING_ROLES];
@@ -365,6 +414,27 @@ export function registerPayments(
     if (found.outcome === 'refused') return answerRefusal(found, request, reply);
     return detailed(found);
   });
+
+  routes.post(
+    '/v1/payments/:id/case-reference',
+    {
+      schema: CASE_REFERENCE_SCHEMA,
+      bodyLimit: MARK_BODY_LIMIT,
+      config: { access, operation: CASE_REFERENCE_OPERATION },
+    },
+    async (request, reply) => {
+      const member = memberInSessionOf(request);
+      const added = await need(cases).add(
+        member,
+        idempotentRequest(request, member.orgId),
+        request.params.id,
+        request.body.caseRef,
+        request.id,
+      );
+      if (isUnwritten(added)) return answerRefusal(added, request, reply);
+      return reply.code(201).send({ paymentId: added.paymentId, caseRef: added.caseRef });
+    },
+  );
 
   routes.post(
     '/v1/payments/:id/failure-proposal',

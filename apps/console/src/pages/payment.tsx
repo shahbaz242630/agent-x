@@ -14,10 +14,13 @@ import { ApiError, isMissing } from '../api.ts';
 import { Confirm } from '../confirm.tsx';
 import { saveJson } from '../download.ts';
 import {
+  addCaseReference,
+  caseRefusal,
   EVIDENCE_MOST,
   EVIDENCE_REFERENCE,
   MARK_FAILED_CONFIRMED,
   markRefusal,
+  MOST_CASE_REFERENCES,
   type PaymentDetails,
   type Proposal,
   type TimelineEntry,
@@ -89,6 +92,11 @@ function Event({ entry }: { readonly entry: TimelineEntry }) {
         {entry.evidenceRef !== null && (
           <span className="muted">
             {t('payments.evidence')} <span className="mono">{entry.evidenceRef}</span>
+          </span>
+        )}
+        {entry.caseRef !== null && (
+          <span className="muted">
+            {t('payments.caseRef')} <span className="mono">{entry.caseRef}</span>
           </span>
         )}
         {entry.bankStatus !== null && (
@@ -312,6 +320,92 @@ function MarkFailed({ payment }: { readonly payment: PaymentDetails }) {
   );
 }
 
+/**
+ * The payment partner's case references for a refund or dispute (5E2, LP9): shown to every member; an admin adds one,
+ * checked by the API's own rule, then confirmed (Rule Book §1.9). A note: nothing about the payment changes.
+ */
+function CaseReferences({ payment }: { readonly payment: PaymentDetails }) {
+  const { organization } = useActing();
+  const { busy, said, run } = useChange(caseRefusal);
+  const [reference, setReference] = useState('');
+  const [broken, setBroken] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const admin = organization.role === 'admin';
+  if (!admin && payment.caseRefs.length === 0) return null;
+  const close = () => {
+    setConfirming(false);
+  };
+  const add = () =>
+    run(() => addCaseReference(payment.id, reference.trim(), organization.id), {
+      after: () => {
+        close();
+        setReference('');
+      },
+      done: t('payments.caseAdded'),
+    });
+  const full = payment.caseRefs.length >= MOST_CASE_REFERENCES;
+  return (
+    <section className="stack" aria-labelledby="cases-title">
+      <h2 id="cases-title">{t('payments.casesTitle')}</h2>
+      {payment.caseRefs.length === 0 ? (
+        <p className="muted">{t('payments.casesNone')}</p>
+      ) : (
+        <ul className="list">
+          {payment.caseRefs.map((one, at) => (
+            // The same reference may be added twice: its place keeps each apart.
+            <li key={`${one}-${String(at)}`} className="mono">
+              {one}
+            </li>
+          ))}
+        </ul>
+      )}
+      {admin && !full && (
+        <>
+          <LineField
+            label={t('payments.caseLabel')}
+            hint={t('payments.caseHint')}
+            most={EVIDENCE_MOST}
+            value={reference}
+            onChange={(value) => {
+              setReference(value);
+              setBroken(false);
+            }}
+            broken={broken ? t('payments.caseRefused.badReference') : undefined}
+          />
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => {
+              // Checked here by the API's own rule before anything is sent: a reference it would refuse is said in place.
+              if (EVIDENCE_REFERENCE.test(reference.trim())) setConfirming(true);
+              else setBroken(true);
+            }}
+          >
+            {t('payments.caseAdd')}
+          </button>
+        </>
+      )}
+      {admin && full && <p className="muted">{t('payments.casesFull')}</p>}
+      <Said said={said} />
+      {confirming && (
+        <Confirm
+          text={t('payments.caseConfirmText')}
+          title={t('payments.caseConfirmTitle')}
+          confirmLabel={t('payments.caseAdd')}
+          busy={busy}
+          onCancel={close}
+          onConfirm={() => void add()}
+        >
+          <p>
+            {t('payments.caseRef')} <span className="mono">{reference.trim()}</span>
+          </p>
+        </Confirm>
+      )}
+    </section>
+  );
+}
+
 export function PaymentPage({ id }: { readonly id: string }) {
   const { organization } = useActing();
   const payment = usePayment(id, organization.id);
@@ -344,6 +438,7 @@ export function PaymentPage({ id }: { readonly id: string }) {
       {shown.status === 'UNKNOWN' && <p className="notice">{t('payments.why.unknown')}</p>}
       <Facts payment={shown} />
       <MarkFailed payment={shown} />
+      <CaseReferences payment={shown} />
       <History payment={shown} />
     </section>
   );

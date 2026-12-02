@@ -61,6 +61,7 @@ const TIMELINE = [
     by: { type: 'system', id: 'api' },
     via: null,
     evidenceRef: null,
+    caseRef: null,
     bankStatus: null,
     rejectCode: null,
   },
@@ -71,6 +72,7 @@ const TIMELINE = [
     by: { type: 'system', id: 'worker' },
     via: 'bank_check',
     evidenceRef: 'RJCT-AC04',
+    caseRef: null,
     bankStatus: 'Rejected',
     rejectCode: 'AANI.AC04',
   },
@@ -81,6 +83,7 @@ const TIMELINE = [
     by: { type: 'user', id: OTHER_ADMIN },
     via: null,
     evidenceRef: 'ENBD/2026/88812',
+    caseRef: null,
     bankStatus: null,
     rejectCode: null,
   },
@@ -89,6 +92,7 @@ const TIMELINE = [
 const details = (overrides: Record<string, unknown> = {}) => ({
   ...listed(ID, { status: 'UNKNOWN', partnerReference: 'PSP-1182', bankStatus: 'PDNG', rejectCode: 'AC04' }),
   markFailed: { markableFrom: '2026-10-21T05:00:00.000Z', openProposal: null },
+  caseRefs: [],
   timeline: TIMELINE,
   earlier: false,
   ...overrides,
@@ -654,5 +658,116 @@ describe('marking a payment failed (CO6, decision 38)', () => {
     open(`/payments/${ID}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm it failed' }));
     expect(await screen.findByText('Your session ended. Sign in again to carry on.')).toBeDefined();
+  });
+});
+
+describe('the payment partner’s case reference (5E2, LP9)', () => {
+  const CASE = 'SPARE-DSP/2026-0042';
+  const path = `/v1/payments/${ID}/case-reference`;
+
+  it('shows the case references to every member, and no form to anyone but an admin', async () => {
+    signedIn('viewer');
+    answer(`GET /v1/payments/${ID}`, {
+      status: 200,
+      body: details({ status: 'SUCCEEDED', markFailed: null, caseRefs: [CASE, 'LEAN-REF-77'] }),
+    });
+    open(`/payments/${ID}`);
+    const section = await screen.findByRole('region', { name: 'Refund or dispute with the payment partner' });
+    expect(
+      within(section)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual([CASE, 'LEAN-REF-77']);
+    expect(within(section).queryByRole('button')).toBeNull();
+  });
+
+  it('shows nothing to a member who isn’t an admin where there is none', async () => {
+    signedIn('viewer');
+    answer(`GET /v1/payments/${ID}`, { status: 200, body: details({ markFailed: null }) });
+    open(`/payments/${ID}`);
+    expect(await screen.findByRole('heading', { name: 'AED 2,500.00' })).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Refund or dispute with the payment partner' })).toBeNull();
+  });
+
+  it('checks the reference by the API’s rule before anything is sent', async () => {
+    signedIn();
+    answer(`GET /v1/payments/${ID}`, { status: 200, body: details({ markFailed: null }) });
+    open(`/payments/${ID}`);
+    const field = await screen.findByLabelText("The payment partner's case reference");
+    expect(screen.getByText(/No case reference kept/)).toBeDefined();
+    for (const wrong of ['ab', '-DSP-1', 'DSP 1']) {
+      await userEvent.clear(field);
+      await userEvent.type(field, wrong);
+      await userEvent.click(screen.getByRole('button', { name: 'Add case reference' }));
+      expect(await screen.findByText(/This isn't a reference Agent X can keep/)).toBeDefined();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+    expect(sentTo('POST', path)).toHaveLength(0);
+  });
+
+  it('adds it once confirmed, saying so, and keeps nothing when the admin backs out', async () => {
+    signedIn();
+    answer(`GET /v1/payments/${ID}`, { status: 200, body: details({ markFailed: null }) });
+    answer(`POST ${path}`, { status: 201, body: { paymentId: ID, caseRef: CASE } });
+    open(`/payments/${ID}`);
+    const field = await screen.findByLabelText("The payment partner's case reference");
+    await userEvent.type(field, ` ${CASE} `);
+    await userEvent.click(screen.getByRole('button', { name: 'Add case reference' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/can't be removed/)).toBeDefined();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(sentTo('POST', path)).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add case reference' }));
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Add case reference' }),
+    );
+
+    expect(await screen.findByText(/Case reference added/)).toBeDefined();
+    expect(sentTo('POST', path).map(({ body }) => body)).toEqual([{ caseRef: CASE }]);
+    expect((field as HTMLInputElement).value).toBe('');
+  });
+
+  it('says a refusal in its own words, and offers no form once a payment has the most', async () => {
+    signedIn();
+    answer(`GET /v1/payments/${ID}`, { status: 200, body: details({ markFailed: null }) });
+    answer(`POST ${path}`, { status: 409, body: { error: { code: 'CASE_REFERENCES_FULL' } } });
+    open(`/payments/${ID}`);
+    await userEvent.type(await screen.findByLabelText("The payment partner's case reference"), CASE);
+    await userEvent.click(screen.getByRole('button', { name: 'Add case reference' }));
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Add case reference' }),
+    );
+    expect(await screen.findByText(/already has the most case references it keeps \(20\), so this one/)).toBeDefined();
+
+    cleanup();
+    const full = Array.from({ length: 20 }, (_, at) => `CASE-${String(at).padStart(3, '0')}`);
+    answer(`GET /v1/payments/${ID}`, { status: 200, body: details({ markFailed: null, caseRefs: full }) });
+    open(`/payments/${ID}`);
+    expect(await screen.findByText(/already has the most case references it keeps \(20\)\.$/)).toBeDefined();
+    expect(screen.queryByLabelText("The payment partner's case reference")).toBeNull();
+  });
+
+  it('shows a case reference on the step of the history it was added at', async () => {
+    signedIn('viewer');
+    const timeline = [
+      ...TIMELINE,
+      {
+        at: '2026-10-27T07:00:00.000Z',
+        what: 'payment.case_reference',
+        status: null,
+        by: { type: 'user', id: OTHER_ADMIN },
+        via: null,
+        evidenceRef: null,
+        caseRef: CASE,
+        bankStatus: null,
+        rejectCode: null,
+      },
+    ];
+    answer(`GET /v1/payments/${ID}`, { status: 200, body: details({ markFailed: null, timeline, caseRefs: [CASE] }) });
+    open(`/payments/${ID}`);
+    const step = (await screen.findByText('payment.case_reference')).closest('li');
+    if (step === null) throw new Error('no history step');
+    expect(within(step).getByText(/Partner's case reference/).textContent).toBe(`Partner's case reference ${CASE}`);
   });
 });

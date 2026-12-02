@@ -59,11 +59,15 @@ export interface TimelineEntry {
   readonly bankStatus: string | null;
   /** The bank's reject code at this step, else null. */
   readonly rejectCode: string | null;
+  /** The payment partner's case reference an admin added at this step (5E2), else null. */
+  readonly caseRef: string | null;
 }
 
 export interface PaymentDetails extends ListedPayment {
   /** For an UNKNOWN payment, where marking it failed stands; null for any other. */
   readonly markFailed: { readonly markableFrom: string; readonly openProposal: Proposal | null } | null;
+  /** The payment partner's case references for a refund or dispute, oldest first (5E2, LP9). */
+  readonly caseRefs: readonly string[];
   /** Its newest events, oldest first. */
   readonly timeline: readonly TimelineEntry[];
   /** Whether older events were left out of `timeline`. */
@@ -117,6 +121,24 @@ export const EVIDENCE_MOST = 64;
 
 /** The choice each admin's request makes explicit, confirming the `mark_failed` words. */
 export const MARK_FAILED_CONFIRMED = 'invoice_can_be_paid_again';
+
+/** The most case references a payment keeps, as the API holds it (MOST_CASE_REFERENCES). */
+export const MOST_CASE_REFERENCES = 20;
+
+/** The refusals adding a case reference can meet that the person can act on, in plain words; any other by its code. */
+const CASE_REFUSALS = new Set(['CASE_REFERENCES_FULL', 'BAD_REQUEST', 'FORBIDDEN', 'NOT_FOUND']);
+
+/** What a refusal or failure adding a case reference says: BAD_REQUEST is about the reference it sent. */
+export function caseRefusal(error: unknown): string {
+  if (isIntegrityFailed(error)) return t('payments.integrity');
+  return refusalText(error, CASE_REFUSALS, 'payments.caseRefused', {
+    BAD_REQUEST: 'payments.caseRefused.badReference',
+  });
+}
+
+/** Adds the payment partner's case reference to a payment (5E2): one step, no passkey, the API's own key. */
+export const addCaseReference = (paymentId: string, caseRef: string, organization: string) =>
+  api.post(`/v1/payments/${encodeURIComponent(paymentId)}/case-reference`, { organization, body: { caseRef } });
 
 /** The refusals marking a payment failed can meet that the person can act on, in plain words; any other by its code. */
 const REFUSALS = new Set([

@@ -126,6 +126,7 @@ import type { FundingSourceRenewals } from './funding-source-renewals.ts';
 import { registerFundingSourceRenewals } from './funding-source-renewal-routes.ts';
 import { registerFakeBank } from './fake-bank.ts';
 import { type PartnerEventIntake, registerPartnerEvents } from './partner-events.ts';
+import type { PaymentCaseReferences } from './payment-case-references.ts';
 import type { PaymentMarks } from './payment-marks.ts';
 import type { PaymentReads } from './payment-reads.ts';
 import { registerPayments } from './payments.ts';
@@ -264,6 +265,8 @@ export interface ServerOptions {
   readonly paymentMarks?: PaymentMarks | undefined;
   /** The team's reads of payments and their exceptions (payment-reads.ts); without it, no one reaches those routes. */
   readonly paymentReads?: PaymentReads | undefined;
+  /** An admin adding the payment partner's case reference to a payment (payment-case-references.ts, LP9); without it, no one reaches that route. */
+  readonly paymentCaseReferences?: PaymentCaseReferences | undefined;
   /** Adding and reading suppliers (supplier-registry.ts); without it, no one reaches those routes. */
   readonly supplierRegistry?: SupplierRegistry | undefined;
   /** Suspending and reactivating suppliers (supplier-changes.ts); without it, no one reaches those routes. */
@@ -611,7 +614,11 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     approvals: options.spendRequestApprovals,
   });
   registerSpendRequestEvidence(app, { evidence: options.spendRequestEvidence });
-  registerPayments(app, { marks: options.paymentMarks, reads: options.paymentReads });
+  registerPayments(app, {
+    marks: options.paymentMarks,
+    reads: options.paymentReads,
+    cases: options.paymentCaseReferences,
+  });
   registerAgents(app, {
     registrations: options.agentRegistrations,
     changes: options.agentChanges,

@@ -428,6 +428,7 @@ function paymentEvidenceOf(payment: PaymentRead) {
       contradicted,
       markableFrom: markFailed?.markableFrom.toISOString() ?? null,
       openProposalId: markFailed?.openProposal?.id ?? null,
+      caseRefs: [...payment.caseRefs],
     },
   };
 }
@@ -816,6 +817,9 @@ const PAYMENT_EVIDENCE = z
           .uuid()
           .nullable()
           .describe('A proposal to mark it failed waiting for a second admin, or null.'),
+        caseRefs: z
+          .array(z.string())
+          .describe('The payment partner’s case references for a refund or dispute, oldest first (BR-17).'),
       })
       .describe('Where its reconciliation stands: UNKNOWN and contradicted payments are its exceptions.'),
   })

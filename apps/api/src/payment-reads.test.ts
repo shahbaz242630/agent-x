@@ -265,6 +265,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
             openProposal: PROPOSAL,
             openProposalEventId: '0199a0f0-0000-7000-8000-0000000c1e01',
           },
+          caseRefs: ['SPARE-DSP/2026-0042'],
           timeline: [
             {
               at: new Date('2026-10-14T09:00:00.000Z'),
@@ -273,6 +274,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
               by: { type: 'system', id: 'api' },
               via: null,
               evidenceRef: null,
+              caseRef: null,
               bankStatus: null,
               rejectCode: null,
             },
@@ -283,6 +285,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
               by: { type: 'system', id: 'api' },
               via: 'bank_check',
               evidenceRef: null,
+              caseRef: null,
               bankStatus: null,
               rejectCode: null,
             },
@@ -310,6 +313,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
           proposedAt: '2026-10-15T09:00:00.000Z',
         },
       },
+      caseRefs: ['SPARE-DSP/2026-0042'],
       timeline: [
         {
           at: '2026-10-14T09:00:00.000Z',
@@ -318,6 +322,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
           by: { type: 'system', id: 'api' },
           via: null,
           evidenceRef: null,
+          caseRef: null,
           bankStatus: null,
           rejectCode: null,
         },
@@ -328,6 +333,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
           by: { type: 'system', id: 'api' },
           via: 'bank_check',
           evidenceRef: null,
+          caseRef: null,
           bankStatus: null,
           rejectCode: null,
         },
@@ -347,6 +353,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
           openProposal: null,
           openProposalEventId: null,
         },
+        caseRefs: [],
         timeline: [],
         earlier: false,
       },
@@ -358,7 +365,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
     });
 
     const paid = await withReads({
-      found: { outcome: 'found', shown: SHOWN, markFailed: null, timeline: [], earlier: false },
+      found: { outcome: 'found', shown: SHOWN, markFailed: null, caseRefs: [], timeline: [], earlier: false },
     });
     expect((await paid.app.inject(get(`/v1/payments/${PAYMENT_ID}`))).json()).toMatchObject({
       status: 'SUCCEEDED',
