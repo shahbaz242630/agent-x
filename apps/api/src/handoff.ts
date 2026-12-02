@@ -45,6 +45,13 @@
 // 4. the request itself, for change (8): APPROVED (or INSTRUCTION_READY), moved
 //    to INSTRUCTION_READY then HANDED_OFF; any other status (cancelled, denied,
 //    handed off by another run) leaves it be: a duplicate run hands off nothing;
+// 4a. on a partner with no idempotency key (5D, plan P5-3): the consent's own
+//    lock (an advisory one, taken by Tx A alone, after the request's row and
+//    before any transaction row or the head, so it inverts no level), then a
+//    payment alike already in flight on it (the same payee and amount;
+//    SUBMISSION_PENDING, or UNKNOWN with the partner's reference never learned:
+//    consentInFlight) leaves it waiting (`alike_in_flight`), so a lost answer
+//    is matched to one payment alone; any other goes (partner S227);
 // 5. the organisation's integrity hold, at the head (12): held leaves it
 //    waiting (ADR-012 §2: a hold stops hand-offs as a freeze does);
 // 6. its one instruction and transaction, new rows at level 10 after the
@@ -134,6 +141,7 @@ import {
 } from '@agentx/core/modules/spend-requests';
 import { versionOf } from '@agentx/core/modules/suppliers';
 import {
+  consentInFlight,
   moveTransaction,
   openTransaction,
   TRANSACTIONS,
@@ -156,7 +164,7 @@ import {
 import type { Notice, NotificationsTables, Outbox } from '@agentx/core/modules/notifications';
 import type { Clock, IdGenerator } from '@agentx/core/shared-kernel';
 import type { AnchorStore, Chain, StateDigest, WitnessLog } from '@agentx/platform/audit-chain';
-import type { Database, DatabaseTransaction } from '@agentx/platform/db';
+import { type Database, type DatabaseTransaction, holdTransactionLock } from '@agentx/platform/db';
 import type { KeyProvider } from '@agentx/platform/keys';
 import type { Logger } from '@agentx/platform/observability';
 
@@ -248,6 +256,9 @@ export const handOffSweepDue = (tx: DatabaseTransaction<TransactionsTables>, org
 
 /** The route the Pilot takes (BR-12: one partner rail, a push payment), and why, as the instruction keeps it. */
 const ROUTE = { route: 'push', reason: 'mandate_source_push_rail' } as const;
+
+/** The lock that keeps one payment in flight on a consent, for a partner with no idempotency key (5D): Tx A's alone. */
+const CONSENT_LOCK = 'handoff-consent';
 
 /** The API, as the hand-off's actor in the signed events. */
 const ACTOR = { type: 'system', id: 'api' } as const;
@@ -706,6 +717,36 @@ export function createHandoff({
     return { platform: walkedOf(asked?.within.start, pause.walk) };
   };
 
+  /**
+   * What the payment waits for on its consent, or nothing:
+   * - `bank_approval`: a listed consent pays only the payees the bank approved in it (5B, plan F2): one it doesn't
+   *   name waits, never sent and its money kept, until the business approves a consent naming it. None kept is no
+   *   early check: the bank still holds its consent, and refuses before any debit (consent_payees is unsealed for that
+   *   reason, 0124).
+   * - `alike_in_flight`: a payment to the same payee for the same amount already in flight on it, for a partner with no
+   *   idempotency key (4a above; 5D, plan P5-3): one alike at a time, so a lost answer is found unambiguously. The consent's lock first, in a statement of
+   *   its own, before any transaction row (10) and the head (12): Tx A's alone. A partner with a key: never, and
+   *   nothing locked.
+   */
+  const consentWait = async (
+    tx: HandoffTx,
+    states: SignedStates,
+    {
+      orgId,
+      source,
+      beneficiaryRef,
+      amountMinor,
+    }: { orgId: string; source: AuthorityRead['source']; beneficiaryRef: string; amountMinor: bigint },
+  ): Promise<'bank_approval' | 'alike_in_flight' | undefined> => {
+    const consentId = source.accountConsentId;
+    const payees = await consentPayeesOf(tx, { orgId, sourceId: source.id, consentId });
+    if (payees !== null && !payeeCovered(payees, beneficiaryRef)) return 'bank_approval';
+    if ((await rail.capabilities()).idempotentSubmission) return undefined;
+    await holdTransactionLock(tx, CONSENT_LOCK, orgId, consentId);
+    const alike = { consentId, beneficiaryRef, amountMinor };
+    return (await consentInFlight(tx, states, orgId, alike)) ? 'alike_in_flight' : undefined;
+  };
+
   /** Tx A's checks and moves for one request, in the lock order above. */
   const judgedA = async (tx: HandoffTx, states: SignedStates, orgId: string, id: string, log: Logger): Promise<TxA> => {
     const key = { orgId, id };
@@ -749,13 +790,13 @@ export function createHandoff({
       await voidedWith(tx, states, keys, key, ['SUPPLIER_CHANGED'], now);
       return { outcome: 'denied', causes: 'SUPPLIER_CHANGED' };
     }
-    // A listed consent pays only the payees the bank approved in it (5B, plan F2): one it doesn't name waits, never
-    // sent and its money kept, until the business approves a consent naming it. None kept is no early check: the
-    // bank still holds its consent, and refuses before any debit (consent_payees is unsealed for that reason, 0124).
-    const payees = await consentPayeesOf(tx, { orgId, sourceId: source.id, consentId: source.accountConsentId });
-    if (payees !== null && !payeeCovered(payees, version.version.beneficiaryRef)) {
-      return { outcome: 'waiting', why: 'bank_approval' };
-    }
+    const onConsent = await consentWait(tx, states, {
+      orgId,
+      source,
+      beneficiaryRef: version.version.beneficiaryRef,
+      amountMinor: request.amount.minor,
+    });
+    if (onConsent !== undefined) return { outcome: 'waiting', why: onConsent };
     const stopped = await chainStops(tx, states, orgId, log);
     if (typeof stopped === 'string') return { outcome: 'waiting', why: stopped };
     if (request.status === 'APPROVED') await moveRequest(tx, states, key, 'make_ready');

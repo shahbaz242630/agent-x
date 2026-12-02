@@ -80,6 +80,7 @@ interface Transaction {
   status: string;
   readonly amountMinor: bigint;
   readonly creditorAccountId: string;
+  readonly executionDate: string;
   paymentId?: string;
 }
 
@@ -114,6 +115,10 @@ export function createSpareStub(options: SpareStubOptions) {
   const mandates = new Map<string, { readonly id: string; readonly consentId: string }>();
   const transactions = new Map<string, Transaction>();
   const payments = new Map<string, StubPayment>();
+  /** Rows a test adds to every mandate's transaction list, as Spare might answer them. */
+  const listedAlso: unknown[] = [];
+  /** Fields a test sets on a transaction's own list row, as Spare might give them. */
+  const listedAs = new Map<string, Json>();
   const failures: { readonly failure: StubFailure; readonly path: string }[] = [];
   const calls: { readonly method: string; readonly path: string; readonly body: string }[] = [];
   const counts = { sessions: 0, refreshes: 0, jwks: 0 };
@@ -269,7 +274,14 @@ export function createSpareStub(options: SpareStubOptions) {
     // The consent's limit per payment: Spare refuses a debit past it at schedule (research §3).
     if (amountMinor > request.maxAmountMinor) return error(400, 'failed_precondition');
     const id = next('tx');
-    transactions.set(id, { id, mandateId: mandate.id, status: 'PENDING', amountMinor, creditorAccountId: creditor.id });
+    transactions.set(id, {
+      id,
+      mandateId: mandate.id,
+      status: 'PENDING',
+      amountMinor,
+      creditorAccountId: creditor.id,
+      executionDate: body.executionDate,
+    });
     return ok({
       id,
       mandateId: mandate.id,
@@ -279,6 +291,31 @@ export function createSpareStub(options: SpareStubOptions) {
       maxAmount: 0,
       isVariable: true,
     });
+  }
+
+  /** A transaction as `MandateTransactionResponse` gives it, its amount a JSON number as `uae.json` has it. */
+  function listRow(each: Transaction): Json {
+    const mandate = mandates.get(each.mandateId);
+    const request = requests.get(consents.get(mandate?.consentId ?? '')?.paymentRequestId ?? '');
+    return {
+      id: each.id,
+      mandateId: each.mandateId,
+      status: each.status,
+      isApproved: true,
+      approvedAmount: Number(each.amountMinor) / 100,
+      maxAmount: 0,
+      isVariable: true,
+      executionDate: `${each.executionDate}T00:00:00Z`,
+      creditorAccount: request?.creditors.find((one) => one.id === each.creditorAccountId) ?? null,
+      ...listedAs.get(each.id),
+    };
+  }
+
+  /** `GET /mandate/{id}/transactions`. */
+  function mandateTransactions(mandateId: string): Answer {
+    if (!mandates.has(mandateId)) return error(404, 'not_found');
+    const rows: unknown[] = [...transactions.values()].filter((each) => each.mandateId === mandateId).map(listRow);
+    return ok([...rows, ...listedAlso]);
   }
 
   function payment(paymentId: string): Answer {
@@ -303,7 +340,7 @@ export function createSpareStub(options: SpareStubOptions) {
   /** `GET /consent/payment/list` and `GET /consent/payment/{id}`. */
   function consentRead(which: string, search: URLSearchParams): Answer {
     if (which === 'list') {
-      const reference = search.get('externalReference');
+      const reference = search.get('externalReference') ?? '';
       return ok(
         [...consents.values()]
           .filter((each) => requests.get(each.paymentRequestId)?.merchantReference === reference)
@@ -328,6 +365,7 @@ export function createSpareStub(options: SpareStubOptions) {
         return consentRead(third, search);
       default:
         if (method === 'GET' && first === 'payments') return payment(second);
+        if (method === 'GET' && first === 'mandate' && third === 'transactions') return mandateTransactions(second);
         if (method === 'GET' && first === 'payment-requests' && third === 'reconciliation')
           return reconciliation(second);
         return undefined;
@@ -504,6 +542,20 @@ export function createSpareStub(options: SpareStubOptions) {
         transaction.status = 'COMPLETED';
         payments.set(transaction.paymentId, answer);
         return transaction.paymentId;
+      },
+      /** A transaction's row as its mandate's list gives it. */
+      listRow(transactionId: string): Json {
+        const transaction = transactions.get(transactionId);
+        if (transaction === undefined) throw new Error('no such transaction at the stub');
+        return listRow(transaction);
+      },
+      /** A transaction's list row gives these fields as set (not yet approved, a date-time on another reading). */
+      setListed(transactionId: string, fields: Json) {
+        listedAs.set(transactionId, fields);
+      },
+      /** A row every mandate's transaction list also gives, whatever it holds. */
+      listAlso(row: unknown) {
+        listedAlso.push(row);
       },
       /** The transactions scheduled at the stub, in order: what a test counts to prove nothing was sent twice. */
       transactions: () => [...transactions.values()].map(({ id, amountMinor }) => ({ id, amountMinor })),

@@ -121,7 +121,14 @@ export function createSpareRail(options: SpareRailOptions): SpareRail {
     accountType,
   });
   const payees = createSparePayees({ http, records, clock, ids });
-  const payments = createSparePayments({ http, records, clock, mandateOf: links.mandateOf });
+  // A send takes at most its call, after a session call before it if one was due: past both, its answer isn't coming.
+  const payments = createSparePayments({
+    http,
+    records,
+    clock,
+    mandateOf: links.mandateOf,
+    inFlightMs: 2 * callTimeoutMs,
+  });
   const events = createSpareEvents({
     fetch,
     clock,

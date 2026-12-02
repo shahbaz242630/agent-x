@@ -560,6 +560,13 @@ const WORDING: Readonly<Record<NoticeKind, Wording>> = {
       `The bank says it can't find a payment from one of your organisations that was handed to it. Its amount stays held against your limits. ${KEEPS_CHECKING}`,
     check: WITH_YOUR_BANK,
   },
+  // 0127 (Phase 5 slice 5D): never settled by itself, so no KEEPS_CHECKING: a person tells which one is theirs.
+  payment_unmatched: {
+    subject: () => 'Agent X: a payment needs checking with your bank',
+    firstLine: () =>
+      "The bank's answer to a payment from one of your organisations was lost, and more than one payment at the bank looks like it (the same amount, supplier and day), so Agent X won't guess which is which. Its amount stays held against your limits until you or another admin confirm with your bank what happened.",
+    check: WITH_YOUR_BANK,
+  },
 };
 
 const NEWLINE = '\n';

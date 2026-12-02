@@ -621,6 +621,22 @@ describe('a notice’s email (B5-1b)', () => {
         expect(told.text).toContain("You're told because you're an admin of this organisation.");
       },
     );
+
+    it('tells every admin of a payment more than one bank payment could be, for a person to settle: never "keeps checking" (0127, 5D)', () => {
+      const told = messageFor(
+        { ...remittanceNotice, kind: 'payment_unmatched', recipientUserId: NOTICE.recipientUserId },
+        'a@example.test',
+      );
+
+      expect(isAboutAPayment('payment_unmatched')).toBe(true);
+      expect(told.subject).toBe('Agent X: a payment needs checking with your bank');
+      expect(told.text).toContain("Agent X won't guess which is which");
+      expect(told.text).toContain('stays held against your limits until you or another admin confirm with your bank');
+      expect(told.text).not.toContain('Agent X keeps checking it');
+      expect(told.text).toContain('contact your bank quoting that payment reference');
+      expect(told.text).not.toMatch(/our team|Agent X support/);
+      expect(told.text).toContain(`Payment: ${payment}`);
+    });
   });
 
   describe('E2-1 a change to a supplier (0033)', () => {
