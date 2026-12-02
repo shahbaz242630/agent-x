@@ -53,7 +53,9 @@ import {
 import { lockHoldingsOf, settleHoldings } from '@agentx/core/modules/outcomes';
 import { DEFAULT_TIME_ZONE, periodOf } from '@agentx/core/shared-kernel';
 import {
+  consentInFlight,
   moveTransaction,
+  noteTransactionFacts,
   type ProviderFacts,
   type TransactionEvent,
   TRANSACTIONS,
@@ -88,7 +90,7 @@ import {
   type FakeWriteOnceStore,
 } from '@agentx/testing';
 import fc from 'fast-check';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 
 import { createAnchorCheck } from './anchor-check.ts';
 import type { Gate } from './fair-lanes.ts';
@@ -462,6 +464,134 @@ describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-0
     await job.run();
     expect(await statusOf(w, request.id)).toBe('HANDED_OFF');
     expect(submitted()).toBe(1);
+  });
+
+  /** A rail with no idempotency key (5D, Spare's), whose first hand-off's answer is lost: UNKNOWN, no partner reference. */
+  function keyless(w: World, idempotentSubmission = false): { rail: FakeRail; submitted: () => number } {
+    let submitted = 0;
+    return {
+      rail: {
+        ...w.rail,
+        capabilities: async () => ({ ...(await w.rail.capabilities()), idempotentSubmission }),
+        submitApprovedIntent: (intent) => {
+          submitted += 1;
+          return submitted === 1 ? Promise.reject(new RailUnavailable()) : w.rail.submitApprovedIntent(intent);
+        },
+      },
+      submitted: () => submitted,
+    };
+  }
+
+  it('waits, never sent, while an earlier payment alike on its consent has no known answer, on a rail with no key (5D, P5-3)', async () => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = keyless(w);
+    const job = handoffOf(w, rail);
+    const first = await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    const lost = await paymentOf(w, first.id);
+    expect(lost).toMatchObject({ transaction: { status: 'UNKNOWN', paymentInstructionRef: null } });
+
+    const second = await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    await job.run();
+
+    expect(await statusOf(w, second.id)).toBe('APPROVED');
+    expect(await paymentOf(w, second.id)).toEqual({ instruction: 'missing' });
+    expect(submitted()).toBe(1);
+    expect(lines('handoff.waiting')).toEqual([
+      expect.objectContaining({ requestId: second.id, why: 'alike_in_flight' }),
+    ]);
+    expect(await holdingsOf(w, second.id)).toEqual({ reservation: 'HELD', released: false });
+
+    // The bank check finds the first (its reference learned, still UNKNOWN): no longer in flight, the second goes, once.
+    const transactionId = (lost as { transaction: { id: string } }).transaction.id;
+    await withSignedStates(app, w.org, quiet(), (tx, states) =>
+      noteTransactionFacts(
+        tx,
+        states,
+        { orgId: w.org, id: transactionId },
+        { providerStatus: 'Pending', paymentInstructionRef: 'PI-FOUND-1', rejectCode: null, providerChangedAt: null },
+        { actor: { type: 'system', id: 'api' }, details: { via: 'test' } },
+      ),
+    );
+    await job.run();
+    expect(await statusOf(w, second.id)).toBe('HANDED_OFF');
+    expect(submitted()).toBe(2);
+  });
+
+  it('goes beside an unknown one on its consent for another amount: only a payment alike could be mistaken for it (5D, partner S227)', async () => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = keyless(w);
+    const job = handoffOf(w, rail);
+    const first = await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    expect(await paymentOf(w, first.id)).toMatchObject({
+      transaction: { status: 'UNKNOWN', paymentInstructionRef: null },
+    });
+
+    const other = await ask(acting, w, { amount: SMALL(1n) });
+    await job.run();
+
+    expect(await statusOf(w, other.id)).toBe('HANDED_OFF');
+    expect(submitted()).toBe(2);
+    expect(lines('handoff.waiting')).toEqual([]);
+  });
+
+  it('counts a payment in flight on its consent while its answer is unknown, and only one alike (5D, consentInFlight)', async () => {
+    const { w, acting } = await ready();
+    const answer = Promise.withResolvers<Awaited<ReturnType<FakeRail['submitApprovedIntent']>>>();
+    let consent = '';
+    let payee = '';
+    const rail: FakeRail = {
+      ...w.rail,
+      submitApprovedIntent: (intent) => {
+        consent = intent.accountConsentId;
+        payee = intent.beneficiaryRef;
+        return answer.promise;
+      },
+    };
+    const inFlight = (consentId: string, beneficiaryRef = payee, amountMinor = SMALL().minor) =>
+      withSignedStates(app, w.org, quiet(), (tx, states) =>
+        consentInFlight(tx, states, w.org, { consentId, beneficiaryRef, amountMinor }),
+      );
+    const first = await ask(acting, w, { amount: SMALL() });
+    const run = handoffOf(w, rail).run();
+    await vi.waitFor(() => {
+      expect(consent).not.toBe('');
+    });
+
+    // Sent, its answer not back: SUBMISSION_PENDING, on its consent alone.
+    expect(await inFlight(consent)).toBe(true);
+    expect(await inFlight('another-consent')).toBe(false);
+    expect(await inFlight(consent, 'another-payee')).toBe(false);
+    expect(await inFlight(consent, payee, SMALL(1n).minor)).toBe(false);
+
+    // Refused with proof nothing was made (FAILED): settled, no longer in flight.
+    answer.resolve({ kind: 'refused', code: 'AANI.AC04' });
+    await run;
+    expect(await paymentOf(w, first.id)).toMatchObject({ transaction: { status: 'FAILED' } });
+    expect(await inFlight(consent)).toBe(false);
+
+    // Accepted (under way, the partner's reference learned): not in flight either.
+    const second = await ask(acting, w, { amount: SMALL() });
+    await handoffOf(w).run();
+    expect(await paymentOf(w, second.id)).toMatchObject({ transaction: { status: 'PROCESSING' } });
+    expect(await inFlight(consent)).toBe(false);
+  });
+
+  it('goes beside an unknown one on its consent where the rail takes our key: no wait, no lock (5D)', async () => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = keyless(w, true);
+    const job = handoffOf(w, rail);
+    const first = await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    const second = await ask(acting, w, { amount: SMALL() });
+    await job.run();
+
+    expect(await paymentOf(w, first.id)).toMatchObject({ transaction: { status: 'UNKNOWN' } });
+    expect(await statusOf(w, second.id)).toBe('HANDED_OFF');
+    expect(submitted()).toBe(2);
+    expect(lines('handoff.waiting')).toEqual([]);
   });
 
   it('goes for a payee its listed consent names: the guard narrows to the list, never to every listed consent (5B)', async () => {

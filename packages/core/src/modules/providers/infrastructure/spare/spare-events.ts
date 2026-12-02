@@ -148,6 +148,9 @@ export function createSpareEvents(options: SpareEventOptions) {
 
   /** The key a `kid` names: from the set held while fresh, else fetched again within the bounds above. */
   async function keyFor(kid: string): Promise<KeyObject | undefined> {
+    // A fetch under way is waited for (S227, 5D): its start already counts as fetched, so a message arriving during it
+    // would otherwise read the keys held before it (none, at first) and be refused as forged, an alert for nothing.
+    if (fetching !== undefined) await fetching;
     const since = clock.now().getTime() - fetchedAt;
     if (since >= KEYS_KEPT_MS || (!keys.has(kid) && since >= REFETCH_GAP_MS)) await refetch();
     return keys.get(kid);

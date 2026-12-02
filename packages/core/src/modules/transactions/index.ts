@@ -14,6 +14,7 @@ export {
   proposeFailure,
 } from './infrastructure/failure-proposals.ts';
 export {
+  consentInFlight,
   moveTransaction,
   noteTransactionFacts,
   openTransaction,

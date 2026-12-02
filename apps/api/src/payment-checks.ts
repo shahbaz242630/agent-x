@@ -31,7 +31,10 @@
 // What the bank says (rail map §4, `paymentStateOf`): under way → PROCESSING;
 // the creditor credited → SUCCEEDED; Rejected with its proof of no debit →
 // FAILED; Rejected without it → UNKNOWN and a reconciliation alert; not found
-// proves nothing (left as it is, ADR-007 §11); an answer that can't be read or
+// proves nothing (left as it is, ADR-007 §11); more than one payment at the
+// bank that could be this one (5D, plan P5-3: a partner with no idempotency key
+// lost its answer) → UNKNOWN, never guessed, and its admins told once
+// (`unmatched`) to settle it with their bank; an answer that can't be read or
 // isn't about this payment → UNKNOWN and an alert, never success (SEC-PTR-09);
 // the bank unreachable → asked again next time (3 in a row end that
 // organisation's turn, not the run: one hung organisation can't keep the bank's
@@ -609,9 +612,21 @@ export function createPaymentChecks({
         return (await move('lose_track', NO_FACTS, 'bank_unreadable')) ?? from;
       };
 
+      /**
+       * More than one payment at the bank could be this one (5D, plan P5-3): never guessed. UNKNOWN, its money held, and
+       * its admins told once a payment to settle it with their bank.
+       */
+      const unmatched = async (candidates: number): Promise<TransactionStatus> => {
+        // A settled one (paid, or two admins' failed mark) stays as it is: its admins have nothing to settle.
+        if (isSettled(from)) return from;
+        alerts.push({ alert: 'unmatched', details: { candidates: String(candidates) } });
+        return (await move('lose_track', NO_FACTS, 'bank_unmatched')) ?? from;
+      };
+
       /** Where the bank's word takes it. */
       const movedBy = async (): Promise<TransactionStatus> => {
         if (word.kind === 'not_found') return notFound();
+        if (word.kind === 'ambiguous') return unmatched(word.candidates);
         const found = word.kind === 'found' && answerAbout(word.execution, orgId, locked) ? word.execution : undefined;
         if (found === undefined) return unreadable();
         // Older than the word kept (another check's newer answer won the lock): already read, nothing new.
@@ -660,7 +675,10 @@ export function createPaymentChecks({
         alerts.push({ alert: 'still_unknown', details: {} });
       }
       for (const { alert, details } of alerts) {
-        await alertAdmins(tx, { keys, ids, outbox }, { orgId, transactionId: listed.id, alert, details });
+        const told = await alertAdmins(tx, { keys, ids, outbox }, { orgId, transactionId: listed.id, alert, details });
+        // Said as its admins are first told, not on every check after (the answer stays the same until a person acts).
+        if (told && alert === 'unmatched')
+          log.error('payment_check.unmatched', { transactionId: listed.id, ...details });
       }
       return { from, to, newBankStatus, bankLost };
     });

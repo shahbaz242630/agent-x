@@ -3,11 +3,13 @@
 // settled payment, or refused one after its word was read (`contradicted`);
 // rejected one with no proof the money stayed (`rejected_unproven`); or left
 // one unresolved past a day (`still_unknown`); or says it can't find one
-// handed to it, past UNKNOWN_AFTER_MS (`bank_lost`, 0071, partner S170). Each
-// is kept in the organisation's audit log and every admin is emailed (0065,
-// 0071), in the caller's transaction: the one that read the bank's word, so
+// handed to it, past UNKNOWN_AFTER_MS (`bank_lost`, 0071, partner S170); or
+// more than one payment at the bank could be it, its answer lost on a partner
+// with no idempotency key (`unmatched`, 0127, Phase 5 slice 5D). Each is kept
+// in the organisation's audit log and every admin is emailed (0065, 0071,
+// 0127), in the caller's transaction: the one that read the bank's word, so
 // the alert commits with it. About the payment's transaction by a subject of
-// its own, never its signed state. The last two are said on every check while they last, so each
+// its own, never its signed state. The last three are said on every check while they last, so each
 // is told once a payment; the others are told as the bank first says them, by
 // their callers.
 import { type AuditTables, createAuditTrail } from '@agentx/core/modules/audit';
@@ -20,7 +22,7 @@ import type { KeyProvider } from '@agentx/platform/keys';
 export type PaymentAlertTables = AuditTables & NotificationsTables;
 
 /** What the bank left unclear about the payment (its admins follow it up with their bank, decision 38). */
-export type PaymentAlert = 'contradicted' | 'rejected_unproven' | 'still_unknown' | 'bank_lost';
+export type PaymentAlert = 'contradicted' | 'rejected_unproven' | 'still_unknown' | 'bank_lost' | 'unmatched';
 
 /** The email each alert sends its admins. */
 const KIND_OF = {
@@ -28,10 +30,11 @@ const KIND_OF = {
   rejected_unproven: 'payment_unproven',
   still_unknown: 'payment_still_unknown',
   bank_lost: 'payment_bank_lost',
+  unmatched: 'payment_unmatched',
 } as const satisfies Record<PaymentAlert, NoticeKind>;
 
 /** The alerts a check raises again each time it runs: told once a payment, by the audit entry they leave. */
-const ONCE_A_PAYMENT: ReadonlySet<PaymentAlert> = new Set(['still_unknown', 'bank_lost']);
+const ONCE_A_PAYMENT: ReadonlySet<PaymentAlert> = new Set(['still_unknown', 'bank_lost', 'unmatched']);
 
 /** The alert's own subject: the payment's transaction, never its signed state. The exception list reads it (payment-reads.ts). */
 const SUBJECT_TYPE = PAYMENT_ALERT_SUBJECT;
@@ -41,7 +44,7 @@ const ACTOR = { type: 'system', id: 'api' } as const;
 
 /**
  * Keeps the alert in the organisation's audit log and queues its email to
- * every admin, in `tx`; `still_unknown` and `bank_lost` once a payment (false if told before).
+ * every admin, in `tx`; `still_unknown`, `bank_lost` and `unmatched` once a payment (false if told before).
  */
 export async function alertAdmins(
   tx: DatabaseTransaction<PaymentAlertTables>,

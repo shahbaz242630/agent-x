@@ -99,9 +99,18 @@ export interface PartnerExecutionRef {
   readonly instructionId: string;
 }
 
-/** The payment as the partner holds it, or `not_found`, which proves nothing (ADR-007 §11). */
+/**
+ * The payment as the partner holds it, or:
+ * - `not_found`, which proves nothing (ADR-007 §11)
+ * - `ambiguous` (slice 5D, plan P5-3): a partner with no idempotency key lost
+ *   its answer, and more than one payment it holds could be this one (equal
+ *   amount, payee and day). Never guessed: the caller keeps it UNKNOWN for a
+ *   person, as `candidates` says how many could be it.
+ */
 export type ExecutionLookup =
-  { readonly kind: 'found'; readonly execution: PaymentExecution } | { readonly kind: 'not_found' };
+  | { readonly kind: 'found'; readonly execution: PaymentExecution }
+  | { readonly kind: 'not_found' }
+  | { readonly kind: 'ambiguous'; readonly candidates: number };
 
 /**
  * The rail-neutral state of a partner's answer (rail map §4): its adapter's,
