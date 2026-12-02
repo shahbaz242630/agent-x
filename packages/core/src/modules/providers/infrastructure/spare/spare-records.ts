@@ -114,14 +114,13 @@ interface Bodies {
 type Kind = keyof Bodies;
 
 /** An attempt whose transaction isn't known yet: its answer was lost, or it hasn't come back. */
-export interface OpenAttempt {
+interface OpenAttempt {
   readonly instructionId: string;
   readonly attempt: SpareAttemptBody;
 }
 
 /** What a claim came to: the instruction's transaction (the first kept, if one was), or the transaction already another's. */
-export type Claimed =
-  { readonly kind: 'claimed'; readonly instruction: SpareInstructionBody } | { readonly kind: 'taken' };
+type Claimed = { readonly kind: 'claimed'; readonly instruction: SpareInstructionBody } | { readonly kind: 'taken' };
 
 /** The adapter's records, each one organisation's: another organisation's key finds nothing. */
 export interface SpareRecords {
