@@ -6,6 +6,7 @@
 // another organisation's payment, or none, NOT_FOUND; a payment that can't be
 // believed INTEGRITY_FAILED. Its key answers its own replay. The route's
 // answers are payment-case-references.test.ts.
+import { createAuditTrail, type SignedStates, withSignedStates } from '@agentx/core/modules/audit';
 import { createOutbox } from '@agentx/core/modules/notifications';
 import { PAYMENT_ALERT_SUBJECT } from '@agentx/core/modules/outcomes';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
@@ -19,6 +20,7 @@ import {
   tamperAsOwner,
   type TestDatabase,
   testLogger,
+  waitUntilQueued,
 } from '@agentx/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 
@@ -29,6 +31,7 @@ import { keys, type Member, refused, type World } from './mandate-world.helper.t
 import {
   CASE_REFERENCE_ACTION,
   CASE_REFERENCE_OPERATION,
+  caseReferencesOf,
   createPaymentCaseReferences,
   MOST_CASE_REFERENCES,
   type PaymentCaseReferences,
@@ -212,6 +215,50 @@ describe("an admin adds the payment partner's case reference to a payment (5E2, 
 
     expect(await adding(admin, transactionId, 'CASE-ONE-TOO-MANY')).toEqual(refused(409, 'CASE_REFERENCES_FULL'));
     expect(await eventsOf(w, transactionId)).toHaveLength(MOST_CASE_REFERENCES);
+  });
+
+  it('holds the cap however many come at once: two for the last place queue at the head, the second counts the first', async () => {
+    const { w, transactionId, admin } = await handedOff();
+    for (let at = 0; at < MOST_CASE_REFERENCES - 1; at += 1) {
+      await adding(admin, transactionId, `CASE-${String(at).padStart(3, '0')}`);
+    }
+    // The head held elsewhere, so both reach it before either commits: forced, never left to chance (S51).
+    const holder = await database.connect('owner');
+    await holder.query("select pg_catalog.set_config('app.org_id', $1, false)", [w.org]);
+    await holder.query('begin');
+    await holder.query('select org_id from audit.heads where org_id = $1 for update', [w.org]);
+    const both = Promise.all([
+      adding(admin, transactionId, 'CASE-LAST-A', 'key-a'),
+      adding(admin, transactionId, 'CASE-LAST-B', 'key-b'),
+    ]);
+    await waitUntilQueued(database.as('admin'), 2);
+    await holder.query('commit');
+    await holder.end();
+
+    const answers = await both;
+    expect(answers.filter((one) => 'outcome' in one && one.outcome === 'added')).toHaveLength(1);
+    expect(answers).toContainEqual(refused(409, 'CASE_REFERENCES_FULL'));
+    expect(await eventsOf(w, transactionId)).toHaveLength(MOST_CASE_REFERENCES);
+  });
+
+  it('reads only text case references, and refuses to count a history that can’t be believed', async () => {
+    const { w, transactionId } = await handedOff();
+    await withTenant(app, w.org, (tx) =>
+      createAuditTrail({ keys, ids }).record(tx, w.org, {
+        actor: { type: 'system', id: 'api' },
+        action: CASE_REFERENCE_ACTION,
+        subject: { type: PAYMENT_ALERT_SUBJECT, id: transactionId, version: 1 },
+        details: { caseRef: 7 },
+      }),
+    );
+    const tampered = { historyOf: () => Promise.resolve({ outcome: 'tampered' }) } as unknown as SignedStates;
+
+    expect(
+      await withSignedStates(app, w.org, { keys, ids, logger: testLogger() }, (tx, states) =>
+        caseReferencesOf(tx, states, w.org, transactionId),
+      ),
+    ).toEqual([]);
+    expect(await caseReferencesOf(null as never, tampered, w.org, transactionId)).toBe('tampered');
   });
 
   it('answers its key’s replay as the first, keeping one', async () => {
