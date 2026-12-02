@@ -47,7 +47,13 @@
 // bank's facts alone. A payment already settled that the bank now contradicts
 // (credited, then Rejected) stays as it is, the facts kept, and an alert raised
 // (rail map §4): a paid or failed one (two admins' mark among them, H10) is
-// checked every 30th run for 7 days from its last move (gate H3). An answer
+// checked every 30th run for 7 days from its last move (gate H3). A paid one
+// is asked about by the partner's reference it keeps (LP11: the one two admins
+// marked it paid by, where they did), so the adapter reads that payment, and
+// says `ref_mismatch` where it isn't this one: its admins are told once
+// (`ref_mismatch`), the payment left as marked. Two admins' paid mark held its
+// supplier's remittance email (partner S228): the bank's own word that it is
+// paid queues it, once (`queueRemittance`). An answer
 // older than the word kept is one already read, and changes nothing. An
 // UNKNOWN unresolved past a day is said each time it is checked, for
 // reconciliation (E1c). A contradiction, a rejection without proof and an
@@ -79,6 +85,7 @@ import {
   lockPayment,
   moveDetails,
   NO_FACTS,
+  queueRemittance,
   settlePayment,
 } from '@agentx/core/modules/outcomes';
 import {
@@ -97,6 +104,7 @@ import {
 } from '@agentx/core/modules/providers';
 import {
   isSettled,
+  markedPaid,
   moveTransaction,
   noteTransactionFacts,
   type ProviderFacts,
@@ -252,7 +260,27 @@ interface Listed {
   readonly instructionId: string;
   /** Its request's ID through its instruction; none where that is gone (the transaction then can't be believed). */
   readonly requestId: string | null;
+  /** Its status and the partner's reference its row keeps, as listed: a paid one is asked about by that one (LP11). */
+  readonly status: string;
+  readonly partnerRef: string | null;
 }
+
+/**
+ * The partner's reference a paid payment is asked about by (LP11): the one it keeps, two admins' mark's where they
+ * marked it. As listed, unverified: the answer is applied only to the payment read through its signed state, so a row
+ * changed past the app is refused there, its alarm raised.
+ */
+const askedBy = ({ status, partnerRef }: Listed): string | undefined =>
+  status === 'SUCCEEDED' && partnerRef !== null ? partnerRef : undefined;
+
+/** A listed payment's columns, as both lists read them. */
+const LISTED_COLUMNS = [
+  't.id as id',
+  't.instruction_id as instructionId',
+  'i.spend_request_id as requestId',
+  't.status as status',
+  't.payment_instruction_ref as partnerRef',
+] as const;
 
 /** What the bank said, as the check reads it. */
 type Word = ExecutionLookup | { readonly kind: 'unavailable' } | { readonly kind: 'unreadable' };
@@ -425,7 +453,7 @@ export function createPaymentChecks({
           .leftJoin('audit.events as e', (join) =>
             join.onRef('e.org_id', '=', 't.org_id').onRef('e.id', '=', 't.state_event_id'),
           )
-          .select(['t.id as id', 't.instruction_id as instructionId', 'i.spend_request_id as requestId'])
+          .select(LISTED_COLUMNS)
           .where('t.org_id', '=', orgId)
           .where((where) =>
             where.or([
@@ -473,7 +501,7 @@ export function createPaymentChecks({
           .leftJoin('audit.events as e', (join) =>
             join.onRef('e.org_id', '=', 't.org_id').onRef('e.id', '=', 't.state_event_id'),
           )
-          .select(['t.id as id', 't.instruction_id as instructionId', 'i.spend_request_id as requestId'])
+          .select(LISTED_COLUMNS)
           .where('t.org_id', '=', nudge.orgId)
           .where((where) =>
             reference.kind === 'instruction'
@@ -558,7 +586,7 @@ export function createPaymentChecks({
     const answered = health.lookupBegun(orgId);
     try {
       const word = await withinTime(
-        rail.getExecution({ organizationId: orgId, instructionId: listed.instructionId }),
+        rail.getExecution({ organizationId: orgId, instructionId: listed.instructionId, partnerRef: askedBy(listed) }),
         callTimeoutMs,
       );
       answered();
@@ -625,6 +653,20 @@ export function createPaymentChecks({
         return (await move('lose_track', NO_FACTS, 'bank_unmatched')) ?? from;
       };
 
+      /**
+       * The partner's payment two admins marked it paid by isn't this one (LP11): left as marked, its admins told once.
+       * Asked so only of a payment listed as paid; one the signed state now reads otherwise is left as it is.
+       */
+      const notTheNamed = (): TransactionStatus => {
+        if (from !== 'SUCCEEDED') return from;
+        log.error('payment_check.ref_mismatch', {
+          transactionId: listed.id,
+          partnerRef: transaction.paymentInstructionRef,
+        });
+        alerts.push({ alert: 'ref_mismatch', details: { status: from } });
+        return from;
+      };
+
       /** What its admins are told of a word the bank first says of a payment settled already. */
       const toldOfSettled = (found: PaymentExecution, state: PaymentState): void => {
         if (contradicts(from, state)) {
@@ -657,6 +699,7 @@ export function createPaymentChecks({
       const movedBy = async (): Promise<TransactionStatus> => {
         if (word.kind === 'not_found') return notFound();
         if (word.kind === 'ambiguous') return unmatched(word.candidates);
+        if (word.kind === 'ref_mismatch') return notTheNamed();
         const found = word.kind === 'found' && answerAbout(word.execution, orgId, locked) ? word.execution : undefined;
         if (found === undefined) return unreadable();
         // Older than the word kept (another check's newer answer won the lock): already read, nothing new.
@@ -669,7 +712,20 @@ export function createPaymentChecks({
         if (newly) newBankStatus = found.providerStatus;
         if (isSettled(from)) {
           await noteTransactionFacts(tx, states, key, facts, { actor: ACTOR, details: { via: 'bank_check' } });
+          // Two admins marked it paid (LP11): the bank's word is weighed against the mark, not only as it changes.
+          const byHand = from === 'SUCCEEDED' && (await markedPaid(tx, states, key));
           if (newly) toldOfSettled(found, state);
+          else if (byHand && contradicts(from, state)) {
+            // The word it kept from before the mark still says otherwise: its admins told once.
+            log.error('payment_check.contradicts', {
+              transactionId: listed.id,
+              status: from,
+              bank: found.providerStatus,
+            });
+            alerts.push({ alert: 'paid_contradicted', details: { status: from, bank: found.providerStatus } });
+          }
+          // Its supplier's email was held (partner S228): the bank's own word that it is paid sends it, once.
+          if (byHand && state === 'SUCCEEDED') await queueRemittance(tx, outbox, { orgId, transactionId: listed.id });
           return from;
         }
         if (newly) toldAsNew(found, state);

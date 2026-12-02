@@ -53,7 +53,8 @@ import { caseReferencesOf } from './payment-case-references.ts';
 import {
   FAILURE_PROPOSALS,
   type FailureProposalRecord,
-  openProposalOf,
+  openMarkOf,
+  PAID_PROPOSALS,
   TRANSACTION,
   transactionOf,
   type TransactionRecord,
@@ -125,7 +126,10 @@ interface TimelineEntry {
   readonly caseRef: string | null;
 }
 
-/** Where marking an UNKNOWN payment failed stands (gate H10): from when it may be proposed, and the proposal open. */
+/**
+ * Where marking an UNKNOWN payment failed (gate H10) or paid (LP11) stands: from when it may be proposed, and the
+ * proposal open, of either kind (one at most).
+ */
 interface MarkFailedShown {
   readonly markableFrom: Date;
   readonly openProposal: FailureProposalRecord | null;
@@ -171,7 +175,13 @@ const asked = (which: PaymentGroup | 'all' | 'exceptions'): PaymentsAsked => {
 };
 
 /** The subjects a payment's history is about: its instruction, its transaction, its proposals, its alerts. */
-const HISTORY_SUBJECTS = [INSTRUCTIONS.subject, TRANSACTIONS.subject, FAILURE_PROPOSALS.subject, PAYMENT_ALERT_SUBJECT];
+const HISTORY_SUBJECTS = [
+  INSTRUCTIONS.subject,
+  TRANSACTIONS.subject,
+  FAILURE_PROPOSALS.subject,
+  PAID_PROPOSALS.subject,
+  PAYMENT_ALERT_SUBJECT,
+];
 
 /** A detail of the event's, when it is short text; else null. */
 const textOf = (event: ReadEvent, name: string): string | null => {
@@ -234,7 +244,18 @@ async function idsOf(tx: ReadTx, orgId: string, paymentId: string) {
     .where('org_id', '=', orgId)
     .where('transaction_id', '=', paymentId)
     .execute();
-  return { ...named, proposalIds: proposals.map(({ id }) => id) };
+  const paidProposals = await tx
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- the same, its proposals to mark it paid (LP11)
+    .selectFrom(PAID_PROPOSALS.table)
+    .select('id')
+    .where('org_id', '=', orgId)
+    .where('transaction_id', '=', paymentId)
+    .execute();
+  return {
+    ...named,
+    proposalIds: proposals.map(({ id }) => id),
+    paidProposalIds: paidProposals.map(({ id }) => id),
+  };
 }
 
 /** The payment's newest events and whether older ones were left out, in one read; one that can't be believed refuses it. */
@@ -259,7 +280,7 @@ async function markFailedOf(
   transaction: TransactionRecord,
 ): Promise<MarkFailedShown | null | 'tampered'> {
   if (transaction.status !== 'UNKNOWN') return null;
-  const open = await openProposalOf(tx, states, { orgId, transactionId: transaction.id }, 'share');
+  const open = await openMarkOf(tx, states, { orgId, transactionId: transaction.id }, 'share');
   if (open.outcome === 'tampered') return 'tampered';
   return {
     markableFrom: new Date(transaction.createdAt.getTime() + MARK_FAILED_AFTER_MS),
@@ -278,6 +299,8 @@ interface PaymentRead {
   readonly transactionEventId: string;
   /** Its proposals' IDs as their rows name it, not yet believed: their events must name this payment (aboutPayment). */
   readonly proposalIds: readonly string[];
+  /** Its proposals to mark it paid (LP11, 0130). */
+  readonly paidProposalIds: readonly string[];
   /** The payment partner's case references an admin added, oldest first (5E2, LP9). */
   readonly caseRefs: readonly string[];
 }
@@ -325,6 +348,7 @@ export async function paymentInOrder(
     markFailed,
     transactionEventId: read.state.eventId,
     proposalIds: named.proposalIds,
+    paidProposalIds: named.paidProposalIds,
     caseRefs,
   };
 }
@@ -343,7 +367,7 @@ export function aboutPayment<Event extends ReadEvent>(
 ): readonly Event[] {
   const proposals = new Set(
     events
-      .filter(({ event }) => event.action === 'failure_proposal.made')
+      .filter(({ event }) => event.action === 'failure_proposal.made' || event.action === 'paid_proposal.made')
       .filter((event) => textOf(event, 'transactionId') === transactionId)
       .map(({ event }) => event.subject.id.toLowerCase()),
   );
@@ -352,6 +376,7 @@ export function aboutPayment<Event extends ReadEvent>(
     [PAYMENT_ALERT_SUBJECT]: (id) => id === transactionId,
     [INSTRUCTIONS.subject]: (id) => id === instructionId,
     [FAILURE_PROPOSALS.subject]: (id) => proposals.has(id),
+    [PAID_PROPOSALS.subject]: (id) => proposals.has(id),
   };
   return events.filter(({ event }) => ours[event.subject.type]?.(event.subject.id.toLowerCase()) === true);
 }
@@ -408,7 +433,12 @@ export function createPaymentReads({
         if (read.outcome === 'unbelieved') throw integrityFailed();
         const { transaction } = read.shown.payment;
         const ids = { transactionId: transaction.id, instructionId: transaction.instructionId };
-        const history = await historyIn(tx, states, orgId, [ids.instructionId, ids.transactionId, ...read.proposalIds]);
+        const history = await historyIn(tx, states, orgId, [
+          ids.instructionId,
+          ids.transactionId,
+          ...read.proposalIds,
+          ...read.paidProposalIds,
+        ]);
         return {
           outcome: 'found' as const,
           shown: withBlock(read.shown),

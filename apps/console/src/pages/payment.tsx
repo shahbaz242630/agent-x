@@ -7,6 +7,10 @@
 // confirmed in the API's own words (`mark_failed`, the invoice could be paid
 // twice) or, to withdraw, the console's, then by passkey (the shared step-up).
 // The buttons show for an admin only; the API checks again whatever is pressed.
+// LP11: the same steps mark it paid instead, once the bank has confirmed in
+// writing that the money left, naming the payment partner's own ID for it
+// (the one the payment shows, where it shows one), confirmed in `mark_paid`'s
+// words: its supplier is emailed only once the bank's own records agree.
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
@@ -19,8 +23,11 @@ import {
   EVIDENCE_MOST,
   EVIDENCE_REFERENCE,
   MARK_FAILED_CONFIRMED,
+  MARK_PAID_CONFIRMED,
   markRefusal,
   MOST_CASE_REFERENCES,
+  PARTNER_MOST,
+  PARTNER_REFERENCE,
   type PaymentDetails,
   type Proposal,
   type TimelineEntry,
@@ -166,26 +173,52 @@ function Proposed({ proposal, mine }: { readonly proposal: Proposal; readonly mi
       </dd>
       <dt>{t('payments.proposedAt')}</dt>
       <dd>{timeText(proposal.proposedAt)}</dd>
+      <dt>{t('payments.markWhat')}</dt>
+      <dd>{t(proposal.marks === 'SUCCEEDED' ? 'payments.markPaid' : 'payments.markFailed')}</dd>
       <dt>{t('payments.evidence')}</dt>
       <dd className="mono">{proposal.evidenceRef}</dd>
+      {proposal.partnerRef !== null && (
+        <>
+          <dt>{t('payments.partnerReference')}</dt>
+          <dd className="mono">{proposal.partnerRef}</dd>
+        </>
+      )}
     </dl>
   );
 }
 
-/** Marking an UNKNOWN payment failed: from when, the proposal open if any, and each admin's step. */
+/** Each mark's own: the address its steps go to, the words each admin confirms, and the choice that confirms them. */
+const MARKS = {
+  failed: { path: 'failure-proposal', statement: 'mark_failed', confirmed: MARK_FAILED_CONFIRMED, key: '' },
+  paid: { path: 'paid-proposal', statement: 'mark_paid', confirmed: MARK_PAID_CONFIRMED, key: 'Paid' },
+} as const;
+type MarkKind = keyof typeof MARKS;
+
+/** Marking an UNKNOWN payment failed or paid: from when, the proposal open if any, and each admin's step. */
 function MarkFailed({ payment }: { readonly payment: PaymentDetails }) {
   const { organization, session } = useActing();
   const { busy, said, run } = useChange((error) => markRefusal(error, 'approve'));
   const [open, setOpen] = useState<Open>(NONE);
+  const [chosen, setChosen] = useState<MarkKind>('failed');
   const [reference, setReference] = useState('');
-  const [broken, setBroken] = useState(false);
+  const [partnerRef, setPartnerRef] = useState(payment.partnerReference ?? '');
+  const [broken, setBroken] = useState<'evidence' | 'partner' | null>(null);
   const mark = payment.markFailed;
   if (mark === null || organization.role !== 'admin') return null;
   const me = session.userId.toLowerCase();
   const names = { amount: amountText(payment.amountMinor, payment.currency), supplier: payment.supplier.name };
-  const path = `/v1/payments/${encodeURIComponent(payment.id)}/failure-proposal`;
+  const proposal = mark.openProposal;
+  // An open proposal's own kind decides every step after it; with none open, the kind the admin chose.
+  const kind: MarkKind = proposal === null ? chosen : proposal.marks === 'SUCCEEDED' ? 'paid' : 'failed';
+  const { statement, confirmed, key } = MARKS[kind];
+  const path = `/v1/payments/${encodeURIComponent(payment.id)}/${MARKS[kind].path}`;
   const change = (step: 'propose' | 'approve' | 'withdraw', body: Readonly<Record<string, unknown>>) =>
-    changeAt(step === 'propose' ? path : `${path}/${step}`, t(`payments.${step}Label`, names), body, organization.id);
+    changeAt(
+      step === 'propose' ? path : `${path}/${step}`,
+      t(`payments.${step}${key}Label`, names),
+      body,
+      organization.id,
+    );
   const close = () => {
     setOpen(NONE);
   };
@@ -196,34 +229,29 @@ function MarkFailed({ payment }: { readonly payment: PaymentDetails }) {
   });
   // Each step's ask only asks: answered with no passkey asked, nothing was proposed, confirmed or withdrawn (mustStepUp).
   // The reference and the consequence are asked with; the version of the words shown goes with the confirm (CO3).
+  const refs =
+    kind === 'paid'
+      ? { evidenceRef: reference.trim(), partnerRef: partnerRef.trim() }
+      : { evidenceRef: reference.trim() };
   const propose = (statementVersion?: number) =>
-    run(
-      () =>
-        mustStepUp(
-          ask(change('propose', { evidenceRef: reference.trim(), confirmed: MARK_FAILED_CONFIRMED }), {
-            statementVersion,
-          }),
-        ),
-      sending('propose'),
-    );
+    run(() => mustStepUp(ask(change('propose', { ...refs, confirmed }), { statementVersion })), sending('propose'));
   // Asked first, as its answer names the proposal confirmed: shown with the words before the passkey.
   const approve = () =>
     run(async () => {
-      const asked = await askFirst(change('approve', { confirmed: MARK_FAILED_CONFIRMED }));
+      const asked = await askFirst(change('approve', { confirmed }));
       if ('done' in asked) throw new ApiError(200, 'STEP_UP_NOT_ASKED');
       const { proposal } = asked.answer as { readonly proposal: Proposal };
       setOpen({ kind: 'approve', proposal, stepUp: asked.stepUp });
       return 'held';
     }, sending('approve'));
   const withdraw = () => run(() => mustStepUp(ask(change('withdraw', {}))), sending('withdraw'));
-  const proposal = mark.openProposal;
   const markable = Date.now() > new Date(mark.markableFrom).getTime();
 
   let step;
   if (proposal !== null) {
     step = (
       <>
-        <p>{t('payments.proposalOpen')}</p>
+        <p>{t(`payments.proposal${key}Open`)}</p>
         <Proposed proposal={proposal} mine={proposal.proposedBy === me} />
         <div className="decide">
           <button
@@ -237,7 +265,7 @@ function MarkFailed({ payment }: { readonly payment: PaymentDetails }) {
             {t('payments.withdraw')}
           </button>
           <button type="button" className="primary" disabled={busy} onClick={() => void approve()}>
-            {t('payments.approve')}
+            {t(`payments.approve${key}`)}
           </button>
         </div>
       </>
@@ -245,28 +273,60 @@ function MarkFailed({ payment }: { readonly payment: PaymentDetails }) {
   } else if (markable) {
     step = (
       <>
+        <fieldset className="stack">
+          <legend>{t('payments.markWhat')}</legend>
+          {(['failed', 'paid'] as const).map((each) => (
+            <label key={each}>
+              <input
+                type="radio"
+                name="mark-kind"
+                value={each}
+                checked={chosen === each}
+                onChange={() => {
+                  setChosen(each);
+                  setBroken(null);
+                }}
+              />{' '}
+              {t(each === 'paid' ? 'payments.markPaid' : 'payments.markFailed')}
+            </label>
+          ))}
+        </fieldset>
         <LineField
-          label={t('payments.evidenceLabel')}
+          label={t(`payments.evidence${key}Label`)}
           hint={t('payments.evidenceHint')}
           most={EVIDENCE_MOST}
           value={reference}
           onChange={(value) => {
             setReference(value);
-            setBroken(false);
+            setBroken(null);
           }}
-          broken={broken ? t('payments.evidenceBroken') : undefined}
+          broken={broken === 'evidence' ? t('payments.evidenceBroken') : undefined}
         />
+        {kind === 'paid' && (
+          <LineField
+            label={t('payments.partnerRefLabel')}
+            hint={t('payments.partnerRefHint')}
+            most={PARTNER_MOST}
+            value={partnerRef}
+            onChange={(value) => {
+              setPartnerRef(value);
+              setBroken(null);
+            }}
+            broken={broken === 'partner' ? t('payments.partnerRefBroken') : undefined}
+          />
+        )}
         <button
           type="button"
           className="primary"
           disabled={busy}
           onClick={() => {
-            // Checked here by the API's own rule before anything is sent: a reference it would refuse is said in place.
-            if (EVIDENCE_REFERENCE.test(reference.trim())) setOpen({ kind: 'propose' });
-            else setBroken(true);
+            // Checked here by the API's own rules before anything is sent: a reference it would refuse is said in place.
+            if (!EVIDENCE_REFERENCE.test(reference.trim())) setBroken('evidence');
+            else if (kind === 'paid' && !PARTNER_REFERENCE.test(partnerRef.trim())) setBroken('partner');
+            else setOpen({ kind: 'propose' });
           }}
         >
-          {t('payments.propose')}
+          {t(`payments.propose${key}`)}
         </button>
       </>
     );
@@ -282,23 +342,28 @@ function MarkFailed({ payment }: { readonly payment: PaymentDetails }) {
       <Said said={said} />
       {open.kind === 'propose' && (
         <Confirm
-          statement="mark_failed"
-          title={t('payments.proposeTitle')}
+          statement={statement}
+          title={t(`payments.propose${key}Title`)}
           confirmLabel={t('brakes.passkeyConfirm')}
           busy={busy}
           onCancel={close}
           onConfirm={(_choice, version) => void propose(version)}
         >
-          <p className="amount">{t('payments.proposeLabel', names)}</p>
+          <p className="amount">{t(`payments.propose${key}Label`, names)}</p>
           <p>
             {t('payments.evidence')} <span className="mono">{reference.trim()}</span>
           </p>
+          {kind === 'paid' && (
+            <p>
+              {t('payments.partnerReference')} <span className="mono">{partnerRef.trim()}</span>
+            </p>
+          )}
         </Confirm>
       )}
       {open.kind === 'approve' && (
         <Confirm
-          statement="mark_failed"
-          title={t('payments.approveTitle')}
+          statement={statement}
+          title={t(`payments.approve${key}Title`)}
           confirmLabel={t('brakes.passkeyConfirm')}
           busy={busy}
           onCancel={close}
@@ -306,7 +371,7 @@ function MarkFailed({ payment }: { readonly payment: PaymentDetails }) {
             void run(() => Promise.resolve(open.stepUp(undefined, { statementVersion })), sending('approve'))
           }
         >
-          <p className="amount">{t('payments.approveLabel', names)}</p>
+          <p className="amount">{t(`payments.approve${key}Label`, names)}</p>
           <Proposed proposal={open.proposal} mine={open.proposal.proposedBy === me} />
         </Confirm>
       )}
@@ -319,7 +384,7 @@ function MarkFailed({ payment }: { readonly payment: PaymentDetails }) {
           onCancel={close}
           onConfirm={() => void withdraw()}
         >
-          <p className="amount">{t('payments.withdrawLabel', names)}</p>
+          <p className="amount">{t(`payments.withdraw${key}Label`, names)}</p>
         </Confirm>
       )}
     </section>

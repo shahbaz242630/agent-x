@@ -429,7 +429,7 @@ describe('a request’s evidence page (6C2, 6C2c)', () => {
     expect(fact('The payment', "Paid to payee (partner's reference)")).toBe('lean-beneficiary-7f3a');
     expect(fact('The payment', 'Instruction hash')).toBe('abc123intent');
     expect(fact('The payment', 'Reconciliation')).toMatch(/The bank's latest word disagrees/);
-    expect(fact('The payment', 'Open proposal to mark it failed')).toBe('None');
+    expect(fact('The payment', 'Open proposal to mark it failed or paid')).toBe('None');
   });
 
   it('lists every signed event oldest first, each with who, what, about what and its hashes in mono', async () => {

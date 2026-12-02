@@ -76,6 +76,8 @@ const LISTED_ANSWER = {
 const PROPOSAL: FailureProposalRecord = {
   id: PROPOSAL_ID,
   transactionId: PAYMENT_ID,
+  marks: 'FAILED',
+  partnerRef: null,
   evidenceRef: 'BANK-NACK-77311',
   proposedBy: PROPOSER,
   status: 'OPEN',
@@ -318,7 +320,9 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
         openProposal: {
           id: PROPOSAL_ID,
           paymentId: PAYMENT_ID,
+          marks: 'FAILED',
           evidenceRef: 'BANK-NACK-77311',
+          partnerRef: null,
           proposedBy: PROPOSER,
           status: 'OPEN',
           proposedAt: '2026-10-15T09:00:00.000Z',

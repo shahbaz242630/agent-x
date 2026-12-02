@@ -263,6 +263,8 @@ export interface ServerOptions {
   readonly spendRequestEvidence?: SpendRequestEvidence | undefined;
   /** An admin marking an UNKNOWN payment failed (payment-marks.ts, decision 38); without it, no one reaches those routes. */
   readonly paymentMarks?: PaymentMarks | undefined;
+  /** Two admins marking an UNKNOWN payment paid (payment-marks.ts, LP11); without it, no one reaches those routes. */
+  readonly paidMarks?: PaymentMarks | undefined;
   /** The team's reads of payments and their exceptions (payment-reads.ts); without it, no one reaches those routes. */
   readonly paymentReads?: PaymentReads | undefined;
   /** An admin adding the payment partner's case reference to a payment (payment-case-references.ts, LP9); without it, no one reaches that route. */
@@ -618,6 +620,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     marks: options.paymentMarks,
     reads: options.paymentReads,
     cases: options.paymentCaseReferences,
+    paidMarks: options.paidMarks,
   });
   registerAgents(app, {
     registrations: options.agentRegistrations,

@@ -314,7 +314,7 @@ async function markedFailedByTwoAdmins(w: World, paymentId: string) {
   const second = await signedInAgain(secondMember);
   const evidenceRef = 'BANK-NACK-77311';
   const proposing = askedFor(
-    await marks.propose(first, keyed(first, PROPOSE_OPERATION), paymentId, evidenceRef, CORRELATION),
+    await marks.propose(first, keyed(first, PROPOSE_OPERATION), paymentId, { evidenceRef }, CORRELATION),
   );
   await stepUp(first, proposing);
   const proposal = await marks.confirmProposal(
