@@ -472,7 +472,8 @@ export async function startWeb(
       keys,
       ids: uuidV7Ids,
       logger,
-      blockOf: (code) => rail?.blockOf(code) ?? null,
+      // The partner's own map of its reject codes (5E3); with no partner, none is known.
+      ...(rail !== undefined && { blockOf: rail.blockOf }),
     }),
     spendRequestRejects: createSpendRequestRejects({
       database,
@@ -504,7 +505,8 @@ export async function startWeb(
       keys,
       ids: uuidV7Ids,
       logger,
-      blockOf: (code) => rail?.blockOf(code) ?? null,
+      // The partner's own map of its reject codes (5E3); with no partner, none is known.
+      ...(rail !== undefined && { blockOf: rail.blockOf }),
     }),
     paymentCaseReferences: createPaymentCaseReferences({ database, keys, ids: uuidV7Ids, logger }),
     spendRequestEvidence: createSpendRequestEvidence({

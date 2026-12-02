@@ -361,14 +361,14 @@ export function createPaymentReads({
   keys,
   ids,
   logger,
-  blockOf,
+  blockOf = () => null,
 }: {
   readonly database: Database<PaymentReadTables>;
   readonly keys: KeyProvider;
   readonly ids: IdGenerator;
   readonly logger: Logger;
-  /** The partner's map of a reject code to a block (5E3): the rail's own, never read here. */
-  readonly blockOf: FinancialRailAdapter['blockOf'];
+  /** The partner's map of a reject code to a block (5E3): the rail's own, never read here; none given, none known. */
+  readonly blockOf?: FinancialRailAdapter['blockOf'];
 }): PaymentReads {
   const work = createUseCaseWork({ database, keys, ids, logger, Refusal: PaymentReadRefused });
   const withBlock = (shown: PaymentShown): PaymentShown => ({

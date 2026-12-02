@@ -10,7 +10,6 @@ import { createAuditTrail, type SignedStates, withSignedStates } from '@agentx/c
 import { createOutbox } from '@agentx/core/modules/notifications';
 import { PAYMENT_ALERT_SUBJECT } from '@agentx/core/modules/outcomes';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
-import { uaeBlockOf } from '@agentx/core/modules/providers';
 import { TRANSACTIONS } from '@agentx/core/modules/transactions';
 import { createDatabase, type Database, withTenant } from '@agentx/platform/db';
 import {
@@ -165,7 +164,7 @@ beforeEach(() => {
     logger,
   });
   cases = createPaymentCaseReferences({ database: app, keys, ids, logger });
-  reads = createPaymentReads({ database: app, keys, ids, logger, blockOf: uaeBlockOf });
+  reads = createPaymentReads({ database: app, keys, ids, logger });
 });
 
 describe("an admin adds the payment partner's case reference to a payment (5E2, LP9)", () => {

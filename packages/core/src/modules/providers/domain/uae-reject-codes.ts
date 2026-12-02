@@ -23,32 +23,35 @@
 export const PAYMENT_BLOCKS = ['payer_blocked', 'payee_blocked', 'regulatory_block', 'unknown_block'] as const;
 export type PaymentBlock = (typeof PAYMENT_BLOCKS)[number];
 
-const BLOCKS: Readonly<Record<string, PaymentBlock>> = {
-  // The prescriptive 403s on a payment: the payer's account.
-  AccountTemporarilyBlocked: 'payer_blocked',
-  PermanentAccountAccessFailure: 'payer_blocked',
-  // ISO 20022: debtor account closed, disabled.
-  AC05: 'payer_blocked',
-  AC13: 'payer_blocked',
-  // Creditor account closed; end customer inconsistent with the account, or not known to it.
-  AC07: 'payee_blocked',
-  BE01: 'payee_blocked',
-  BE06: 'payee_blocked',
-  // Screening (Nebras's own example code), regulatory reasons, fraud.
-  ScreeningRejected: 'regulatory_block',
-  RR01: 'regulatory_block',
-  RR02: 'regulatory_block',
-  RR03: 'regulatory_block',
-  RR04: 'regulatory_block',
-  FR01: 'regulatory_block',
-  // A blocked account, side unsaid; a bank's own business rule.
-  AC06: 'unknown_block',
-  BusinessRuleViolation: 'unknown_block',
-};
+const BLOCKS: ReadonlyMap<string, PaymentBlock> = new Map(
+  Object.entries({
+    // The prescriptive 403s on a payment: the payer's account.
+    AccountTemporarilyBlocked: 'payer_blocked',
+    PermanentAccountAccessFailure: 'payer_blocked',
+    // ISO 20022: debtor account closed, disabled.
+    AC05: 'payer_blocked',
+    AC13: 'payer_blocked',
+    // Creditor account closed; end customer inconsistent with the account, or not known to it.
+    AC07: 'payee_blocked',
+    BE01: 'payee_blocked',
+    BE06: 'payee_blocked',
+    // Screening (Nebras's own example code), regulatory reasons, fraud.
+    ScreeningRejected: 'regulatory_block',
+    RR01: 'regulatory_block',
+    RR02: 'regulatory_block',
+    RR03: 'regulatory_block',
+    RR04: 'regulatory_block',
+    FR01: 'regulatory_block',
+    // A blocked account, side unsaid; a bank's own business rule.
+    AC06: 'unknown_block',
+    BusinessRuleViolation: 'unknown_block',
+  } satisfies Record<string, PaymentBlock>),
+);
 
 /** The block a reject code says, by its code after the namespace; null for none (a plain failure, or no code). */
 export function uaeBlockOf(rejectCode: string | null): PaymentBlock | null {
   if (rejectCode === null) return null;
   const code = rejectCode.slice(rejectCode.lastIndexOf('.') + 1);
-  return Object.hasOwn(BLOCKS, code) ? (BLOCKS[code] ?? null) : null;
+  // A Map: never a name every object answers to (`constructor`, `toString`).
+  return BLOCKS.get(code) ?? null;
 }

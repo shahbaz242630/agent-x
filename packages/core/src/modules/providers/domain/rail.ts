@@ -339,9 +339,10 @@ export interface FinancialRailAdapter {
   verifyEvent(body: Uint8Array, headers: EventHeaders): Promise<EventCheck>;
   /**
    * The block a reject code this partner gave says (5E3, LP10, BR-13), by its own map: who the bank refused for, or
-   * null for a plain failure. The core reads this, never a code (partner S225, plug and play).
+   * null for a plain failure. The core reads this, never a code (partner S225, plug and play). A plain function of
+   * the code (no `this`), so it may be handed on alone.
    */
-  blockOf(rejectCode: string | null): PaymentBlock | null;
+  readonly blockOf: (rejectCode: string | null) => PaymentBlock | null;
 }
 
 /**
