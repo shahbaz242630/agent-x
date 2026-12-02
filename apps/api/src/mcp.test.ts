@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import type { AcceptedKey, Scope } from '@agentx/core/modules/agents';
 import type { OrganisationRequest } from '@agentx/core/modules/activity';
 import type { SourceRecord } from '@agentx/core/modules/funding-sources';
+import type { PaymentBlock } from '@agentx/core/modules/providers';
 import type { SpendRequestRecord } from '@agentx/core/modules/spend-requests';
 import type { SupplierShown } from '@agentx/core/modules/suppliers';
 import { money, REASON_CODES, type ReasonCode } from '@agentx/core/shared-kernel';
@@ -178,7 +179,11 @@ interface Stubs {
   mode: Mode;
   supplierName: string;
   /** The payment the agent's read finds (GA1): none until a test hands its request off. */
-  payment?: { readonly id: string; readonly status: 'SUCCEEDED' | 'UNKNOWN' };
+  payment?: {
+    readonly id: string;
+    readonly status: 'SUCCEEDED' | 'UNKNOWN' | 'FAILED';
+    readonly block: PaymentBlock | null;
+  };
   /** The notices the agent's read finds (5B3c): none until a test says it waits for the bank. */
   notices?: readonly ReasonCode[];
   /** Set when a test says its notices couldn't be checked (5B3c). */
