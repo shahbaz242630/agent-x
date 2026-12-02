@@ -38,6 +38,7 @@ const listed = (id: string, overrides: Record<string, unknown> = {}) => ({
   partnerReference: null,
   bankStatus: null,
   rejectCode: null,
+  block: null,
   createdAt: LONG_AGO,
   changedAt: '2026-10-26T05:00:00.000Z',
   contradicted: false,
@@ -283,6 +284,8 @@ describe('one payment’s page (6C1)', () => {
     expect(screen.getByText('PSP-1182')).toBeDefined();
     expect(screen.getByText('PDNG')).toBeDefined();
     expect(screen.getByText('AC04')).toBeDefined();
+    // No block read from that code: no reason line.
+    expect(screen.queryByText('Why the bank refused it')).toBeNull();
     expect(screen.getByRole('link', { name: REQUEST }).getAttribute('href')).toBe(`/approvals/${REQUEST}`);
     const events = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(events.map((one) => one.querySelector('.mono')?.textContent)).toEqual([
@@ -295,6 +298,20 @@ describe('one payment’s page (6C1)', () => {
     expect(within(nth(events, 1)).getByText('RJCT-AC04')).toBeDefined();
     expect(screen.queryByText(/Older events aren't shown/)).toBeNull();
     expect(sent.find((one) => one.path === `/v1/payments/${ID}`)).toBeDefined();
+  });
+
+  it('says in plain words why the bank refused it, where the partner reads its code as a block (5E3, LP10)', async () => {
+    signedIn('viewer');
+    answer(`GET /v1/payments/${ID}`, {
+      status: 200,
+      body: details({
+        ...listed(ID, { status: 'FAILED', rejectCode: 'AANI.AC07', block: 'payee_blocked' }),
+        markFailed: null,
+      }),
+    });
+    open(`/payments/${ID}`);
+    expect(await screen.findByText('Why the bank refused it')).toBeDefined();
+    expect(screen.getByText(/The supplier's account is closed or doesn't match the supplier/)).toBeDefined();
   });
 
   it('says older events aren’t shown, and leaves out facts the API has none for', async () => {

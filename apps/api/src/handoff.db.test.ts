@@ -2297,6 +2297,27 @@ describe('the answer believed only about this payment, never undoing the bank’
     ]);
   });
 
+  it('tells its admins once when the bank refuses it for a block, by the partner’s map (5E3, LP10)', async () => {
+    const { w, acting } = await ready();
+    const blocked = await ask(acting, w, { amount: ALLOWED() });
+    const rail: FakeRail = {
+      ...w.rail,
+      submitApprovedIntent: () => Promise.resolve({ kind: 'refused', code: 'AANI.AC07' }),
+    };
+
+    await handoffOf(w, rail).run();
+
+    // FAILED on its code as any refusal, never sent again; the block said once.
+    expect(await paymentOf(w, blocked.id)).toMatchObject({
+      transaction: { status: 'FAILED', rejectCode: 'AANI.AC07' },
+    });
+    expect(await holdingsOf(w, blocked.id)).toEqual(HOLDS_AFTER.FAILED);
+    expect(await alertsOf(w, await transactionIdOf(w, blocked.id))).toEqual({
+      kept: [{ action: 'payment.blocked', details: { block: 'payee_blocked' } }],
+      emailed: ['payment_blocked'],
+    });
+  });
+
   it('leaves a payment the bank check found under way as it found it, when a refusal comes late: said, never FAILED', async () => {
     const { w, acting } = await ready();
     // .01 fils: the fake declines it, after the bank check has already seen it Pending at the bank.

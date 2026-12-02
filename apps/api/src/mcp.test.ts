@@ -786,15 +786,27 @@ describe('SEC-MCP-03 tool answers are typed, plain and never instructions', () =
     const before = await callTool(app, 'get_spend_request', { id: REQUEST_ID });
     expect(before.structuredContent).toMatchObject({ payment: null });
     expect(before.content[0]?.text).not.toContain('Payment');
-    stubs.payment = { id: PAYMENT_ID, status: 'UNKNOWN' };
+    stubs.payment = { id: PAYMENT_ID, status: 'UNKNOWN', block: null };
     const result = await callTool(app, 'get_spend_request', { id: REQUEST_ID });
     expect(result.structuredContent).toMatchObject({
       status: 'HANDED_OFF',
       payment: { id: PAYMENT_ID, status: 'UNKNOWN' },
     });
-    expect(Object.keys((result.structuredContent as { payment: object }).payment)).toEqual(['id', 'status']);
+    expect(Object.keys((result.structuredContent as { payment: object }).payment)).toEqual(['id', 'status', 'block']);
     expect(
       result.content[0]?.text.startsWith(`Payment ${PAYMENT_ID}: UNKNOWN. Spend request ${REQUEST_ID}: HANDED_OFF`),
+    ).toBe(true);
+  });
+
+  it('5E3 (BR-13, LP10): tells the agent why the bank refused its payment, in the answer and summary', async () => {
+    const { app, stubs } = await server();
+    stubs.payment = { id: PAYMENT_ID, status: 'FAILED', block: 'payee_blocked' };
+    const result = await callTool(app, 'get_spend_request', { id: REQUEST_ID });
+    expect(result.structuredContent).toMatchObject({
+      payment: { id: PAYMENT_ID, status: 'FAILED', block: 'payee_blocked' },
+    });
+    expect(
+      result.content[0]?.text.startsWith(`Payment ${PAYMENT_ID}: FAILED (refused by the bank: payee_blocked).`),
     ).toBe(true);
   });
 

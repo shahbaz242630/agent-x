@@ -71,6 +71,7 @@
 // empty list never reads as nothing to wait for.
 import type { AcceptedKey } from '@agentx/core/modules/agents';
 import { DECISIONS, reasonsShownToAgent } from '@agentx/core/modules/policies';
+import { PAYMENT_BLOCKS } from '@agentx/core/modules/providers';
 import {
   askedText,
   bankReferenceOf,
@@ -255,9 +256,25 @@ const AGENT_CANCEL_SCHEMA = {
  * A handed-off request's payment, its ID and status alone, for the team's read and the agent's (GA1): the same two
  * fields, worded for each, as only the team can open the payment itself.
  */
+/** What the bank refused a payment for, as the agent and the team read it (5E3, LP10). */
+const PAYMENT_BLOCK = z
+  .enum(PAYMENT_BLOCKS)
+  .nullable()
+  .describe(
+    'Why the bank refused it, where it did for a block (by the payment partner’s reading of its reject code): ' +
+      '`payee_blocked`, the supplier’s account is closed or not theirs: don’t ask to pay this supplier again until ' +
+      'its bank details are changed; `payer_blocked`, the business’s own account is blocked; `regulatory_block`, a ' +
+      'compliance check stopped it; `unknown_block`, an account is blocked but the bank didn’t say whose. For each, ' +
+      'Agent X never sends it again and the team is told: don’t ask to pay the same order again. Null for none.',
+  );
+
 const paymentShown = (id: string, status: string) =>
   z
-    .object({ id: z.uuid().describe(id), status: z.enum(TRANSACTION.states).describe(status) })
+    .object({
+      id: z.uuid().describe(id),
+      status: z.enum(TRANSACTION.states).describe(status),
+      block: PAYMENT_BLOCK,
+    })
     .nullable()
     .describe(
       'For one HANDED_OFF, its payment: the request ends there, and the payment carries how it came out. Otherwise null.',

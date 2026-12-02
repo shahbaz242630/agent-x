@@ -466,7 +466,13 @@ export async function startWeb(
       }),
     }),
     spendRequestCancels: createSpendRequestCancels({ database, keys, ids: uuidV7Ids, clock: systemClock, logger }),
-    spendRequestReads: createSpendRequestReads({ database, keys, ids: uuidV7Ids, logger }),
+    spendRequestReads: createSpendRequestReads({
+      database,
+      keys,
+      ids: uuidV7Ids,
+      logger,
+      blockOf: (code) => rail?.blockOf(code) ?? null,
+    }),
     spendRequestRejects: createSpendRequestRejects({
       database,
       keys,
@@ -492,7 +498,13 @@ export async function startWeb(
       outbox,
       logger,
     }),
-    paymentReads: createPaymentReads({ database, keys, ids: uuidV7Ids, logger }),
+    paymentReads: createPaymentReads({
+      database,
+      keys,
+      ids: uuidV7Ids,
+      logger,
+      blockOf: (code) => rail?.blockOf(code) ?? null,
+    }),
     spendRequestEvidence: createSpendRequestEvidence({
       database,
       keys,

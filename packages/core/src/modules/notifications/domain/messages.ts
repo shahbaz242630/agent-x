@@ -567,6 +567,13 @@ const WORDING: Readonly<Record<NoticeKind, Wording>> = {
       "The bank's answer to a payment from one of your organisations was lost, and more than one payment at the bank looks like it (the same amount, supplier and day), so Agent X won't guess which is which. Its amount stays held against your limits until you or another admin confirm with your bank what happened.",
     check: WITH_YOUR_BANK,
   },
+  // 0128 (Phase 5 slice 5E3, LP10): settled already, so no money is held and nothing is checked again.
+  payment_blocked: {
+    subject: () => 'Agent X: the bank refused a payment for a block',
+    firstLine: () =>
+      "The bank refused a payment from one of your organisations because an account is blocked or a compliance check stopped it. Agent X never sends it again. Open the payment to see which: if it's your supplier's account, suspend the supplier or ask them for new bank details; if it's yours, or a compliance check, take it up with your bank.",
+    check: WITH_YOUR_BANK,
+  },
 };
 
 const NEWLINE = '\n';

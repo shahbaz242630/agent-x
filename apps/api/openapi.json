@@ -2253,11 +2253,28 @@
                       "UNKNOWN",
                       "REVERSED"
                     ]
+                  },
+                  "block": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "payer_blocked",
+                          "payee_blocked",
+                          "regulatory_block",
+                          "unknown_block"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
                   "id",
-                  "status"
+                  "status",
+                  "block"
                 ],
                 "additionalProperties": false
               },
@@ -2683,11 +2700,28 @@
                       "UNKNOWN",
                       "REVERSED"
                     ]
+                  },
+                  "block": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "payer_blocked",
+                          "payee_blocked",
+                          "regulatory_block",
+                          "unknown_block"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
                   "id",
-                  "status"
+                  "status",
+                  "block"
                 ],
                 "additionalProperties": false
               },
@@ -7668,6 +7702,22 @@
               "null"
             ]
           },
+          "block": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "payer_blocked",
+                  "payee_blocked",
+                  "regulatory_block",
+                  "unknown_block"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -7693,6 +7743,7 @@
           "partnerReference",
           "bankStatus",
           "rejectCode",
+          "block",
           "createdAt",
           "changedAt",
           "contradicted"
@@ -7769,6 +7820,22 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "block": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "payer_blocked",
+                  "payee_blocked",
+                  "regulatory_block",
+                  "unknown_block"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "createdAt": {
@@ -7909,6 +7976,7 @@
           "partnerReference",
           "bankStatus",
           "rejectCode",
+          "block",
           "createdAt",
           "changedAt",
           "contradicted",

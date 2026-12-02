@@ -293,10 +293,22 @@ export type PaymentCheck =
   | {
       readonly outcome: 'found';
       readonly status: TransactionStatus;
+      /** The partner's reject code as its signed state keeps it, or null: whose block, the partner's map says (5E3). */
+      readonly rejectCode: string | null;
       readonly transactionId: string;
       readonly eventId: string;
     }
   | { readonly outcome: 'tampered' };
+
+/** A payment found whole, as its transaction's signed state holds it. */
+const foundPayment = (
+  transactionId: string,
+  fields: Parameters<typeof transactionFrom>[1],
+  eventId: string,
+): PaymentCheck => {
+  const { status, rejectCode } = transactionFrom(transactionId, fields);
+  return { outcome: 'found', status, rejectCode, transactionId: transactionId.toLowerCase(), eventId };
+};
 
 /**
  * The payments of the requests named (at most 500), by request ID in lower
@@ -349,12 +361,7 @@ export async function paymentsOfRequests(
     payments.set(
       requestId.toLowerCase(),
       whole && transactionId !== null
-        ? {
-            outcome: 'found',
-            status: transactionFrom(transactionId, transaction.fields).status,
-            transactionId: transactionId.toLowerCase(),
-            eventId: transaction.eventId,
-          }
+        ? foundPayment(transactionId, transaction.fields, transaction.eventId)
         : { outcome: 'tampered' },
     );
   }

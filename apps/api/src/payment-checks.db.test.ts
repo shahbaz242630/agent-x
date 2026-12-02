@@ -479,6 +479,40 @@ describe('what the bank’s word can’t prove (ADR-007 §11; SEC-PTR-09)', () =
     expect(lines('payment_check.run_unchanged')).toEqual([expect.objectContaining({ unchanged: 1, notFound: 0 })]);
   });
 
+  it('tells its admins once when the bank rejects it for a block, as the bank first says it (5E3, LP10)', async () => {
+    const { w, acting } = await ready();
+    const request = await ask(acting, w, { amount: ALLOWED() });
+    await handoffOf(w).run();
+    const { id } = await transactionOf(w, request.id);
+    const rejected = answering(w, (found) =>
+      found.kind === 'found'
+        ? {
+            kind: 'found',
+            execution: {
+              ...found.execution,
+              providerStatus: 'Rejected',
+              state: 'UNKNOWN',
+              rejectCode: 'AANI.ScreeningRejected',
+            },
+          }
+        : found,
+    );
+
+    await checksOf(w, rejected).run();
+    clock.advanceBy(STEP);
+    await checksOf(w, rejected).run();
+
+    expect(await transactionOf(w, request.id)).toMatchObject({
+      status: 'UNKNOWN',
+      rejectCode: 'AANI.ScreeningRejected',
+    });
+    const told = await alertsOf(w, id);
+    expect(told.kept.filter(({ action }) => action === 'payment.blocked')).toEqual([
+      { action: 'payment.blocked', details: { block: 'regulatory_block' } },
+    ]);
+    expect(told.emailed.filter((kind) => kind === 'payment_blocked')).toEqual(['payment_blocked']);
+  });
+
   it('tells no one of a paid one the bank check later can’t tell from another: settled, nothing to settle (5D)', async () => {
     const { w, acting } = await ready();
     const request = await ask(acting, w, { amount: ALLOWED() });

@@ -22,7 +22,8 @@ import type { KeyProvider } from '@agentx/platform/keys';
 export type PaymentAlertTables = AuditTables & NotificationsTables;
 
 /** What the bank left unclear about the payment (its admins follow it up with their bank, decision 38). */
-export type PaymentAlert = 'contradicted' | 'rejected_unproven' | 'still_unknown' | 'bank_lost' | 'unmatched';
+export type PaymentAlert =
+  'contradicted' | 'rejected_unproven' | 'still_unknown' | 'bank_lost' | 'unmatched' | 'blocked';
 
 /** The email each alert sends its admins. */
 const KIND_OF = {
@@ -31,10 +32,11 @@ const KIND_OF = {
   still_unknown: 'payment_still_unknown',
   bank_lost: 'payment_bank_lost',
   unmatched: 'payment_unmatched',
+  blocked: 'payment_blocked',
 } as const satisfies Record<PaymentAlert, NoticeKind>;
 
 /** The alerts a check raises again each time it runs: told once a payment, by the audit entry they leave. */
-const ONCE_A_PAYMENT: ReadonlySet<PaymentAlert> = new Set(['still_unknown', 'bank_lost', 'unmatched']);
+const ONCE_A_PAYMENT: ReadonlySet<PaymentAlert> = new Set(['still_unknown', 'bank_lost', 'unmatched', 'blocked']);
 
 /** The alert's own subject: the payment's transaction, never its signed state. The exception list reads it (payment-reads.ts). */
 const SUBJECT_TYPE = PAYMENT_ALERT_SUBJECT;

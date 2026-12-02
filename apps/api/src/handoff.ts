@@ -903,7 +903,9 @@ export function createHandoff({
         // UNKNOWN with no word of the bank's yet (the sweep's): one the bank check marked on the bank's word stays.
         const noBankWord = from === 'UNKNOWN' && locked.transaction.providerStatus === null;
         if (from === 'SUBMISSION_PENDING' || noBankWord) {
-          return settled(await move('fail', { ...NO_FACTS, rejectCode: answer.code }, 'refused'));
+          const recorded = await settled(await move('fail', { ...NO_FACTS, rejectCode: answer.code }, 'refused'));
+          await toldOfBlock(tx, orgId, transactionId, answer.code);
+          return recorded;
         }
         log.error('handoff.refused_late', { transactionId, status: from });
         // Refused where the bank's word was read as under way or paid: kept and its admins told (decision
@@ -939,6 +941,16 @@ export function createHandoff({
       }
       return recorded;
     });
+
+  /**
+   * Its admins told once, where the bank refused it for a block (5E3, LP10, BR-13: the partner's map, never a code read
+   * here): the business's or the supplier's account, or a compliance check. Nothing is resent or overridden.
+   */
+  const toldOfBlock = async (tx: HandoffTx, orgId: string, transactionId: string, rejectCode: string) => {
+    const block = rail.blockOf(rejectCode);
+    if (block === null) return;
+    await alertAdmins(tx, { keys, ids, outbox }, { orgId, transactionId, alert: 'blocked', details: { block } });
+  };
 
   /** The transaction and its holdings locked (`lockPayment`), its status as read: the sweep's, which only marks one UNKNOWN, so no month total is locked. */
   const lockedHoldings = async (

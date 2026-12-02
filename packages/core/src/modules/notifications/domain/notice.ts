@@ -149,6 +149,7 @@ const PAYMENT_ALERT_KINDS = [
   'payment_still_unknown',
   'payment_bank_lost',
   'payment_unmatched',
+  'payment_blocked',
 ] as const;
 /**
  * The kinds that tell every admin an admin proposed marking a payment failed,

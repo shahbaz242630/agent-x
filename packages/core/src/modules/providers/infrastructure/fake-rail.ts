@@ -40,6 +40,7 @@ import {
 } from '../domain/rail.ts';
 import { PARTNER_IDEMPOTENCY_KEY } from '../domain/payments.ts';
 import { availabilityOf, type ConsentStatus, consentMayMove } from '../domain/uae-consent.ts';
+import { uaeBlockOf } from '../domain/uae-reject-codes.ts';
 import {
   type FakeMessage,
   signFakeBody,
@@ -549,5 +550,7 @@ export function createFakeRail(options: FakeRailOptions): FakeRail {
 
     // Checked here, not at the partner: no call to make, so never down.
     verifyEvent: async (body, headers) => verifyFakeMessage(await eventKey(), body, headers, clock.now()),
+    // The fake's codes are the standard's (`AANI.`, `Consent.`): its map.
+    blockOf: uaeBlockOf,
   };
 }

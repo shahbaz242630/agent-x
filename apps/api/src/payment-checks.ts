@@ -89,6 +89,8 @@ import {
 } from '@agentx/core/modules/provider-events';
 import {
   type ExecutionLookup,
+  type PaymentExecution,
+  type PaymentState,
   type FinancialRailAdapter,
   paymentStateOf,
   RailUnavailable,
@@ -623,6 +625,18 @@ export function createPaymentChecks({
         return (await move('lose_track', NO_FACTS, 'bank_unmatched')) ?? from;
       };
 
+      /** What its admins are told of a word the bank first says of a payment not settled. */
+      const toldAsNew = (found: PaymentExecution, state: PaymentState): void => {
+        // Refused for a block, by the partner's own map (5E3, LP10).
+        const block = rail.blockOf(found.rejectCode);
+        if (block !== null) alerts.push({ alert: 'blocked', details: { block } });
+        // Rejected with no proof the money stayed: reconciliation's (rail map §4).
+        if (state === 'UNKNOWN') {
+          log.error('payment_check.rejected_unproven', { transactionId: listed.id });
+          alerts.push({ alert: 'rejected_unproven', details: { bank: found.providerStatus } });
+        }
+      };
+
       /** Where the bank's word takes it. */
       const movedBy = async (): Promise<TransactionStatus> => {
         if (word.kind === 'not_found') return notFound();
@@ -649,11 +663,7 @@ export function createPaymentChecks({
           }
           return from;
         }
-        // Rejected with no proof the money stayed: reconciliation's (rail map §4).
-        if (state === 'UNKNOWN' && newly) {
-          log.error('payment_check.rejected_unproven', { transactionId: listed.id });
-          alerts.push({ alert: 'rejected_unproven', details: { bank: found.providerStatus } });
-        }
+        if (newly) toldAsNew(found, state);
         // Its run died before Tx B: both steps here, each in its history (ADR-007 §13).
         const submitted = from === 'SUBMISSION_PENDING' ? await move('submitted', facts, 'bank_check') : null;
         return (await move(AFTER_SUBMITTED[state], facts, 'bank_check')) ?? submitted ?? from;
