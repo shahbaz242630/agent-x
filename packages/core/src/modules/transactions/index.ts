@@ -16,11 +16,13 @@ export {
 export {
   consentInFlight,
   moveTransaction,
+  newestRefusal,
   noteTransactionFacts,
   openTransaction,
   type PaymentCheck,
   paymentsOfRequests,
   type ProviderFacts,
+  type Refusal,
   TRANSACTIONS,
   transactionDueAfter,
   transactionDueNow,

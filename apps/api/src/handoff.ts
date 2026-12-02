@@ -143,6 +143,8 @@ import { versionOf } from '@agentx/core/modules/suppliers';
 import {
   consentInFlight,
   moveTransaction,
+  newestRefusal,
+  type Refusal,
   openTransaction,
   TRANSACTIONS,
   transactionDueAfter,
@@ -256,6 +258,16 @@ export const handOffSweepDue = (tx: DatabaseTransaction<TransactionsTables>, org
 
 /** The route the Pilot takes (BR-12: one partner rail, a push payment), and why, as the instruction keeps it. */
 const ROUTE = { route: 'push', reason: 'mandate_source_push_rail' } as const;
+
+/** Why the partner's block leaves a payment waiting, never handed off (5E3, LP10). */
+type Blocked = 'payee_blocked' | 'payer_blocked';
+
+/**
+ * How long a payment from an account the bank blocked, or to a payee it blocked without saying whose account, waits
+ * after that refusal before one may try again (5E3): a day, as a business sorts it with its bank; never the payee's own
+ * block, which waits for new details.
+ */
+export const BLOCK_HOLD_MS = 24 * 60 * 60_000;
 
 /** The lock that keeps one payment in flight on a consent, for a partner with no idempotency key (5D): Tx A's alone. */
 const CONSENT_LOCK = 'handoff-consent';
@@ -737,14 +749,40 @@ export function createHandoff({
       beneficiaryRef,
       amountMinor,
     }: { orgId: string; source: AuthorityRead['source']; beneficiaryRef: string; amountMinor: bigint },
-  ): Promise<'bank_approval' | 'alike_in_flight' | undefined> => {
+  ): Promise<'bank_approval' | 'alike_in_flight' | Blocked | undefined> => {
     const consentId = source.accountConsentId;
     const payees = await consentPayeesOf(tx, { orgId, sourceId: source.id, consentId });
     if (payees !== null && !payeeCovered(payees, beneficiaryRef)) return 'bank_approval';
+    const blocked = await blockedBy(tx, states, { orgId, consentId, beneficiaryRef });
+    if (blocked !== undefined) return blocked;
     if ((await rail.capabilities()).idempotentSubmission) return undefined;
     await holdTransactionLock(tx, CONSENT_LOCK, orgId, consentId);
     const alike = { consentId, beneficiaryRef, amountMinor };
     return (await consentInFlight(tx, states, orgId, alike)) ? 'alike_in_flight' : undefined;
+  };
+
+  /**
+   * Whether the partner blocked this payment's payee or account (5E3, LP10, BR-13: a blocked customer or payee is never
+   * handed off), by the bank's refusal of the organisation's newest payment to the payee, and on the consent, read by
+   * the partner's own map (`blockOf`): the payee's account blocked waits until the supplier's details change (a new
+   * payee reference has no refusals); the business's own account, or a block whose side the bank didn't say, waits
+   * BLOCK_HOLD_MS from that refusal, then one may try (the bank refuses it again with proof if still blocked, and the
+   * wait starts over). A compliance refusal is about its one payment: nothing waits on it. Read before the head (12):
+   * the payments' rows at 10, as 5D's guard.
+   */
+  const blockedBy = async (
+    tx: HandoffTx,
+    states: SignedStates,
+    { orgId, consentId, beneficiaryRef }: { orgId: string; consentId: string; beneficiaryRef: string },
+  ): Promise<Blocked | undefined> => {
+    const held = (refusal: Refusal | null) =>
+      refusal !== null && clock.now().getTime() - refusal.at.getTime() < BLOCK_HOLD_MS;
+    const toPayee = await newestRefusal(tx, states, orgId, { beneficiaryRef });
+    const payeeBlock = rail.blockOf(toPayee?.rejectCode ?? null);
+    if (payeeBlock === 'payee_blocked' || (payeeBlock === 'unknown_block' && held(toPayee))) return 'payee_blocked';
+    const onConsent = await newestRefusal(tx, states, orgId, { consentId });
+    if (rail.blockOf(onConsent?.rejectCode ?? null) === 'payer_blocked' && held(onConsent)) return 'payer_blocked';
+    return undefined;
   };
 
   /** Tx A's checks and moves for one request, in the lock order above. */
@@ -904,7 +942,7 @@ export function createHandoff({
         const noBankWord = from === 'UNKNOWN' && locked.transaction.providerStatus === null;
         if (from === 'SUBMISSION_PENDING' || noBankWord) {
           const recorded = await settled(await move('fail', { ...NO_FACTS, rejectCode: answer.code }, 'refused'));
-          await toldOfBlock(tx, orgId, transactionId, answer.code);
+          await toldOfBlock(tx, { orgId, transactionId, rejectCode: answer.code }, recorded);
           return recorded;
         }
         log.error('handoff.refused_late', { transactionId, status: from });
@@ -939,6 +977,8 @@ export function createHandoff({
           { orgId, transactionId, alert: 'rejected_unproven', details: { bank: answer.execution.providerStatus } },
         );
       }
+      // Rejected in the answer itself for a block (a partner may): told here, as the bank check never sees it new.
+      await toldOfBlock(tx, { orgId, transactionId, rejectCode: answer.execution.rejectCode }, recorded);
       return recorded;
     });
 
@@ -946,9 +986,14 @@ export function createHandoff({
    * Its admins told once, where the bank refused it for a block (5E3, LP10, BR-13: the partner's map, never a code read
    * here): the business's or the supplier's account, or a compliance check. Nothing is resent or overridden.
    */
-  const toldOfBlock = async (tx: HandoffTx, orgId: string, transactionId: string, rejectCode: string) => {
+  const toldOfBlock = async (
+    tx: HandoffTx,
+    { orgId, transactionId, rejectCode }: { orgId: string; transactionId: string; rejectCode: string | null },
+    recorded: 'recorded' | 'late',
+  ): Promise<void> => {
     const block = rail.blockOf(rejectCode);
-    if (block === null) return;
+    // Only one recorded: a refusal that came late moved nothing, and is no block of this payment's to tell.
+    if (block === null || recorded === 'late') return;
     await alertAdmins(tx, { keys, ids, outbox }, { orgId, transactionId, alert: 'blocked', details: { block } });
   };
 

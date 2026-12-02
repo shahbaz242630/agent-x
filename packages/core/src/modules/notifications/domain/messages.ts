@@ -567,7 +567,7 @@ const WORDING: Readonly<Record<NoticeKind, Wording>> = {
       "The bank's answer to a payment from one of your organisations was lost, and more than one payment at the bank looks like it (the same amount, supplier and day), so Agent X won't guess which is which. Its amount stays held against your limits until you or another admin confirm with your bank what happened.",
     check: WITH_YOUR_BANK,
   },
-  // 0128 (Phase 5 slice 5E3, LP10): settled already, so no money is held and nothing is checked again.
+  // 0128 (Phase 5 slice 5E3, LP10): the block itself is the bank's final word; whether money is held is the payment's own.
   payment_blocked: {
     subject: () => 'Agent X: the bank refused a payment for a block',
     firstLine: () =>

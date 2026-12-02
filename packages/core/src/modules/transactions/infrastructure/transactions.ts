@@ -409,6 +409,52 @@ export async function consentInFlight(
   return true;
 }
 
+/** The bank's refusal of a payment: its reject code, and when the bank said it (or the payment was made, if it didn't say). */
+export interface Refusal {
+  readonly rejectCode: string;
+  readonly at: Date;
+}
+
+/**
+ * The bank's refusal of the organisation's newest payment to this payee, or on this consent, or null where the newest
+ * wasn't refused (Phase 5 slice 5E3, LP10, BR-13): FAILED or UNKNOWN with a reject code, as its signed state holds it.
+ * The hand-off asks the partner's map whether it was refused for a block, and sends nothing to a payee or from an
+ * account the bank blocked. Only the newest counts: one paid since says the block is over. Found by 0129's indexes,
+ * newest first; the one row then read through its signed state, so one changed past the app raises its alarm and
+ * throws (the hand-off leaves the request for its next run).
+ */
+export async function newestRefusal(
+  tx: Transaction<PaymentsTables & AuditTables>,
+  states: SignedStates,
+  orgId: string,
+  to: { readonly beneficiaryRef: string } | { readonly consentId: string },
+): Promise<Refusal | null> {
+  const newest = await tx
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- its payment's ID alone, then read through its signed state
+    .selectFrom(`${INSTRUCTIONS.table} as i`)
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- the same: the ID alone
+    .innerJoin(`${TRANSACTIONS.table} as t`, (join) =>
+      join.onRef('t.org_id', '=', 'i.org_id').onRef('t.instruction_id', '=', 'i.id'),
+    )
+    .select('t.id')
+    .where('i.org_id', '=', orgId)
+    .where((row) =>
+      'beneficiaryRef' in to
+        ? row('i.beneficiary_ref', '=', to.beneficiaryRef)
+        : row('i.account_consent_id', '=', to.consentId),
+    )
+    .orderBy('i.created_at', 'desc')
+    .orderBy('i.id', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  if (newest === undefined) return null;
+  const check = (await states.verifiedStates(tx, TRANSACTIONS, orgId, [newest.id])).get(newest.id.toLowerCase());
+  if (check?.outcome !== 'verified') throw new Error(`A payment's signed state can't be believed: ${newest.id}`);
+  const payment = transactionFrom(newest.id, check.fields);
+  if ((payment.status !== 'FAILED' && payment.status !== 'UNKNOWN') || payment.rejectCode === null) return null;
+  return { rejectCode: payment.rejectCode, at: payment.providerChangedAt ?? payment.createdAt };
+}
+
 /**
  * Now, if the organisation has a transaction in one of these statuses; no row if not. Not run: a statement for a
  * caller's trip. Whether one stands alone, for choosing when to look: each is read through its signed state before it moves.
