@@ -254,6 +254,8 @@ export async function remittanceReleased(
     .where('org_id', '=', orgId)
     .where('subject_type', '=', REMITTANCE_SUBJECT)
     .where('subject_id', '=', transactionId)
+    // Kept on purpose (mutation pass, LP11): the sender's own events under this subject come only after a release
+    // today, so the action is redundant now, and no other remittance event should ever stand for the release.
     .where('action', '=', REMITTANCE_RELEASED)
     .executeTakeFirst();
   return released !== undefined;
