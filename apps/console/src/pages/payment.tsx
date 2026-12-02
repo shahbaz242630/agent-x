@@ -105,7 +105,7 @@ function Event({ entry }: { readonly entry: TimelineEntry }) {
             {entry.rejectCode !== null && (
               <>
                 {' · '}
-                {t('payments.rejectCode')} <span className="mono">{entry.rejectCode}</span>
+                {t('payments.bankReason')} <span className="mono">{entry.rejectCode}</span>
               </>
             )}
           </span>

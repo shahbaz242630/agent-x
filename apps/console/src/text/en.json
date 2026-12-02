@@ -314,7 +314,7 @@
   "payments.via": "via {via}",
   "payments.evidence": "Bank's reference",
   "payments.bankSaid": "The bank said",
-  "payments.rejectCode": "its reason code",
+  "payments.bankReason": "its reason code",
   "payments.caseRef": "Partner's case reference",
   "payments.casesTitle": "Refund or dispute with the payment partner",
   "payments.casesNone": "No case reference kept. If you asked the payment partner for a refund or raised a dispute, add its case reference here so it stays with the payment and its evidence.",

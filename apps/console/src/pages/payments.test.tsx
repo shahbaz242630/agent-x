@@ -293,6 +293,7 @@ describe('one payment’s page (6C1)', () => {
     expect(screen.getByText('PSP-1182')).toBeDefined();
     expect(screen.getByText('PDNG')).toBeDefined();
     expect(screen.getByText('AC04')).toBeDefined();
+    expect(screen.getByText('Reject code')).toBeDefined();
     expect(screen.getByRole('link', { name: REQUEST }).getAttribute('href')).toBe(`/approvals/${REQUEST}`);
     const events = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(events.map((one) => one.querySelector('.mono')?.textContent)).toEqual([
