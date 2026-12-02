@@ -362,6 +362,47 @@ export async function paymentsOfRequests(
 }
 
 /**
+ * Whether the organisation has a payment in flight on this consent to the same payee for the same amount (Phase 5 slice
+ * 5D, plan P5-3): one SUBMISSION_PENDING, or UNKNOWN with the partner's reference never learned. The hand-off sends no
+ * payment alike while one stands, for a partner with no idempotency key: a lost answer is found by matching payee,
+ * amount and day, and only a payment alike could be mistaken for it. Any other on the consent goes (partner S227: one
+ * lost answer must not hold up a business's other payments). The adapter's own ambiguity rule stays the safety if this
+ * is ever bypassed (two that could be it are a person's, never a guess). One found is in flight whatever its signed state says
+ * (verified, the same; tampered with, fail safe), so it is held to it, locked `share`, for the alarm alone. Found by
+ * `transactions_under_way` (0063) and the instruction's key: no index of its own.
+ */
+export async function consentInFlight(
+  tx: Transaction<PaymentsTables & AuditTables>,
+  states: SignedStates,
+  orgId: string,
+  alike: { readonly consentId: string; readonly beneficiaryRef: string; readonly amountMinor: bigint },
+): Promise<boolean> {
+  const found = await tx
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- its ID alone, then read through its signed state
+    .selectFrom(`${TRANSACTIONS.table} as t`)
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- the same: its consent alone to choose it
+    .innerJoin(`${INSTRUCTIONS.table} as i`, (join) =>
+      join.onRef('i.org_id', '=', 't.org_id').onRef('i.id', '=', 't.instruction_id'),
+    )
+    .select('t.id')
+    .where('t.org_id', '=', orgId)
+    .where('i.account_consent_id', '=', alike.consentId)
+    .where('i.beneficiary_ref', '=', alike.beneficiaryRef)
+    .where('i.amount_minor', '=', alike.amountMinor.toString())
+    .where((row) =>
+      row.or([
+        row('t.status', '=', 'SUBMISSION_PENDING'),
+        row.and([row('t.status', '=', 'UNKNOWN'), row('t.payment_instruction_ref', 'is', null)]),
+      ]),
+    )
+    .limit(1)
+    .executeTakeFirst();
+  if (found === undefined) return false;
+  await states.verifiedStates(tx, TRANSACTIONS, orgId, [found.id]);
+  return true;
+}
+
+/**
  * Now, if the organisation has a transaction in one of these statuses; no row if not. Not run: a statement for a
  * caller's trip. Whether one stands alone, for choosing when to look: each is read through its signed state before it moves.
  */

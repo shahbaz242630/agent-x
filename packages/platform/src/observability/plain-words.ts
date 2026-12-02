@@ -1140,6 +1140,11 @@ export const PLAIN_WORDS = {
     broke: 'The payment stays waiting, its money held; nothing is sent again.',
     next: "The regular checks go on. The organisation's admins are emailed once to follow it up with their bank.",
   },
+  'payment_check.unmatched': {
+    happened: "A payment's answer was lost, and more than one bank payment looks like it.",
+    broke: 'It is marked unknown, its money held; Agent X does not guess, and nothing is sent again.',
+    next: 'Its admins are emailed once to confirm with their bank which one it is.',
+  },
   'payment_check.still_unknown': {
     happened: 'A payment has been unknown for more than a day.',
     broke: 'Its money stays held, and the agent cannot ask for the same order again.',

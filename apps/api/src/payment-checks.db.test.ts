@@ -454,6 +454,50 @@ describe('what the bank’s word can’t prove (ADR-007 §11; SEC-PTR-09)', () =
     expect(lines('payment_check.not_found_long')).toEqual([]);
   });
 
+  it('keeps one more than one bank payment could be UNKNOWN, never guessed, its money held, its admins told once (5D, P5-3)', async () => {
+    const { w, acting } = await ready();
+    const request = await ask(acting, w, { amount: ALLOWED() });
+    await handoffOf(w).run();
+    const { id } = await transactionOf(w, request.id);
+    const unmatched = answering(w, () => ({ kind: 'ambiguous', candidates: 2 }));
+
+    await checksOf(w, unmatched).run();
+    await checksOf(w, unmatched).run();
+
+    expect(await transactionOf(w, request.id)).toMatchObject({ status: 'UNKNOWN' });
+    expect(await holdingsOf(w, request.id)).toEqual(HOLDS_AFTER.UNKNOWN);
+    // Two checks, each its own copy as a restart makes: one entry kept, one email, said once.
+    expect(await alertsOf(w, id)).toEqual({
+      kept: [{ action: 'payment.unmatched', details: { candidates: '2' } }],
+      emailed: ['payment_unmatched'],
+    });
+    expect(lines('payment_check.unmatched')).toEqual([
+      expect.objectContaining({ level: 'error', orgId: w.org, transactionId: id, candidates: '2' }),
+    ]);
+    expect(lines('payment_check.unmatched')[0]?.says).toEqual(expect.stringContaining('does not guess'));
+    // The second check found it as it was: nothing new to say of it.
+    expect(lines('payment_check.run_unchanged')).toEqual([expect.objectContaining({ unchanged: 1, notFound: 0 })]);
+  });
+
+  it('tells no one of a paid one the bank check later can’t tell from another: settled, nothing to settle (5D)', async () => {
+    const { w, acting } = await ready();
+    const request = await ask(acting, w, { amount: ALLOWED() });
+    await handoffOf(w).run();
+    clock.advanceBy(2 * STEP);
+    await checksOf(w).run();
+    const { id } = await transactionOf(w, request.id);
+    expect(await transactionOf(w, request.id)).toMatchObject({ status: 'SUCCEEDED' });
+
+    await checksOf(
+      w,
+      answering(w, () => ({ kind: 'ambiguous', candidates: 2 })),
+    ).run();
+
+    expect(await transactionOf(w, request.id)).toMatchObject({ status: 'SUCCEEDED' });
+    expect(await alertsOf(w, id)).toEqual({ kept: [], emailed: [] });
+    expect(lines('payment_check.unmatched')).toEqual([]);
+  });
+
   it('says each check that the bank still can’t find one under way past its time, naming it; the payment stays waiting, its admins told once (S170)', async () => {
     const { w, acting } = await ready();
     const request = await ask(acting, w, { amount: ALLOWED() });

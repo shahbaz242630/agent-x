@@ -124,8 +124,8 @@ describe("the Spare adapter's records", () => {
     const consent = { linkId: 'l', externalRef: 'pr', mandateId: null, status: 'Authorized', statusSeenAt: 'now' };
     await records.add('consent', ORG, 'c1', consent);
     await records.putConsent(ORG, 'c1', { ...consent, mandateId: 'm1' });
-    await records.add('instruction', ORG, 'ins-1', instruction);
-    await records.add('instruction', ORG, 'ins-1', { ...instruction, transactionId: 'tx_2' });
+    await records.claim(ORG, 'ins-1', instruction);
+    await records.claim(ORG, 'ins-1', { ...instruction, transactionId: 'tx_2' });
 
     expect((await records.get('consent', ORG, 'c1'))?.mandateId).toBe('m1');
     expect(await records.instructionOfTransaction('tx_1')).toBe('ins-1');
