@@ -803,6 +803,7 @@ describe('one payment in full (Phase 6 C1)', () => {
         'at',
         'bankStatus',
         'by',
+        'caseRef',
         'evidenceRef',
         'rejectCode',
         'status',
@@ -830,6 +831,7 @@ describe('one payment in full (Phase 6 C1)', () => {
         evidenceRef: 9,
         bankStatus: 8,
         bankReason: 6,
+        caseRef: 5,
         note: 'kept-out',
       });
       // Its instruction's ID under the transaction's and the alerts' types, and its own ID under the instruction's.
@@ -849,6 +851,7 @@ describe('one payment in full (Phase 6 C1)', () => {
         by: OPERATOR,
         via: null,
         evidenceRef: null,
+        caseRef: null,
         bankStatus: null,
         rejectCode: null,
       },

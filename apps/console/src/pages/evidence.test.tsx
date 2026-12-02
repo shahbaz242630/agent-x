@@ -118,7 +118,7 @@ const handedOff = () => ({
     bankChangedAt: null,
     createdAt: AT,
     changedAt: AT,
-    reconciliation: { contradicted: true, markableFrom: null, openProposalId: null },
+    reconciliation: { contradicted: true, markableFrom: null, openProposalId: null, caseRefs: ['SPARE-DSP/2026-0042'] },
   },
   events: [
     event('40', APPROVED_EVENT, 'spend_request.approved', ADMIN),

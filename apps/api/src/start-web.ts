@@ -73,6 +73,7 @@ import { createMandateAcceptance } from './mandate-acceptance.ts';
 import { createMandateMoves } from './mandate-moves.ts';
 import { createPolicyChanges } from './policy-changes.ts';
 import { createMandateRegistry } from './mandate-registry.ts';
+import { createPaymentCaseReferences } from './payment-case-references.ts';
 import { createPaymentMarks } from './payment-marks.ts';
 import { createPaymentReads } from './payment-reads.ts';
 import { createPartnerEventIntake } from './partner-events.ts';
@@ -493,6 +494,7 @@ export async function startWeb(
       logger,
     }),
     paymentReads: createPaymentReads({ database, keys, ids: uuidV7Ids, logger }),
+    paymentCaseReferences: createPaymentCaseReferences({ database, keys, ids: uuidV7Ids, logger }),
     spendRequestEvidence: createSpendRequestEvidence({
       database,
       keys,
