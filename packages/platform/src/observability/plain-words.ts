@@ -1153,8 +1153,8 @@ export const PLAIN_WORDS = {
   },
   'payment_check.paid_unconfirmed': {
     happened: "Two admins marked a payment paid nearly a week ago, and the bank's own records still haven't agreed.",
-    broke: 'The payment stays marked paid; its supplier has not been emailed, and Agent X stops checking it soon.',
-    next: 'Its admins are emailed once to confirm the payment with their bank, and to tell the supplier themselves.',
+    broke: 'It stays marked paid; its supplier is not emailed, and Agent X stops checking it soon.',
+    next: 'Its admins are emailed once to confirm it with their bank and tell the supplier themselves.',
   },
   'payment_check.still_unknown': {
     happened: 'A payment has been unknown for more than a day.',
