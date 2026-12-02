@@ -885,6 +885,11 @@ describe('LP11 review fix round (PR #837)', () => {
     expect(await exceptions(w)).toContain(transaction.id);
     expect(await reads.show(w.org, transaction.id, CORRELATION)).toMatchObject({ remittanceHeld: true });
     expect(await transactionOf(w, request.id)).toMatchObject({ status: 'SUCCEEDED' });
+
+    // The bank agrees at last: the supplier emailed, and the payment leaves the exception list.
+    await createPaymentChecks(services(w)).run();
+    expect(await notices(w, 'payment_remittance')).toBe(1);
+    expect(await exceptions(w)).not.toContain(transaction.id);
   });
 
   it('shows no held email once the bank agreed and the supplier was emailed', async () => {
@@ -896,10 +901,14 @@ describe('LP11 review fix round (PR #837)', () => {
 
     expect(await reads.show(w.org, transaction.id, CORRELATION)).toMatchObject({ remittanceHeld: false });
     expect(await exceptions(w)).not.toContain(transaction.id);
+    // Its watch nearly over, the bank having agreed: nothing to tell.
+    clock.advanceBy(4.5 * DAY_MS);
+    await createPaymentChecks(services(w)).run();
+    expect(await alertsOf(w)).toEqual([]);
   });
 
   it('raises the alarm for a payment an admin marked paid whose confirmed proposal is gone past the app', async () => {
-    const { w, transaction } = await markedLost();
+    const { w, request, transaction } = await markedLost();
     const owner = await tamperAsOwner(database, PAID_PROPOSALS, w.org);
     try {
       await owner.query('delete from transactions.paid_proposals where org_id = $1 and transaction_id = $2', [
@@ -917,5 +926,8 @@ describe('LP11 review fix round (PR #837)', () => {
     );
     expect(holds).toHaveLength(1);
     expect(await notices(w, 'payment_remittance')).toBe(0);
+    // Nothing applied on a mark that can't be believed: the bank's word not noted, the check failed.
+    expect(await transactionOf(w, request.id)).toMatchObject({ status: 'SUCCEEDED', providerStatus: null });
+    expect(lines('payment_check.failed')).toHaveLength(1);
   });
 });
