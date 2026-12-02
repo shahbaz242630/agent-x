@@ -314,7 +314,7 @@
   "payments.via": "via {via}",
   "payments.evidence": "Bank's reference",
   "payments.bankSaid": "The bank said",
-  "payments.rejectCode": "its reason code",
+  "payments.bankReason": "its reason code",
   "payments.earlier": "Older events aren't shown here. The downloaded history holds the same events.",
   "payments.download": "Download history",
   "payments.markTitle": "Mark as failed",
