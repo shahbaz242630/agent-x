@@ -14,7 +14,7 @@
 // locks already held.
 import type { DatabaseTransaction } from '@agentx/platform/db';
 
-import type { AuditTables, SignedStates } from '../../audit/index.ts';
+import type { AuditTables, AuditTrail, SignedStates } from '../../audit/index.ts';
 import { instructionOf, type InstructionsTables } from '../../instructions/index.ts';
 import type { LimitReservationsTables } from '../../limit-reservations/index.ts';
 import type { Notice, NotificationsTables, Outbox } from '../../notifications/index.ts';
@@ -212,37 +212,51 @@ export async function settlePayment(
   ]);
 }
 
+/** What a payment's remittance is recorded about, by the payment's ID (remittances.ts, a request's evidence). */
+export const REMITTANCE_SUBJECT = 'payment_remittance';
+
+/** The sealed event that releases a paid mark's held remittance email (LP11): its record, kept for good. */
+export const REMITTANCE_RELEASED = 'payment.remittance_released';
+
 /**
  * Queues a payment's remittance email to its supplier, once, where two admins marked it paid (LP11) and the bank's
- * own word on it now agrees (partner S228), in the bank check's transaction, with the payment read for change: none
- * is queued twice (0062's `one_remittance_a_payment`, read first under that lock).
+ * own word on it now agrees (partner S228), in the bank check's transaction, with the payment read for change. Its
+ * release is recorded as a sealed event about the payment in the same transaction, the record every later read
+ * takes (the outbox forgets a notice 30 days on); 0062's `one_remittance_a_payment` stays the second guard.
  */
 export async function queueRemittance(
   tx: DatabaseTransaction<PaymentOutcomeTables & TransactionsTables>,
-  outbox: Outbox,
+  { outbox, trail }: { readonly outbox: Outbox; readonly trail: AuditTrail },
   { orgId, transactionId }: { readonly orgId: string; readonly transactionId: string },
 ): Promise<boolean> {
-  if (await remittanceQueued(tx, { orgId, transactionId })) return false;
+  if (await remittanceReleased(tx, { orgId, transactionId })) return false;
+  await trail.record(tx, orgId, {
+    actor: { type: 'system', id: 'api' },
+    action: REMITTANCE_RELEASED,
+    subject: { type: REMITTANCE_SUBJECT, id: transactionId, version: 1 },
+    details: {},
+  });
   await outbox.add(tx, [remittanceOf(orgId, transactionId)]);
   return true;
 }
 
 /**
- * Whether the payment's remittance email to its supplier was queued (0062's one a payment): what a paid mark's held
- * email waits for (LP11). The outbox keeps 30 days of notices, past a paid payment's 7-day watch.
+ * Whether a paid mark's held remittance email was released (LP11): its sealed `payment.remittance_released` event,
+ * found by the events' subject index. Never the outbox row, which is swept 30 days after it is sent.
  */
-export async function remittanceQueued(
-  tx: DatabaseTransaction<NotificationsTables>,
+export async function remittanceReleased(
+  tx: DatabaseTransaction<AuditTables>,
   { orgId, transactionId }: { readonly orgId: string; readonly transactionId: string },
 ): Promise<boolean> {
-  const queued = await tx
-    .selectFrom('notifications.outbox')
-    .select('id')
+  const released = await tx
+    .selectFrom('audit.events')
+    .select('seq')
     .where('org_id', '=', orgId)
-    .where('kind', '=', 'payment_remittance')
-    .where('about_id', '=', transactionId)
+    .where('subject_type', '=', REMITTANCE_SUBJECT)
+    .where('subject_id', '=', transactionId)
+    .where('action', '=', REMITTANCE_RELEASED)
     .executeTakeFirst();
-  return queued !== undefined;
+  return released !== undefined;
 }
 
 /** Every admin told that the bank's answer ended a proposal to mark the payment failed (0066) or paid (0130). */

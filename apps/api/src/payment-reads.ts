@@ -46,7 +46,7 @@ import {
   type PaymentRecord,
   type PaymentsAsked,
   paymentsPage,
-  remittanceQueued,
+  remittanceReleased,
 } from '@agentx/core/modules/outcomes';
 import type { NotificationsTables } from '@agentx/core/modules/notifications';
 import type { FinancialRailAdapter, PaymentBlock } from '@agentx/core/modules/providers';
@@ -355,7 +355,7 @@ export async function paymentInOrder(
       : ({ outcome: 'none' } as const);
   if (paid.outcome === 'tampered') return { outcome: 'unbelieved' };
   const remittanceHeld =
-    paid.outcome === 'marked' && !(await remittanceQueued(tx, { orgId, transactionId: read.transaction.id }));
+    paid.outcome === 'marked' && !(await remittanceReleased(tx, { orgId, transactionId: read.transaction.id }));
   const alerts = await contradictionsOf(tx, states, orgId, [read.transaction]);
   const caseRefs = await caseReferencesOf(tx, states, orgId, read.transaction.id);
   if (markFailed === 'tampered' || alerts.outcome === 'tampered' || caseRefs === 'tampered') {

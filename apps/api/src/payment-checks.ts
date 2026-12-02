@@ -76,6 +76,7 @@
 // decision 38.
 import {
   type AuditTables,
+  createAuditTrail,
   type SignedStates,
   type SignedStatesServices,
   withSignedStates,
@@ -91,7 +92,7 @@ import {
   moveDetails,
   NO_FACTS,
   queueRemittance,
-  remittanceQueued,
+  remittanceReleased,
   settlePayment,
 } from '@agentx/core/modules/outcomes';
 import {
@@ -739,7 +740,10 @@ export function createPaymentChecks({
         const byHand = locked.paidMark;
         if (byHand) toldOfSettled(found, state, 'paid_contradicted');
         else if (newly) toldOfSettled(found, state, 'contradicted');
-        if (byHand && state === 'SUCCEEDED') await queueRemittance(tx, outbox, { orgId, transactionId: listed.id });
+        if (byHand && state === 'SUCCEEDED') {
+          const trail = createAuditTrail({ keys, ids });
+          await queueRemittance(tx, { outbox, trail }, { orgId, transactionId: listed.id });
+        }
       };
 
       /** Whether the bank answers with another partner payment than the one this settled payment keeps (LP11). */
@@ -791,7 +795,7 @@ export function createPaymentChecks({
         to === 'SUCCEEDED' &&
         locked.paidMark &&
         clock.now().getTime() - locked.movedAt.getTime() > PAID_UNCONFIRMED_MS &&
-        !(await remittanceQueued(tx, { orgId, transactionId: listed.id }))
+        !(await remittanceReleased(tx, { orgId, transactionId: listed.id }))
       ) {
         alerts.push({ alert: 'paid_unconfirmed', details: {} });
       }

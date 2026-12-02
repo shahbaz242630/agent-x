@@ -22,9 +22,10 @@
 //
 // LP11: a payment two admins marked paid that the bank hasn't borne out (one of
 // PAID_MARK_DOUBTS raised) is an exception too, until its supplier's held email
-// is queued, which only the bank's own word that it is paid does.
+// is released (its sealed `payment.remittance_released`), which only the bank's
+// own word that it is paid does.
 import { assertTenant } from '@agentx/platform/db';
-import { sql, type Transaction } from 'kysely';
+import type { Transaction } from 'kysely';
 
 import {
   type AuditTables,
@@ -51,6 +52,7 @@ import {
   type TransactionStatus,
 } from '../../transactions/index.ts';
 import { money, type Money } from '../../../shared-kernel/index.ts';
+import { REMITTANCE_RELEASED, REMITTANCE_SUBJECT } from './payment-outcome.ts';
 import {
   CONTRADICTED_ALERT,
   CONTRADICTING,
@@ -184,8 +186,18 @@ const exceptionIds = (tx: PaymentsTransaction, orgId: string) => async (after: s
               .whereRef('e.subject_id', '=', 't.id')
               .where('e.action', 'in', PAID_MARK_DOUBTS),
           ),
-          // The bank agreed since: its supplier's email queued, the doubt answered (0062's one a payment).
-          sql<boolean>`not exists (select 1 from notifications.outbox o where o.org_id = t.org_id and o.kind = 'payment_remittance' and o.about_id = t.id)`,
+          // The bank agreed since: its supplier's held email released, as sealed (never the outbox row, swept later).
+          row.not(
+            row.exists(
+              row
+                .selectFrom('audit.events as r')
+                .select('r.seq')
+                .whereRef('r.org_id', '=', 't.org_id')
+                .where('r.subject_type', '=', REMITTANCE_SUBJECT)
+                .whereRef('r.subject_id', '=', 't.id')
+                .where('r.action', '=', REMITTANCE_RELEASED),
+            ),
+          ),
         ]),
       ]),
     );

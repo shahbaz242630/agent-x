@@ -99,7 +99,7 @@ import {
   reservationsFor,
 } from '@agentx/core/modules/limit-reservations';
 import { MANDATES } from '@agentx/core/modules/mandates';
-import { PAYMENT_ALERT_SUBJECT, paymentHoldsOf } from '@agentx/core/modules/outcomes';
+import { PAYMENT_ALERT_SUBJECT, paymentHoldsOf, REMITTANCE_SUBJECT } from '@agentx/core/modules/outcomes';
 import { DECISIONS } from '@agentx/core/modules/policies';
 import {
   bankReferenceOf,
@@ -135,7 +135,6 @@ import { LOG_EVENT, SEQ } from './audit-log.ts';
 import { answerRefusal, idempotentRequest } from './idempotent-writes.ts';
 import { aboutPayment, paymentInOrder, type PaymentReadTables } from './payment-reads.ts';
 import type { Refused } from './refused.ts';
-import { REMITTANCE_SUBJECT } from './remittances.ts';
 import { NOTHING, NOTHING_BODY_LIMIT, REASONS, reasonsOf } from './route-schemas.ts';
 import { requestInOrder, type RequestReadTables } from './spend-request-reads.ts';
 import { createUseCaseWork, type Member, UseCaseRefused } from './use-case-work.ts';

@@ -892,6 +892,38 @@ describe('LP11 review fix round (PR #837)', () => {
     expect(await exceptions(w)).not.toContain(transaction.id);
   });
 
+  it('stays released once the outbox has swept the email: not held, off the exception list, never queued again', async () => {
+    const { w, transaction } = await markedLost();
+    const { rail } = railAnswering(w, () => ({ kind: 'not_found' }));
+    const reads = createPaymentReads({ database: app, keys, ids, logger: testLogger() });
+    // Six and a half days past its last move as sealed, the bank silent: told, and on the exception list.
+    clock.advanceBy(4.5 * DAY_MS);
+    await createPaymentChecks({ ...services(w), rail }).run();
+    expect(await exceptions(w)).toContain(transaction.id);
+    // The bank agrees: the email released, as sealed.
+    await createPaymentChecks(services(w)).run();
+    expect(await notices(w, 'payment_remittance')).toBe(1);
+    // The outbox's sweep takes the sent email 30 days on (outbox.ts): its row gone.
+    const sweeper = await database.connect('owner');
+    try {
+      await sweeper.query("delete from notifications.outbox where kind = 'payment_remittance' and about_id = $1", [
+        transaction.id,
+      ]);
+    } finally {
+      await sweeper.end();
+    }
+
+    await createPaymentChecks(services(w)).run();
+
+    expect(await notices(w, 'payment_remittance')).toBe(0);
+    expect(await reads.show(w.org, transaction.id, CORRELATION)).toMatchObject({ remittanceHeld: false });
+    expect(await exceptions(w)).not.toContain(transaction.id);
+    const released = await withTenant(app, w.org, (tx) =>
+      tx.selectFrom('audit.events').select('id').where('action', '=', 'payment.remittance_released').execute(),
+    );
+    expect(released).toHaveLength(1);
+  });
+
   it('shows no held email once the bank agreed and the supplier was emailed', async () => {
     const { w, transaction } = await markedLost();
     const reads = createPaymentReads({ database: app, keys, ids, logger: testLogger() });

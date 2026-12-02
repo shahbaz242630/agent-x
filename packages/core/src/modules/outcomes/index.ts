@@ -17,7 +17,9 @@ export {
   NO_FACTS,
   type PaymentMoved,
   queueRemittance,
-  remittanceQueued,
+  REMITTANCE_RELEASED,
+  REMITTANCE_SUBJECT,
+  remittanceReleased,
   settlePayment,
 } from './infrastructure/payment-outcome.ts';
 export { BLOCKED_ACTION, blockedPaymentsOf } from './infrastructure/blocked-payments.ts';
