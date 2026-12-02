@@ -22,7 +22,7 @@ import { createStepUpChallenges, createSessions, ESTABLISHED_DAYS } from '@agent
 import { createOutbox } from '@agentx/core/modules/notifications';
 import { MARK_FAILED_AFTER_MS, markPaid } from '@agentx/core/modules/outcomes';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
-import { PAID_PROPOSALS, TRANSACTIONS } from '@agentx/core/modules/transactions';
+import { FAILURE_PROPOSALS, PAID_PROPOSALS, proposeMark, TRANSACTIONS } from '@agentx/core/modules/transactions';
 import { DAY_MS } from '@agentx/core/shared-kernel';
 import { createDatabase, type Database, withTenant } from '@agentx/platform/db';
 import {
@@ -585,6 +585,32 @@ describe('LP11 step-ups, refused, changing nothing', () => {
 });
 
 describe('LP11 guards no caller is left to alone', () => {
+  it('core’s proposeMark refuses a paid proposal with no partner reference, and a failure proposal with one', async () => {
+    const { w, transaction } = await loneMarkable(REJECTED_UNPROVEN);
+    const made = (table: typeof FAILURE_PROPOSALS | typeof PAID_PROPOSALS, partnerRef: string | null) =>
+      withSignedStates(app, w.org, quiet(), (tx, states) =>
+        proposeMark(
+          tx,
+          states,
+          table,
+          {
+            orgId: w.org,
+            id: ids.next(),
+            transactionId: transaction.id,
+            evidenceRef: EVIDENCE,
+            partnerRef,
+            proposedBy: w.admin.userId,
+            createdAt: clock.now(),
+          },
+          { actor: { type: 'user', id: w.admin.userId }, details: {} },
+        ),
+      );
+
+    await expect(made(PAID_PROPOSALS, null)).rejects.toThrow(RangeError);
+    await expect(made(FAILURE_PROPOSALS, 'spare-tx-1')).rejects.toThrow(RangeError);
+    expect(await proposalEventsOf(w)).toEqual([]);
+  });
+
   it('core’s markPaid throws for a partner reference other than the one the payment holds, changing nothing', async () => {
     const { w, request, transaction } = await loneMarkable(REJECTED_UNPROVEN);
     expect(transaction.paymentInstructionRef).toBe(await fakeRefOf(w, request.id));

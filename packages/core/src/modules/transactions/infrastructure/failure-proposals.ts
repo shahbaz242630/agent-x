@@ -149,8 +149,8 @@ export async function proposeMark(
     created_at: createdAt,
   };
   if (partnerRef === null) {
-    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- a new row, a plain insert, signed by record('new') just below
     await tx
+      // eslint-disable-next-line agentx/authority-tables-through-signed-state -- a new row, a plain insert, signed by record('new') just below
       .insertInto(FAILURE_PROPOSALS.table)
       .values({ org_id: orgId, id, ...fields })
       .execute();
@@ -249,6 +249,8 @@ export async function markedPaid(
     .executeTakeFirst();
   if (row === undefined) return false;
   const read = await proposalOf(tx, states, { orgId: key.orgId, id: row.id }, 'share', PAID_PROPOSALS);
+  // The sealed status as well as the row's: a second check kept on purpose, the seal making it redundant today
+  // (mutation pass, LP11), so the email never rests on a row alone.
   return read.outcome === 'found' && read.proposal.status === 'CONFIRMED';
 }
 

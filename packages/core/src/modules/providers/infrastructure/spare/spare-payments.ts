@@ -294,9 +294,8 @@ export function createSparePayments({ http, records, clock, mandateOf, inFlightM
     // A list Agent X can't read is no answer: asked again later.
     if (!Array.isArray(listed)) throw new RailUnavailable();
     const row = (listed as unknown[]).find((each) => isRecord(each) && each.id === partnerRef);
-    if (!isRecord(row) || (await records.instructionOfTransaction(partnerRef)) !== undefined) {
-      return { kind: 'ref_mismatch' };
-    }
+    // Not on the mandate. One another instruction holds is refused by the claim below, in one step (mutation, LP11).
+    if (!isRecord(row)) return { kind: 'ref_mismatch' };
     const like = namedLikeness(row, attempt);
     if (like === 'unapproved') return { kind: 'not_found' };
     if (like === 'not') return { kind: 'ref_mismatch' };
