@@ -57,6 +57,7 @@ import {
 } from './payment-marks.ts';
 import { createRailHealth } from './rail-health.ts';
 import { createSpendRequestDecisions, type SpendRequestDecisions } from './spend-request-decisions.ts';
+import { createSpendRequestEvidence } from './spend-request-evidence.ts';
 import { spendWorld } from './spend-world.helper.test.ts';
 
 const server = inject('postgres');
@@ -635,5 +636,26 @@ describe('LP11 guards no caller is left to alone', () => {
     expect(await transactionOf(w, request.id)).toMatchObject({ status: transaction.status });
     expect(lines('payment_check.ref_mismatch')).toEqual([]);
     expect(await alertsOf(w)).not.toContain('payment.ref_mismatch');
+  });
+});
+
+describe('LP11 a paid proposal in the request’s evidence (BR-16)', () => {
+  it('carries the open paid proposal, and its events beside the payment’s', async () => {
+    const { w, request, transaction, first } = await markable();
+    const proposal = proposalIdOf(await proposed(first, transaction.id, await fakeRefOf(w, request.id)));
+    const evidence = createSpendRequestEvidence({
+      database: app,
+      keys,
+      ids,
+      clock,
+      logger: testLogger(),
+      directory: undefined,
+    });
+
+    const read = await evidence.read(w.org, request.id, CORRELATION);
+
+    if (read.outcome !== 'read') throw new Error(`not read: ${JSON.stringify(read)}`);
+    expect(read.evidence.payment).toMatchObject({ reconciliation: { openProposalId: proposal } });
+    expect(read.evidence.events.map(({ action }) => action)).toContain('paid_proposal.made');
   });
 });
