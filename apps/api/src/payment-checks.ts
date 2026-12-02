@@ -695,6 +695,26 @@ export function createPaymentChecks({
         }
       };
 
+      /**
+       * What the bank's word on a payment settled already tells its admins, and its supplier. Two admins marked it paid
+       * (LP11): the word is weighed against the mark, not only as it changes, and the supplier's email held by the mark
+       * (partner S228) goes once the bank's own word says paid.
+       */
+      const heardOnSettled = async (found: PaymentExecution, state: PaymentState, newly: boolean): Promise<void> => {
+        const byHand = from === 'SUCCEEDED' && (await markedPaid(tx, states, key));
+        if (newly) toldOfSettled(found, state);
+        else if (byHand && contradicts(from, state)) {
+          // The word it kept from before the mark still says otherwise: its admins told once.
+          log.error('payment_check.contradicts', {
+            transactionId: listed.id,
+            status: from,
+            bank: found.providerStatus,
+          });
+          alerts.push({ alert: 'paid_contradicted', details: { status: from, bank: found.providerStatus } });
+        }
+        if (byHand && state === 'SUCCEEDED') await queueRemittance(tx, outbox, { orgId, transactionId: listed.id });
+      };
+
       /** Where the bank's word takes it. */
       const movedBy = async (): Promise<TransactionStatus> => {
         if (word.kind === 'not_found') return notFound();
@@ -712,20 +732,7 @@ export function createPaymentChecks({
         if (newly) newBankStatus = found.providerStatus;
         if (isSettled(from)) {
           await noteTransactionFacts(tx, states, key, facts, { actor: ACTOR, details: { via: 'bank_check' } });
-          // Two admins marked it paid (LP11): the bank's word is weighed against the mark, not only as it changes.
-          const byHand = from === 'SUCCEEDED' && (await markedPaid(tx, states, key));
-          if (newly) toldOfSettled(found, state);
-          else if (byHand && contradicts(from, state)) {
-            // The word it kept from before the mark still says otherwise: its admins told once.
-            log.error('payment_check.contradicts', {
-              transactionId: listed.id,
-              status: from,
-              bank: found.providerStatus,
-            });
-            alerts.push({ alert: 'paid_contradicted', details: { status: from, bank: found.providerStatus } });
-          }
-          // Its supplier's email was held (partner S228): the bank's own word that it is paid sends it, once.
-          if (byHand && state === 'SUCCEEDED') await queueRemittance(tx, outbox, { orgId, transactionId: listed.id });
+          await heardOnSettled(found, state, newly);
           return from;
         }
         if (newly) toldAsNew(found, state);
