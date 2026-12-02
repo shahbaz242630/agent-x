@@ -114,6 +114,7 @@ import {
   historyMissed,
   MOST_WALKED_WITHIN,
   readBelowWalk,
+  type ReadEvent,
   type SignedStates,
   type SignedStatesServices,
   withSignedStates,
@@ -156,6 +157,8 @@ import { consentPayeesOf, mayFund } from '@agentx/core/modules/funding-sources';
 import {
   AFTER_SUBMITTED,
   answerAbout,
+  BLOCKED_ACTION,
+  blockedPaymentsOf,
   factsOf,
   lockPayment,
   moveDetails,
@@ -275,14 +278,34 @@ const CONSENT_LOCK = 'handoff-consent';
 /** The lock a payee's block check reads under (5E3), taken after its consent's: Tx A's alone. */
 const PAYEE_LOCK = 'handoff-payee';
 
-/** The sealed alert a block leaves (payment-alerts.ts), which the hand-off reads. */
-const BLOCKED_ACTION = 'payment.blocked';
-
-/** How many of an organisation's newest blocks the hand-off reads: blocks are rare; past these, the bank still refuses. */
-const BLOCKS_READ = 500;
-
 /** The later of two times, either unset. */
 const later = (one: Date | undefined, other: Date): Date => (one === undefined || other > one ? other : one);
+
+/**
+ * What a payment's verified block alerts say of its payee and consent (blockedBy): the payee blocked for good, and from
+ * when the newest block that holds a day was sealed, for the payee and for the consent.
+ */
+function blocksNamed(
+  events: readonly ReadEvent[],
+  { consentId, beneficiaryRef }: { readonly consentId: string; readonly beneficiaryRef: string },
+): { readonly forGood: boolean; readonly payeeFrom?: Date; readonly payerFrom?: Date } {
+  let payeeFrom: Date | undefined;
+  let payerFrom: Date | undefined;
+  for (const { event, recordedAt } of events) {
+    const { block, payeeRef, consentRef } = event.details;
+    const toPayee = payeeRef === beneficiaryRef;
+    if (toPayee && block === 'payee_blocked') return { forGood: true };
+    if (toPayee && block === 'unknown_block') payeeFrom = later(payeeFrom, recordedAt);
+    if (consentRef === consentId && (block === 'payer_blocked' || block === 'unknown_block')) {
+      payerFrom = later(payerFrom, recordedAt);
+    }
+  }
+  return {
+    forGood: false,
+    ...(payeeFrom !== undefined && { payeeFrom }),
+    ...(payerFrom !== undefined && { payerFrom }),
+  };
+}
 
 /** The API, as the hand-off's actor in the signed events. */
 const ACTOR = { type: 'system', id: 'api' } as const;
@@ -782,8 +805,9 @@ export function createHandoff({
    *   from when Agent X sealed that block, then one may try; while one handed off since the block is under way the
    *   rest wait, so a still-blocked account is tried once a day, never by every request at once
    * - a compliance refusal is about its one payment: nothing waits on it.
-   * The newest BLOCKS_READ blocks are read, verified (one that can't be believed raises the alarm and throws: the request
-   * waits for its next run). The consent's and the payee's own locks first, in that order, Tx A's alone, before the
+   * The alerts naming this payee or consent are found by their details (blockedPaymentsOf, 0129's indexes), then
+   * believed only as historyOf verifies them, every one, with no cap (one that can't be believed raises the alarm and
+   * throws: the request waits for its next run). The consent's and the payee's own locks first, in that order, Tx A's alone, before the
    * payments' rows (10) and the head (12): two hand-offs on either read in turn, the second after the first commits.
    */
   const blockedBy = async (
@@ -793,24 +817,18 @@ export function createHandoff({
   ): Promise<Blocked | undefined> => {
     await holdTransactionLock(tx, CONSENT_LOCK, orgId, consentId);
     await holdTransactionLock(tx, PAYEE_LOCK, orgId, beneficiaryRef);
+    const candidates = await blockedPaymentsOf(tx, orgId, { payeeRef: beneficiaryRef, consentRef: consentId });
+    if (candidates.length === 0) return undefined;
+    // One alert a payment (told once): more than that is a log that can't be read as it should, and throws.
     const read = await states.historyOf(tx, orgId, {
       subjectTypes: [PAYMENT_ALERT_SUBJECT],
+      subjectIds: candidates,
       actions: [BLOCKED_ACTION],
-      limit: BLOCKS_READ,
-      newest: true,
+      limit: candidates.length,
     });
     if (read.outcome === 'tampered') throw new Error(`An organisation's block alerts can't be believed: ${orgId}`);
-    let payeeFrom: Date | undefined;
-    let payerFrom: Date | undefined;
-    for (const { event, recordedAt } of read.events) {
-      const { block, payeeRef, consentRef } = event.details;
-      const toPayee = payeeRef === beneficiaryRef;
-      if (toPayee && block === 'payee_blocked') return 'payee_blocked';
-      if (toPayee && block === 'unknown_block') payeeFrom = later(payeeFrom, recordedAt);
-      if (consentRef === consentId && (block === 'payer_blocked' || block === 'unknown_block')) {
-        payerFrom = later(payerFrom, recordedAt);
-      }
-    }
+    const { forGood, payeeFrom, payerFrom } = blocksNamed(read.events, { consentId, beneficiaryRef });
+    if (forGood) return 'payee_blocked';
     if (payeeFrom !== undefined && (await heldSince(tx, states, orgId, { beneficiaryRef }, payeeFrom))) {
       return 'payee_blocked';
     }

@@ -625,6 +625,22 @@ export function createPaymentChecks({
         return (await move('lose_track', NO_FACTS, 'bank_unmatched')) ?? from;
       };
 
+      /** What its admins are told of a word the bank first says of a payment settled already. */
+      const toldOfSettled = (found: PaymentExecution, state: PaymentState): void => {
+        if (contradicts(from, state)) {
+          log.error('payment_check.contradicts', {
+            transactionId: listed.id,
+            status: from,
+            bank: found.providerStatus,
+          });
+          alerts.push({ alert: 'contradicted', details: { status: from, bank: found.providerStatus } });
+        }
+        // A block found on one settled already (two admins' failed mark among them) is sealed all the same: the
+        // hand-off reads it to send nothing more to that payee or from that account (5E3, BR-13).
+        const block = rail.blockOf(found.rejectCode);
+        if (block !== null) alerts.push({ alert: 'blocked', details: blockDetails(block, locked.instruction) });
+      };
+
       /** What its admins are told of a word the bank first says of a payment not settled. */
       const toldAsNew = (found: PaymentExecution, state: PaymentState): void => {
         // Refused for a block, by the partner's own map (5E3, LP10).
@@ -653,14 +669,7 @@ export function createPaymentChecks({
         if (newly) newBankStatus = found.providerStatus;
         if (isSettled(from)) {
           await noteTransactionFacts(tx, states, key, facts, { actor: ACTOR, details: { via: 'bank_check' } });
-          if (newly && contradicts(from, state)) {
-            log.error('payment_check.contradicts', {
-              transactionId: listed.id,
-              status: from,
-              bank: found.providerStatus,
-            });
-            alerts.push({ alert: 'contradicted', details: { status: from, bank: found.providerStatus } });
-          }
+          if (newly) toldOfSettled(found, state);
           return from;
         }
         if (newly) toldAsNew(found, state);
