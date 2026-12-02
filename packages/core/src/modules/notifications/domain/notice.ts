@@ -157,6 +157,19 @@ const PAYMENT_ALERT_KINDS = [
  * it (0066, gate H10), `aboutId` the transaction.
  */
 const MARK_PROPOSAL_KINDS = ['payment_mark_proposed', 'payment_mark_withdrawn', 'payment_mark_ended'] as const;
+/**
+ * The kinds that tell every admin an admin proposed marking a payment paid, a
+ * second admin to confirm it, or withdrew that, or the bank's answer ended it,
+ * or two admins marked it paid, or the bank never agreed with that mark
+ * within its watch (0130, LP11), `aboutId` the transaction.
+ */
+const PAID_MARK_KINDS = [
+  'payment_paid_proposed',
+  'payment_paid_withdrawn',
+  'payment_paid_ended',
+  'payment_marked_paid',
+  'payment_paid_unconfirmed',
+] as const;
 
 /**
  * The kinds about a bank account, `aboutId` its funding source's ID (0126,
@@ -191,6 +204,7 @@ export const NOTICE_KINDS = [
   ...MARK_PROPOSAL_KINDS,
   SUPPORT_RESET_KIND,
   ...BANK_ACCOUNT_NOTICE_KINDS,
+  ...PAID_MARK_KINDS,
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -242,7 +256,8 @@ export const isAboutAPayment = (kind: NoticeKind): boolean =>
   kind === REMITTANCE_NO_EMAIL_KIND ||
   kind === MARKED_FAILED_KIND ||
   PAYMENT_ALERT_KINDS.some((each) => each === kind) ||
-  MARK_PROPOSAL_KINDS.some((each) => each === kind);
+  MARK_PROPOSAL_KINDS.some((each) => each === kind) ||
+  PAID_MARK_KINDS.some((each) => each === kind);
 
 /** Whether a kind is about a bank account, `aboutId` its funding source's ID (0126). */
 export const isAboutABankAccount = (kind: NoticeKind): boolean =>

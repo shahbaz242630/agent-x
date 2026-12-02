@@ -35,6 +35,14 @@
 //   (payee and amount) at a time on a consent for a rail like this (handoff.ts,
 //   `alike_in_flight`), so a match is normally clear; the rule above is the
 //   safety if it isn't.
+// - Named by a person (LP11): two admins marked a lost answer paid, naming
+//   Spare's transaction, and the bank check asks with it (`partnerRef`). With
+//   none claimed yet, the named one is claimed if it is on the attempt's
+//   mandate, no other instruction's, and its payee, day and amount are the
+//   attempt's, beyond doubt; one not yet approved is not yet known (asked
+//   again); any other is `ref_mismatch`. Claimed, it is no longer a
+//   look-alike's rival, so another lost answer alike can be matched. An
+//   instruction already holding another transaction is `ref_mismatch` too.
 import { randomUUID } from 'node:crypto';
 
 import type {
@@ -136,6 +144,19 @@ function likeness(row: Record<string, unknown>, attempt: SpareAttemptBody): 'exa
   const amount = minorOfNumber(row.approvedAmount);
   if (amount !== undefined && amount !== BigInt(attempt.amountMinor)) return 'other';
   return amount !== undefined && days.length === 1 ? 'exact' : 'maybe';
+}
+
+/**
+ * How a transaction a person named stands to an attempt (LP11): its payee, a day that is the attempt's and its amount
+ * all read and the attempt's (`is`); its payee and day with no amount yet (`unapproved`); or not this attempt's, or not
+ * one that can be told to be (`not`).
+ */
+function namedLikeness(row: Record<string, unknown>, attempt: SpareAttemptBody): 'is' | 'unapproved' | 'not' {
+  const creditor = isRecord(row.creditorAccount) && isText(row.creditorAccount.id) ? row.creditorAccount.id : undefined;
+  if (creditor !== attempt.creditorAccountId || !daysOf(row.executionDate).includes(attempt.executionDate))
+    return 'not';
+  if (row.isApproved === false || row.approvedAmount === 0) return 'unapproved';
+  return minorOfNumber(row.approvedAmount) === BigInt(attempt.amountMinor) ? 'is' : 'not';
 }
 
 /** Whether two attempts are on the same terms: one couldn't be told from the other at Spare. */
@@ -258,6 +279,39 @@ export function createSparePayments({ http, records, clock, mandateOf, inFlightM
   }
 
   /**
+   * The transaction two admins named for a lost answer (LP11), claimed if the top of this file's rule holds; or why
+   * not: `not_found` (not approved yet: asked again) or `ref_mismatch`.
+   */
+  async function namedOf(
+    organizationId: string,
+    instructionId: string,
+    attempt: SpareAttemptBody,
+    partnerRef: string,
+  ): Promise<SpareInstructionBody | Exclude<ExecutionLookup, { kind: 'found' }>> {
+    const listed = dataOf(
+      await http.call({ method: 'GET', path: `/mandate/${encodeURIComponent(attempt.mandateId)}/transactions` }),
+    );
+    // A list Agent X can't read is no answer: asked again later.
+    if (!Array.isArray(listed)) throw new RailUnavailable();
+    const row = (listed as unknown[]).find((each) => isRecord(each) && each.id === partnerRef);
+    // Not on the mandate. One another instruction holds is refused by the claim below, in one step (mutation, LP11).
+    if (!isRecord(row)) return { kind: 'ref_mismatch' };
+    const like = namedLikeness(row, attempt);
+    if (like === 'unapproved') return { kind: 'not_found' };
+    if (like === 'not') return { kind: 'ref_mismatch' };
+    const claimed = await records.claim(organizationId, instructionId, {
+      transactionId: partnerRef,
+      paymentRequestId: attempt.paymentRequestId,
+      amountMinor: attempt.amountMinor,
+      currency: attempt.currency,
+      submittedAt: attempt.startedAt,
+    });
+    // Another instruction's since the read, or this one holding another by now: not the one named.
+    if (claimed.kind === 'taken' || claimed.instruction.transactionId !== partnerRef) return { kind: 'ref_mismatch' };
+    return claimed.instruction;
+  }
+
+  /**
    * How an instruction already sent answers, never sent twice from here (ADR-007 §10): as it was taken, or refused as
    * it was; or, its answer lost, unknown (which only a lookup finds, slice 5D). Undefined for one never sent.
    */
@@ -335,16 +389,21 @@ export function createSparePayments({ http, records, clock, mandateOf, inFlightM
       };
     },
 
-    async lookup({ organizationId, instructionId }: PartnerExecutionRef): Promise<ExecutionLookup> {
+    async lookup({ organizationId, instructionId, partnerRef }: PartnerExecutionRef): Promise<ExecutionLookup> {
       let held: SpareInstructionBody | undefined = await records.get('instruction', organizationId, instructionId);
       if (held === undefined) {
         // Nothing sent to be found: no attempt, or one Spare refused before making anything.
         const attempt = await records.get('attempt', organizationId, instructionId);
         if (attempt?.refusedCode !== null) return { kind: 'not_found' };
-        const matched = await matchOf(organizationId, instructionId, attempt);
+        const matched =
+          partnerRef === undefined
+            ? await matchOf(organizationId, instructionId, attempt)
+            : await namedOf(organizationId, instructionId, attempt, partnerRef);
         if ('kind' in matched) return matched;
         held = matched;
       }
+      // LP11: the admins named another transaction than the one this instruction holds.
+      if (partnerRef !== undefined && held.transactionId !== partnerRef) return { kind: 'ref_mismatch' };
       return { kind: 'found', execution: executionOf(organizationId, instructionId, held, await readingOf(held)) };
     },
   };

@@ -18,7 +18,11 @@
 //   §4).
 // - `getExecution`: the payment by our instruction ID (the rail's lookup by
 //   key), or `not_found`. A "not found" never proves non-acceptance (ADR-007
-//   §11): the caller keeps the payment UNKNOWN.
+//   §11): the caller keeps the payment UNKNOWN. Asked with the partner's own
+//   ID for the payment that two admins marked it paid by (LP11), the adapter
+//   reads that one: claimed for the instruction where the partner can't tell
+//   by key (Spare), so a look-alike is no longer in doubt; `ref_mismatch`
+//   where the partner's payment named isn't this one.
 //
 // The partner's own status is kept as it said it (`providerStatus`, PRD §6.2),
 // and its adapter maps it to the rail-neutral `state` with its own status map
@@ -97,6 +101,11 @@ export type SubmissionResult =
 export interface PartnerExecutionRef {
   readonly organizationId: string;
   readonly instructionId: string;
+  /**
+   * The partner's own ID for the payment, as the payment keeps it once two admins marked it paid by that one (LP11):
+   * the lookup reads it as the payment's, or answers `ref_mismatch`. Left out, the lookup is by our key alone.
+   */
+  readonly partnerRef?: string | undefined;
 }
 
 /**
@@ -106,11 +115,15 @@ export interface PartnerExecutionRef {
  *   its answer, and more than one payment it holds could be this one (equal
  *   amount, payee and day). Never guessed: the caller keeps it UNKNOWN for a
  *   person, as `candidates` says how many could be it.
+ * - `ref_mismatch` (LP11): asked with `partnerRef`, the partner's payment
+ *   named isn't this one (another payee, day or amount; another of ours; or
+ *   not the one the partner holds for it): the admins' mark isn't borne out.
  */
 export type ExecutionLookup =
   | { readonly kind: 'found'; readonly execution: PaymentExecution }
   | { readonly kind: 'not_found' }
-  | { readonly kind: 'ambiguous'; readonly candidates: number };
+  | { readonly kind: 'ambiguous'; readonly candidates: number }
+  | { readonly kind: 'ref_mismatch' };
 
 /**
  * The rail-neutral state of a partner's answer (rail map §4): its adapter's,

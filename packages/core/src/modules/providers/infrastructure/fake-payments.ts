@@ -189,11 +189,12 @@ export function createFakePayments({ clock }: { readonly clock: Clock }): FakePa
       };
     },
 
-    async lookup(held, { organizationId, instructionId }) {
+    async lookup(held, { organizationId, instructionId, partnerRef }) {
       const newest = (await madeUnder(held, instructionId)).at(-1);
-      return newest === undefined
-        ? { kind: 'not_found' }
-        : { kind: 'found', execution: executionOf(organizationId, instructionId, newest) };
+      if (newest === undefined) return { kind: 'not_found' };
+      // LP11: a payment the admins named by another of the rail's references isn't the one it holds under our key.
+      if (partnerRef !== undefined && partnerRef !== newest.alias) return { kind: 'ref_mismatch' };
+      return { kind: 'found', execution: executionOf(organizationId, instructionId, newest) };
     },
   };
 }

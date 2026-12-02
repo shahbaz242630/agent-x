@@ -5,7 +5,12 @@
 // one unresolved past a day (`still_unknown`); or says it can't find one
 // handed to it, past UNKNOWN_AFTER_MS (`bank_lost`, 0071, partner S170); or
 // more than one payment at the bank could be it, its answer lost on a partner
-// with no idempotency key (`unmatched`, 0127, Phase 5 slice 5D). Each is kept
+// with no idempotency key (`unmatched`, 0127, Phase 5 slice 5D); or the
+// partner's payment two admins marked it paid by isn't this one at the bank
+// (`ref_mismatch`, LP11: emailed as the bank going back on the payment), or
+// its word from before two admins marked it paid still says otherwise
+// (`paid_contradicted`, LP11, emailed alike), or the bank never agreed
+// with that mark as its watch nears its end (`paid_unconfirmed`, LP11). Each is kept
 // in the organisation's audit log and every admin is emailed (0065, 0071,
 // 0127), in the caller's transaction: the one that read the bank's word, so
 // the alert commits with it. About the payment's transaction by a subject of
@@ -23,7 +28,15 @@ export type PaymentAlertTables = AuditTables & NotificationsTables;
 
 /** What the bank left unclear about the payment (its admins follow it up with their bank, decision 38). */
 export type PaymentAlert =
-  'contradicted' | 'rejected_unproven' | 'still_unknown' | 'bank_lost' | 'unmatched' | 'blocked';
+  | 'contradicted'
+  | 'rejected_unproven'
+  | 'still_unknown'
+  | 'bank_lost'
+  | 'unmatched'
+  | 'blocked'
+  | 'ref_mismatch'
+  | 'paid_contradicted'
+  | 'paid_unconfirmed';
 
 /** The email each alert sends its admins. */
 const KIND_OF = {
@@ -33,10 +46,21 @@ const KIND_OF = {
   bank_lost: 'payment_bank_lost',
   unmatched: 'payment_unmatched',
   blocked: 'payment_blocked',
+  ref_mismatch: 'payment_contradicted',
+  paid_contradicted: 'payment_contradicted',
+  paid_unconfirmed: 'payment_paid_unconfirmed',
 } as const satisfies Record<PaymentAlert, NoticeKind>;
 
 /** The alerts a check raises again each time it runs: told once a payment, by the audit entry they leave. */
-const ONCE_A_PAYMENT: ReadonlySet<PaymentAlert> = new Set(['still_unknown', 'bank_lost', 'unmatched', 'blocked']);
+const ONCE_A_PAYMENT: ReadonlySet<PaymentAlert> = new Set([
+  'still_unknown',
+  'bank_lost',
+  'unmatched',
+  'blocked',
+  'ref_mismatch',
+  'paid_contradicted',
+  'paid_unconfirmed',
+]);
 
 /**
  * A block's facts as its sealed alert keeps them (5E3, LP10): the block, and the payee and consent the payment was

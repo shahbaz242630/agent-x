@@ -75,5 +75,6 @@
   "suppliers.supplier_versions",
   "suppliers.suppliers",
   "transactions.failure_proposals",
+  "transactions.paid_proposals",
   "transactions.transactions"
 ]

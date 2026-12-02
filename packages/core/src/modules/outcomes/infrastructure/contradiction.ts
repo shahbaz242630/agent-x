@@ -13,6 +13,13 @@ export const PAYMENT_ALERT_SUBJECT = 'payment_alert';
 /** The alert the bank check raises as the bank first contradicts a settled payment (payment-alerts.ts). */
 export const CONTRADICTED_ALERT = 'payment.contradicted';
 
+/**
+ * The alerts the bank check raises on a payment two admins marked paid that the bank hasn't borne out (LP11): its word
+ * says otherwise, the partner payment named isn't this one, or it never agreed within the watch. Each puts the payment
+ * on the exception list until its supplier's held email is queued, which only the bank's own word that it is paid does.
+ */
+export const PAID_MARK_DOUBTS = ['payment.paid_contradicted', 'payment.ref_mismatch', 'payment.paid_unconfirmed'];
+
 /** Whether a settled payment's bank state contradicts it: paid and then not, or failed and then paid (rail map §4). */
 export const contradicts = (status: TransactionStatus, state: PaymentState): boolean =>
   status === 'SUCCEEDED' || status === 'REVERSED'

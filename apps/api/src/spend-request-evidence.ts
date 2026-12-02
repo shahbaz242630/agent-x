@@ -99,7 +99,7 @@ import {
   reservationsFor,
 } from '@agentx/core/modules/limit-reservations';
 import { MANDATES } from '@agentx/core/modules/mandates';
-import { PAYMENT_ALERT_SUBJECT, paymentHoldsOf } from '@agentx/core/modules/outcomes';
+import { PAYMENT_ALERT_SUBJECT, paymentHoldsOf, REMITTANCE_SUBJECT } from '@agentx/core/modules/outcomes';
 import { DECISIONS } from '@agentx/core/modules/policies';
 import {
   bankReferenceOf,
@@ -111,7 +111,14 @@ import {
   SPEND_REQUESTS,
 } from '@agentx/core/modules/spend-requests';
 import { SUPPLIERS, VERIFIER_RECORDED, versionOf } from '@agentx/core/modules/suppliers';
-import { FAILURE_PROPOSALS, paymentsOfRequests, TRANSACTION, TRANSACTIONS } from '@agentx/core/modules/transactions';
+import {
+  FAILURE_PROPOSALS,
+  PAID_PROPOSALS,
+  paymentsOfRequests,
+  proposalTableOf,
+  TRANSACTION,
+  TRANSACTIONS,
+} from '@agentx/core/modules/transactions';
 import { type Clock, type IdGenerator, isReasonCode, type ReasonCode } from '@agentx/core/shared-kernel';
 import type { Database, DatabaseTransaction, IdempotentRequest } from '@agentx/platform/db';
 import { isUnwritten } from '@agentx/platform/db';
@@ -128,7 +135,6 @@ import { LOG_EVENT, SEQ } from './audit-log.ts';
 import { answerRefusal, idempotentRequest } from './idempotent-writes.ts';
 import { aboutPayment, paymentInOrder, type PaymentReadTables } from './payment-reads.ts';
 import type { Refused } from './refused.ts';
-import { REMITTANCE_SUBJECT } from './remittances.ts';
 import { NOTHING, NOTHING_BODY_LIMIT, REASONS, reasonsOf } from './route-schemas.ts';
 import { requestInOrder, type RequestReadTables } from './spend-request-reads.ts';
 import { createUseCaseWork, type Member, UseCaseRefused } from './use-case-work.ts';
@@ -251,6 +257,8 @@ interface PaymentObjects {
   readonly instructionId: string;
   readonly transactionId: string;
   readonly proposalIds: readonly string[];
+  /** Its proposals to mark it paid (LP11, 0130). */
+  readonly paidProposalIds: readonly string[];
 }
 
 /**
@@ -280,7 +288,18 @@ async function paymentObjectsOf(tx: EvidenceTx, orgId: string, requestId: string
     .where('org_id', '=', orgId)
     .where('transaction_id', '=', row.transactionId)
     .execute();
-  return { ...row, proposalIds: proposals.map(({ id }) => id) };
+  const paidProposals = await tx
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- the same, its proposals to mark it paid (LP11)
+    .selectFrom(PAID_PROPOSALS.table)
+    .select('id')
+    .where('org_id', '=', orgId)
+    .where('transaction_id', '=', row.transactionId)
+    .execute();
+  return {
+    ...row,
+    proposalIds: proposals.map(({ id }) => id),
+    paidProposalIds: paidProposals.map(({ id }) => id),
+  };
 }
 
 /** The funding source, the supplier's details it was decided under, and its payment, in ADR-006's order (5, 6, 10). */
@@ -319,6 +338,7 @@ const objectsOfPayment = (payment: NonNullable<PaymentRead>): PaymentObjects => 
   instructionId: payment.instruction.id,
   transactionId: payment.shown.payment.transaction.id,
   proposalIds: payment.proposalIds,
+  paidProposalIds: payment.paidProposalIds,
 });
 
 /**
@@ -349,7 +369,10 @@ function rowsReadOf(request: RequestPart, { source, sourceEventId, payment }: Fu
   const proposal = payment.markFailed?.openProposal;
   const proposalEventId = payment.markFailed?.openProposalEventId;
   if (proposal && proposalEventId) {
-    rows.push({ subject: { type: FAILURE_PROPOSALS.subject, id: proposal.id }, eventId: proposalEventId });
+    rows.push({
+      subject: { type: proposalTableOf(proposal.marks).subject, id: proposal.id },
+      eventId: proposalEventId,
+    });
   }
   return rows;
 }
@@ -361,7 +384,7 @@ function subjectsOf(requestId: string, payment: PaymentObjects | undefined): rea
     { type: EVIDENCE_SUBJECT, id: requestId },
   ];
   if (payment === undefined) return own;
-  const { instructionId, transactionId, proposalIds } = payment;
+  const { instructionId, transactionId, proposalIds, paidProposalIds } = payment;
   return [
     ...own,
     { type: INSTRUCTIONS.subject, id: instructionId },
@@ -369,6 +392,7 @@ function subjectsOf(requestId: string, payment: PaymentObjects | undefined): rea
     { type: PAYMENT_ALERT_SUBJECT, id: transactionId },
     { type: REMITTANCE_SUBJECT, id: transactionId },
     ...proposalIds.map((id) => ({ type: FAILURE_PROPOSALS.subject, id })),
+    ...paidProposalIds.map((id) => ({ type: PAID_PROPOSALS.subject, id })),
   ];
 }
 

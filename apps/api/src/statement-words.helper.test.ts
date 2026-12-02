@@ -36,6 +36,8 @@ export const CONFIRMS: readonly (readonly [path: string, named: readonly Named[]
   ['/v1/suppliers/{id}/payee-registrations/pass-through', [['statementVersion', 'payee']]],
   ['/v1/payments/{id}/failure-proposal/confirm', [['statementVersion', 'mark_failed']]],
   ['/v1/payments/{id}/failure-proposal/approve/confirm', [['statementVersion', 'mark_failed']]],
+  ['/v1/payments/{id}/paid-proposal/confirm', [['statementVersion', 'mark_paid']]],
+  ['/v1/payments/{id}/paid-proposal/approve/confirm', [['statementVersion', 'mark_paid']]],
   ['/v1/spend-requests/{id}/approve/confirm', [['statementVersion', 'recheck', ['recheck', true]]]],
   [
     '/v1/policies/organization/change/confirm',

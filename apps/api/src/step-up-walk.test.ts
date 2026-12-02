@@ -166,6 +166,29 @@ const WALK: Readonly<Record<string, Walked>> = {
       'SEC-HA-02 a withdrawal confirmed before signing in again, or with an app code: STEP_UP_FAILED, still open; the same step-up, signed in again with a passkey, withdraws it',
     ],
   },
+  'payments.paid-proposal': {
+    confirmed: {
+      body: { evidenceRef: 'BANK-PAID-12345', partnerRef: 'spare-tx-1', confirmed: 'counts_as_spent' },
+    },
+    proof: [
+      `${API}mark-paid.db.test.ts`,
+      'SEC-HA-02 LP11 a step-up asked for another payment, reference or partner reference: STEP_UP_FAILED',
+    ],
+  },
+  'payments.paid-proposal.approve': {
+    confirmed: { body: { confirmed: 'counts_as_spent' } },
+    proof: [
+      `${API}mark-paid.db.test.ts`,
+      'SEC-HA-02 LP11 a step-up signed in with an app code: STEP_UP_FAILED, to propose and to confirm',
+    ],
+  },
+  'payments.paid-proposal.withdraw': {
+    confirmed: NOTHING,
+    proof: [
+      `${API}mark-paid.db.test.ts`,
+      'SEC-HA-02 LP11 a withdrawal confirmed with an app code: STEP_UP_FAILED, still open',
+    ],
+  },
   'agents.register': {
     confirmed: { body: { name: 'Buyer', scopes: ['requests:read'] } },
     proof: [
@@ -422,6 +445,7 @@ const USE_CASES: Partial<ServerOptions> = {
   spendRequestApprovals: STAND_IN,
   spendRequestRejects: STAND_IN,
   paymentMarks: STAND_IN,
+  paidMarks: STAND_IN,
   agentRegistrations: STAND_IN,
   agentChanges: STAND_IN,
   agentKeyChanges: STAND_IN,
