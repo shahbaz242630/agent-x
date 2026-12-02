@@ -41,7 +41,8 @@ savePrefix: ''
 # (pnpm/pnpm#13805). SEC-SC-01 checks the lockfile stays one document.
 pmOnFail: ignore
 
-# GHSA-g3hv-75wg-m249 (a denial of service in dev tools only, eslint's path:
+# GHSA-g3hv-75wg-m249, then S227 the quadratic-pattern advisory (11.0.0-11.0.6;
+# dev tools only, eslint's path:
 # nothing in production uses it): eslint's own range stops at 10.
 overrides:
-  minimatch: 11.0.3
+  minimatch: 11.0.7

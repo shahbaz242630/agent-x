@@ -112,7 +112,7 @@ describe('SEC-SC-01 pnpm supply-chain settings are enforced', () => {
   });
 
   it('overrides only the version each was reviewed for: an override can swap any package in the tree', () => {
-    expect(workspaceFile.overrides).toEqual({ minimatch: '11.0.3' });
+    expect(workspaceFile.overrides).toEqual({ minimatch: '11.0.7' });
   });
 
   it('waits at least 3 days before installing a new release, and fails rather than guess', () => {
