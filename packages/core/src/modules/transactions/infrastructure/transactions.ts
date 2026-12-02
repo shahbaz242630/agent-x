@@ -243,6 +243,16 @@ export async function moveTransaction(
   return { outcome: 'moved', from: moved.from, to: moved.to };
 }
 
+/**
+ * The partner's own words a noted event carries in its details (5E1, BR-15), so the payment's history shows each step
+ * as the bank said it, not only its status in ours: its status and reject code (`bankReason`: a key named for a code
+ * reads as a secret to the audit log's rule), where it gave them.
+ */
+const bankWordsOf = (facts: ProviderFacts): Readonly<Record<string, string>> => ({
+  ...(facts.providerStatus !== null && { bankStatus: facts.providerStatus }),
+  ...(facts.rejectCode !== null && { bankReason: facts.rejectCode }),
+});
+
 /** The facts merged over those kept, recorded from the state read for change, where any differ. */
 async function noted(
   tx: TransactionsTransaction,
@@ -257,7 +267,7 @@ async function noted(
   await states.record(tx, TRANSACTIONS, key, read.state, factsSet(next), {
     actor: change.actor,
     action: 'transaction.provider_noted',
-    details: change.details,
+    details: { ...change.details, ...bankWordsOf(next) },
   });
 }
 

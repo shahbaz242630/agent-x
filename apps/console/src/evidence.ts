@@ -118,6 +118,8 @@ export interface Evidence {
       readonly contradicted: boolean;
       readonly markableFrom: string | null;
       readonly openProposalId: string | null;
+      /** The payment partner's case references for a refund or dispute, oldest first (5E2). */
+      readonly caseRefs: readonly string[];
     };
   } | null;
   readonly events: readonly LogEvent[];

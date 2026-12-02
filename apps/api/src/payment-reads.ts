@@ -49,6 +49,7 @@ import {
 } from '@agentx/core/modules/outcomes';
 import type { FinancialRailAdapter, PaymentBlock } from '@agentx/core/modules/providers';
 import { SUPPLIER_VERSIONS, type SuppliersTables, versionOf, versionsNamed } from '@agentx/core/modules/suppliers';
+import { caseReferencesOf } from './payment-case-references.ts';
 import {
   FAILURE_PROPOSALS,
   type FailureProposalRecord,
@@ -116,6 +117,12 @@ interface TimelineEntry {
   readonly via: string | null;
   /** The evidence it rests on (the bank's reference an admin gave, the bank's status), where the event names it. */
   readonly evidenceRef: string | null;
+  /** The bank's own word for the payment at this step, as it gave it (5E1, BR-15), where the event names it. */
+  readonly bankStatus: string | null;
+  /** The bank's reject code at this step, as it gave it, where the event names it. */
+  readonly rejectCode: string | null;
+  /** The payment partner's case reference an admin added (5E2, LP9), where the event names it. */
+  readonly caseRef: string | null;
 }
 
 /** Where marking an UNKNOWN payment failed stands (gate H10): from when it may be proposed, and the proposal open. */
@@ -132,6 +139,8 @@ export type PaymentFound =
       readonly shown: PaymentShown;
       /** Null for a payment that isn't UNKNOWN: only an UNKNOWN one is marked failed. */
       readonly markFailed: MarkFailedShown | null;
+      /** The payment partner's case references for a refund or dispute, oldest first (5E2, LP9). */
+      readonly caseRefs: readonly string[];
       /** Its newest events, oldest first. */
       readonly timeline: readonly TimelineEntry[];
       /** Whether older events were left out past TIMELINE_MOST. */
@@ -190,6 +199,9 @@ function timelineOf(
     by: { type: event.event.actor.type, id: event.event.actor.id },
     via: textOf(event, 'via'),
     evidenceRef: textOf(event, 'evidenceRef'),
+    bankStatus: textOf(event, 'bankStatus'),
+    rejectCode: textOf(event, 'bankReason'),
+    caseRef: textOf(event, 'caseRef'),
   }));
 }
 
@@ -266,6 +278,8 @@ interface PaymentRead {
   readonly transactionEventId: string;
   /** Its proposals' IDs as their rows name it, not yet believed: their events must name this payment (aboutPayment). */
   readonly proposalIds: readonly string[];
+  /** The payment partner's case references an admin added, oldest first (5E2, LP9). */
+  readonly caseRefs: readonly string[];
 }
 
 /**
@@ -299,7 +313,10 @@ export async function paymentInOrder(
   }
   const markFailed = await markFailedOf(tx, states, orgId, read.transaction);
   const alerts = await contradictionsOf(tx, states, orgId, [read.transaction]);
-  if (markFailed === 'tampered' || alerts.outcome === 'tampered') return { outcome: 'unbelieved' };
+  const caseRefs = await caseReferencesOf(tx, states, orgId, read.transaction.id);
+  if (markFailed === 'tampered' || alerts.outcome === 'tampered' || caseRefs === 'tampered') {
+    return { outcome: 'unbelieved' };
+  }
   const payment = paymentOf(read.transaction, read.state.recordedAt, instruction.instruction, alerts.alerted);
   return {
     outcome: 'found',
@@ -308,6 +325,7 @@ export async function paymentInOrder(
     markFailed,
     transactionEventId: read.state.eventId,
     proposalIds: named.proposalIds,
+    caseRefs,
   };
 }
 
@@ -395,6 +413,7 @@ export function createPaymentReads({
           outcome: 'found' as const,
           shown: withBlock(read.shown),
           markFailed: read.markFailed,
+          caseRefs: read.caseRefs,
           timeline: timelineOf(history.events, ids),
           earlier: history.earlier,
         };

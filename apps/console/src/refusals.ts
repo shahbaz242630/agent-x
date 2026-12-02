@@ -17,6 +17,7 @@ export function refusalText(
     | 'request.refused'
     | 'brakes.refused'
     | 'payments.refused'
+    | 'payments.caseRefused'
     | 'agents.refused'
     | 'logs.refused'
     | 'evidence.refused'

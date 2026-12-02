@@ -794,8 +794,22 @@ describe('one payment in full (Phase 6 C1)', () => {
       ['payment.rejected_unproven', null],
     ]);
     expect(found.timeline.at(-2)).toMatchObject({ by: BANK_CHECK, via: 'bank_check', evidenceRef: null });
+    // Each step the bank's facts were noted at carries its own words (5E1, BR-15): the last its rejection.
+    const noted = found.timeline.filter(({ what }) => what === 'transaction.provider_noted');
+    expect(noted.at(-1)).toMatchObject({ bankStatus: 'Rejected' });
+    expect(noted.every(({ bankStatus }) => typeof bankStatus === 'string')).toBe(true);
     for (const entry of found.timeline) {
-      expect(Object.keys(entry).sort()).toEqual(['at', 'by', 'evidenceRef', 'status', 'via', 'what']);
+      expect(Object.keys(entry).sort()).toEqual([
+        'at',
+        'bankStatus',
+        'by',
+        'caseRef',
+        'evidenceRef',
+        'rejectCode',
+        'status',
+        'via',
+        'what',
+      ]);
     }
   });
 
@@ -811,7 +825,15 @@ describe('one payment in full (Phase 6 C1)', () => {
           details,
         });
       // About this payment's transaction, with a status and facts that aren't of their kind.
-      await note('transaction', paid.id, { statusTo: 'SIDEWAYS', via: 7, evidenceRef: 9, note: 'kept-out' });
+      await note('transaction', paid.id, {
+        statusTo: 'SIDEWAYS',
+        via: 7,
+        evidenceRef: 9,
+        bankStatus: 8,
+        bankReason: 6,
+        caseRef: 5,
+        note: 'kept-out',
+      });
       // Its instruction's ID under the transaction's and the alerts' types, and its own ID under the instruction's.
       await note('transaction', paid.instructionId, {});
       await note('payment_alert', paid.instructionId, {});
@@ -829,6 +851,9 @@ describe('one payment in full (Phase 6 C1)', () => {
         by: OPERATOR,
         via: null,
         evidenceRef: null,
+        caseRef: null,
+        bankStatus: null,
+        rejectCode: null,
       },
     ]);
     expect(JSON.stringify(found.timeline)).not.toContain('kept-out');

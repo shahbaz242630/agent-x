@@ -67,6 +67,7 @@ const LISTED_ANSWER = {
   partnerReference: 'fake-pi-0001',
   bankStatus: 'Rejected',
   rejectCode: 'AANI.FF01',
+  block: null,
   createdAt: '2026-10-14T09:00:00.000Z',
   changedAt: '2026-10-14T09:31:00.000Z',
   contradicted: true,
@@ -235,6 +236,16 @@ describe('GET /v1/payments/exceptions: what to follow up with the bank (Phase 6 
     expect(asked).toEqual([[ORG, { after: null, limit: 10 }, 'exceptions', expect.any(String)]]);
   });
 
+  it('says what the bank refused one for, by the partner’s reading of its code (5E3, LP10)', async () => {
+    const { app } = await withReads(
+      { listed: { outcome: 'listed', payments: [{ ...SHOWN, block: 'payee_blocked' }], next: null, unchecked: [] } },
+      'viewer',
+    );
+    const reply = await app.inject(get('/v1/payments/exceptions?limit=10'));
+
+    expect(reply.json()).toMatchObject({ payments: [{ id: PAYMENT_ID, block: 'payee_blocked' }] });
+  });
+
   it('refuses a page past the most, or a group, before the use case runs; answers a list refused', async () => {
     const { app, asked } = await withReads({
       listed: { outcome: 'refused', status: 503, code: 'INTEGRITY_FAILED' },
@@ -265,6 +276,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
             openProposal: PROPOSAL,
             openProposalEventId: '0199a0f0-0000-7000-8000-0000000c1e01',
           },
+          caseRefs: ['SPARE-DSP/2026-0042'],
           timeline: [
             {
               at: new Date('2026-10-14T09:00:00.000Z'),
@@ -273,6 +285,9 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
               by: { type: 'system', id: 'api' },
               via: null,
               evidenceRef: null,
+              caseRef: null,
+              bankStatus: null,
+              rejectCode: null,
             },
             {
               at: new Date('2026-10-14T10:00:00.000Z'),
@@ -281,6 +296,9 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
               by: { type: 'system', id: 'api' },
               via: 'bank_check',
               evidenceRef: null,
+              caseRef: null,
+              bankStatus: null,
+              rejectCode: null,
             },
           ],
           earlier: true,
@@ -306,6 +324,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
           proposedAt: '2026-10-15T09:00:00.000Z',
         },
       },
+      caseRefs: ['SPARE-DSP/2026-0042'],
       timeline: [
         {
           at: '2026-10-14T09:00:00.000Z',
@@ -314,6 +333,9 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
           by: { type: 'system', id: 'api' },
           via: null,
           evidenceRef: null,
+          caseRef: null,
+          bankStatus: null,
+          rejectCode: null,
         },
         {
           at: '2026-10-14T10:00:00.000Z',
@@ -322,6 +344,9 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
           by: { type: 'system', id: 'api' },
           via: 'bank_check',
           evidenceRef: null,
+          caseRef: null,
+          bankStatus: null,
+          rejectCode: null,
         },
       ],
       earlier: true,
@@ -339,6 +364,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
           openProposal: null,
           openProposalEventId: null,
         },
+        caseRefs: [],
         timeline: [],
         earlier: false,
       },
@@ -350,7 +376,7 @@ describe('GET /v1/payments/{id}: one in full (Phase 6 C1)', () => {
     });
 
     const paid = await withReads({
-      found: { outcome: 'found', shown: SHOWN, markFailed: null, timeline: [], earlier: false },
+      found: { outcome: 'found', shown: SHOWN, markFailed: null, caseRefs: [], timeline: [], earlier: false },
     });
     expect((await paid.app.inject(get(`/v1/payments/${PAYMENT_ID}`))).json()).toMatchObject({
       status: 'SUCCEEDED',
