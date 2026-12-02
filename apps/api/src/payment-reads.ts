@@ -113,6 +113,10 @@ interface TimelineEntry {
   readonly via: string | null;
   /** The evidence it rests on (the bank's reference an admin gave, the bank's status), where the event names it. */
   readonly evidenceRef: string | null;
+  /** The bank's own word for the payment at this step, as it gave it (5E1, BR-15), where the event names it. */
+  readonly bankStatus: string | null;
+  /** The bank's reject code at this step, as it gave it, where the event names it. */
+  readonly rejectCode: string | null;
 }
 
 /** Where marking an UNKNOWN payment failed stands (gate H10): from when it may be proposed, and the proposal open. */
@@ -187,6 +191,8 @@ function timelineOf(
     by: { type: event.event.actor.type, id: event.event.actor.id },
     via: textOf(event, 'via'),
     evidenceRef: textOf(event, 'evidenceRef'),
+    bankStatus: textOf(event, 'bankStatus'),
+    rejectCode: textOf(event, 'bankReason'),
   }));
 }
 

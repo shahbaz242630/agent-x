@@ -7881,6 +7881,18 @@
                     "string",
                     "null"
                   ]
+                },
+                "bankStatus": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "rejectCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -7889,7 +7901,9 @@
                 "status",
                 "by",
                 "via",
-                "evidenceRef"
+                "evidenceRef",
+                "bankStatus",
+                "rejectCode"
               ],
               "additionalProperties": false
             }

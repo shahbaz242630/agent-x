@@ -240,6 +240,14 @@ const TIMELINE_ENTRY = z
       .describe(
         'The evidence it rests on, where the event names it: the bank’s reference an admin gave, or the bank’s status.',
       ),
+    bankStatus: z
+      .string()
+      .nullable()
+      .describe('The bank’s own word for the payment at this step, as it gave it (`Pending`, `Rejected`); else null.'),
+    rejectCode: z
+      .string()
+      .nullable()
+      .describe('The bank’s reject code at this step, as it gave it (`AANI.AC04`); else null.'),
   })
   .describe('One event of the payment’s history.');
 
