@@ -16,19 +16,17 @@ export {
 export {
   consentInFlight,
   moveTransaction,
-  MOST_SINCE_PAID,
-  paymentsSincePaid,
   noteTransactionFacts,
   openTransaction,
   type PaymentCheck,
   paymentsOfRequests,
   type ProviderFacts,
-  type SincePaid,
   TRANSACTIONS,
   transactionDueAfter,
   transactionDueNow,
   transactionFrom,
   transactionOf,
   type TransactionRecord,
+  underWaySince,
 } from './infrastructure/transactions.ts';
 export type { PaymentsTables, TransactionsTables } from './infrastructure/tables.ts';

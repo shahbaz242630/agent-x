@@ -124,7 +124,6 @@ import { handoffPauseOf, type PlatformControlsTables } from '@agentx/core/module
 import {
   type ApprovedPaymentIntent,
   type FinancialRailAdapter,
-  type PaymentBlock,
   type PaymentExecution,
   payeeCovered,
   paymentStateOf,
@@ -143,10 +142,8 @@ import {
 import { versionOf } from '@agentx/core/modules/suppliers';
 import {
   consentInFlight,
-  isSettled,
   moveTransaction,
-  paymentsSincePaid,
-  type SincePaid,
+  underWaySince,
   openTransaction,
   TRANSACTIONS,
   transactionDueAfter,
@@ -163,6 +160,7 @@ import {
   lockPayment,
   moveDetails,
   NO_FACTS,
+  PAYMENT_ALERT_SUBJECT,
   settlePayment,
 } from '@agentx/core/modules/outcomes';
 import type { Notice, NotificationsTables, Outbox } from '@agentx/core/modules/notifications';
@@ -175,7 +173,7 @@ import type { Logger } from '@agentx/platform/observability';
 import { finishedWithinStop } from './background.ts';
 import { createFairLanes, createGate, type Gate, isOrganisationWide, type LaneStep } from './fair-lanes.ts';
 import { createHandoffWitnessGate, type HandoffWitnessGate, type Walked, walkedOf } from './handoff-witness-gate.ts';
-import { alertAdmins } from './payment-alerts.ts';
+import { alertAdmins, blockDetails } from './payment-alerts.ts';
 import type { RailEntry, RailHealth, RailHold } from './rail-health.ts';
 import { type AuthorityRead, authorityOf, type VoidTables } from './request-voids.ts';
 
@@ -276,6 +274,15 @@ const CONSENT_LOCK = 'handoff-consent';
 
 /** The lock a payee's block check reads under (5E3), taken after its consent's: Tx A's alone. */
 const PAYEE_LOCK = 'handoff-payee';
+
+/** The sealed alert a block leaves (payment-alerts.ts), which the hand-off reads. */
+const BLOCKED_ACTION = 'payment.blocked';
+
+/** How many of an organisation's newest blocks the hand-off reads: blocks are rare; past these, the bank still refuses. */
+const BLOCKS_READ = 500;
+
+/** The later of two times, either unset. */
+const later = (one: Date | undefined, other: Date): Date => (one === undefined || other > one ? other : one);
 
 /** The API, as the hand-off's actor in the signed events. */
 const ACTOR = { type: 'system', id: 'api' } as const;
@@ -768,17 +775,16 @@ export function createHandoff({
 
   /**
    * Whether the partner blocked this payment's payee or account (5E3, LP10, BR-13: a blocked customer or payee is never
-   * handed off), read from the organisation's payments to the payee, and on the consent, since the newest one there
-   * paid (paymentsSincePaid), each refusal by the partner's own map (`blockOf`):
-   * - the supplier's account blocked: waits until a payment to it is paid (none can be until its details change: a new
-   *   payee reference starts with no refusals)
-   * - the business's own account, or a block whose side the bank didn't say (on either): waits BLOCK_HOLD_MS from when
-   *   Agent X recorded that refusal, then one may try; while that one is under way the rest wait, so a still-blocked
-   *   account is tried once a day, never by every request at once
+   * handed off), read from the organisation's sealed block alerts (`payment.blocked`, which name the payee and consent
+   * a refused payment was handed off with; the partner's own map said the block), never inferred from payments' states:
+   * - the supplier's account blocked: waits for good, until its details change (a new payee reference has no block)
+   * - the business's own account, or a block whose side the bank didn't say (on payee or consent): waits BLOCK_HOLD_MS
+   *   from when Agent X sealed that block, then one may try; while one handed off since the block is under way the
+   *   rest wait, so a still-blocked account is tried once a day, never by every request at once
    * - a compliance refusal is about its one payment: nothing waits on it.
-   * A payment still at the bank, or a newer refusal for another reason, never hides a block. The consent's and the
-   * payee's own locks first, in that order, Tx A's alone, before the payments' rows (10) and the head (12): two
-   * hand-offs on either read in turn, the second after the first commits. Past MOST_SINCE_PAID it holds, never guesses.
+   * The newest BLOCKS_READ blocks are read, verified (one that can't be believed raises the alarm and throws: the request
+   * waits for its next run). The consent's and the payee's own locks first, in that order, Tx A's alone, before the
+   * payments' rows (10) and the head (12): two hand-offs on either read in turn, the second after the first commits.
    */
   const blockedBy = async (
     tx: HandoffTx,
@@ -787,33 +793,42 @@ export function createHandoff({
   ): Promise<Blocked | undefined> => {
     await holdTransactionLock(tx, CONSENT_LOCK, orgId, consentId);
     await holdTransactionLock(tx, PAYEE_LOCK, orgId, beneficiaryRef);
-    const toPayee = await paymentsSincePaid(tx, states, orgId, { beneficiaryRef });
-    if (blockedAmong(toPayee, ['payee_blocked'], ['unknown_block'])) return 'payee_blocked';
-    const onConsent = await paymentsSincePaid(tx, states, orgId, { consentId });
-    if (blockedAmong(onConsent, [], ['payer_blocked', 'unknown_block'])) return 'payer_blocked';
+    const read = await states.historyOf(tx, orgId, {
+      subjectTypes: [PAYMENT_ALERT_SUBJECT],
+      actions: [BLOCKED_ACTION],
+      limit: BLOCKS_READ,
+      newest: true,
+    });
+    if (read.outcome === 'tampered') throw new Error(`An organisation's block alerts can't be believed: ${orgId}`);
+    let payeeFrom: Date | undefined;
+    let payerFrom: Date | undefined;
+    for (const { event, recordedAt } of read.events) {
+      const { block, payeeRef, consentRef } = event.details;
+      const toPayee = payeeRef === beneficiaryRef;
+      if (toPayee && block === 'payee_blocked') return 'payee_blocked';
+      if (toPayee && block === 'unknown_block') payeeFrom = later(payeeFrom, recordedAt);
+      if (consentRef === consentId && (block === 'payer_blocked' || block === 'unknown_block')) {
+        payerFrom = later(payerFrom, recordedAt);
+      }
+    }
+    if (payeeFrom !== undefined && (await heldSince(tx, states, orgId, { beneficiaryRef }, payeeFrom))) {
+      return 'payee_blocked';
+    }
+    if (payerFrom !== undefined && (await heldSince(tx, states, orgId, { consentId }, payerFrom))) {
+      return 'payer_blocked';
+    }
     return undefined;
   };
 
-  /** Whether these payments since the last paid say a block stands: one for good, or one for a day (blockedBy). */
-  const blockedAmong = (
-    payments: readonly SincePaid[] | 'too_many',
-    forGood: readonly PaymentBlock[],
-    forADay: readonly PaymentBlock[],
-  ): boolean => {
-    if (payments === 'too_many') return true;
-    let heldFrom: Date | undefined;
-    for (const { status, rejectCode, recordedAt } of payments) {
-      const block = status === 'FAILED' || status === 'UNKNOWN' ? rail.blockOf(rejectCode) : null;
-      if (block !== null && forGood.includes(block)) return true;
-      if (block !== null && forADay.includes(block) && (heldFrom === undefined || recordedAt > heldFrom)) {
-        heldFrom = recordedAt;
-      }
-    }
-    if (heldFrom === undefined) return false;
-    if (clock.now().getTime() - heldFrom.getTime() < BLOCK_HOLD_MS) return true;
-    // Past the day: one tries, and the rest wait while it is under way (a lost answer's UNKNOWN among them).
-    return payments.some(({ status, rejectCode }) => !isSettled(status) && rejectCode === null);
-  };
+  /** Whether a block sealed at `from` still holds: within its day, or after it while the one trying is under way. */
+  const heldSince = async (
+    tx: HandoffTx,
+    states: SignedStates,
+    orgId: string,
+    to: { readonly beneficiaryRef: string } | { readonly consentId: string },
+    from: Date,
+  ): Promise<boolean> =>
+    clock.now().getTime() - from.getTime() < BLOCK_HOLD_MS || underWaySince(tx, states, orgId, to, from);
 
   /** Tx A's checks and moves for one request, in the lock order above. */
   const judgedA = async (tx: HandoffTx, states: SignedStates, orgId: string, id: string, log: Logger): Promise<TxA> => {
@@ -972,7 +987,11 @@ export function createHandoff({
         const noBankWord = from === 'UNKNOWN' && locked.transaction.providerStatus === null;
         if (from === 'SUBMISSION_PENDING' || noBankWord) {
           const recorded = await settled(await move('fail', { ...NO_FACTS, rejectCode: answer.code }, 'refused'));
-          await toldOfBlock(tx, { orgId, transactionId, rejectCode: answer.code }, recorded);
+          await toldOfBlock(
+            tx,
+            { orgId, transactionId, rejectCode: answer.code, instruction: locked.instruction },
+            recorded,
+          );
           return recorded;
         }
         log.error('handoff.refused_late', { transactionId, status: from });
@@ -1008,7 +1027,11 @@ export function createHandoff({
         );
       }
       // Rejected in the answer itself for a block (a partner may): told here, as the bank check never sees it new.
-      await toldOfBlock(tx, { orgId, transactionId, rejectCode: answer.execution.rejectCode }, recorded);
+      await toldOfBlock(
+        tx,
+        { orgId, transactionId, rejectCode: answer.execution.rejectCode, instruction: locked.instruction },
+        recorded,
+      );
       return recorded;
     });
 
@@ -1018,13 +1041,27 @@ export function createHandoff({
    */
   const toldOfBlock = async (
     tx: HandoffTx,
-    { orgId, transactionId, rejectCode }: { orgId: string; transactionId: string; rejectCode: string | null },
+    {
+      orgId,
+      transactionId,
+      rejectCode,
+      instruction,
+    }: {
+      orgId: string;
+      transactionId: string;
+      rejectCode: string | null;
+      instruction: { readonly beneficiaryRef: string; readonly accountConsentId: string };
+    },
     recorded: 'recorded' | 'late',
   ): Promise<void> => {
     const block = rail.blockOf(rejectCode);
     // Only one recorded: a refusal that came late moved nothing, and is no block of this payment's to tell.
     if (block === null || recorded === 'late') return;
-    await alertAdmins(tx, { keys, ids, outbox }, { orgId, transactionId, alert: 'blocked', details: { block } });
+    await alertAdmins(
+      tx,
+      { keys, ids, outbox },
+      { orgId, transactionId, alert: 'blocked', details: blockDetails(block, instruction) },
+    );
   };
 
   /** The transaction and its holdings locked (`lockPayment`), its status as read: the sweep's, which only marks one UNKNOWN, so no month total is locked. */

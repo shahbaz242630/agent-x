@@ -1,10 +1,8 @@
--- Phase 5 slice 5E3 (LP10, BR-13): a payment the partner blocked is never
--- handed off again. Before a hand-off, Tx A reads the newest payment the
--- organisation made to the same payee, and on the same consent, to see
--- whether the bank refused it for a block (the partner's own map of its
--- reject code); and 5D's guard reads the payments in flight on a consent.
--- Both find their rows by these, newest first, never a scan of an
--- organisation's every instruction.
+-- Phase 5 slice 5E3 (LP10, BR-13): after a block's day, one payment tries
+-- while the rest wait; the hand-off finds whether one handed off since the
+-- block, to the same payee or on the same consent, is still under way. And
+-- 5D's guard reads the payments in flight on a consent. Both find their rows
+-- by these, newest first, never a scan of an organisation's every instruction.
 --
 -- Indexes alone: no row, right or check changes, and the image before this
 -- migration reads and writes on.

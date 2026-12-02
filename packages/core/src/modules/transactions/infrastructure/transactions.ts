@@ -409,78 +409,45 @@ export async function consentInFlight(
   return true;
 }
 
-/** How many payments since the last one paid a block read takes: past it, the read says so and the caller holds. */
-export const MOST_SINCE_PAID = 50;
-
-/** One of the organisation's payments since its last one paid, as its signed state holds it. */
-export interface SincePaid {
-  readonly status: TransactionStatus;
-  readonly rejectCode: string | null;
-  /** When its newest signed event was sealed (Postgres's clock): for a refusal, when Agent X recorded it, never the bank's time. */
-  readonly recordedAt: Date;
-  /** When it was handed off. */
-  readonly createdAt: Date;
-}
-
 /**
- * The organisation's payments to this payee, or on this consent, handed off after the newest one there paid (all, if
- * none paid), oldest first, each read through its signed state (Phase 5 slice 5E3, LP10, BR-13): what the hand-off's
- * block check reads, so a payment still at the bank, or a newer refusal for another reason, never hides a block (only a
- * payment paid since says it is over). `too_many` past MOST_SINCE_PAID: the caller holds rather than guess. Found by
- * 0129's indexes. One changed past the app raises its alarm and throws (the hand-off leaves the request for its next run).
+ * Whether one of the organisation's payments to this payee, or on this consent, handed off after `since`, is still
+ * under way (SUBMISSION_PENDING, SUBMITTED, PROCESSING, or UNKNOWN with no reject code: a lost answer) (Phase 5 slice
+ * 5E3): the one that tries after a block's day, while the rest wait. One found is under way whatever its signed state
+ * says, held to it for the alarm alone, as consentInFlight's. Found by 0129's indexes and 0063's `transactions_under_way`.
  */
-export async function paymentsSincePaid(
+export async function underWaySince(
   tx: Transaction<PaymentsTables & AuditTables>,
   states: SignedStates,
   orgId: string,
   to: { readonly beneficiaryRef: string } | { readonly consentId: string },
-): Promise<readonly SincePaid[] | 'too_many'> {
+  since: Date,
+): Promise<boolean> {
   const [column, value] =
     'beneficiaryRef' in to
       ? (['i.beneficiary_ref', to.beneficiaryRef] as const)
       : (['i.account_consent_id', to.consentId] as const);
-  const paid = await tx
-    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- a time alone, to start from; each row since is read through its signed state
-    .selectFrom(`${INSTRUCTIONS.table} as i`)
-    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- the same: its status to choose it
-    .innerJoin(`${TRANSACTIONS.table} as t`, (join) =>
-      join.onRef('t.org_id', '=', 'i.org_id').onRef('t.instruction_id', '=', 'i.id'),
-    )
-    .select('i.created_at')
-    .where('i.org_id', '=', orgId)
-    .where(column, '=', value)
-    .where('t.status', '=', 'SUCCEEDED')
-    .orderBy('i.created_at', 'desc')
-    .limit(1)
-    .executeTakeFirst();
-  const since = await tx
-    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- their IDs alone, each then read through its signed state
-    .selectFrom(`${INSTRUCTIONS.table} as i`)
-    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- the same: the ID alone
-    .innerJoin(`${TRANSACTIONS.table} as t`, (join) =>
-      join.onRef('t.org_id', '=', 'i.org_id').onRef('t.instruction_id', '=', 'i.id'),
+  const found = await tx
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- its ID alone, then read through its signed state
+    .selectFrom(`${TRANSACTIONS.table} as t`)
+    // eslint-disable-next-line agentx/authority-tables-through-signed-state -- the same: its payee or consent alone to choose it
+    .innerJoin(`${INSTRUCTIONS.table} as i`, (join) =>
+      join.onRef('i.org_id', '=', 't.org_id').onRef('i.id', '=', 't.instruction_id'),
     )
     .select('t.id')
-    .where('i.org_id', '=', orgId)
+    .where('t.org_id', '=', orgId)
     .where(column, '=', value)
-    .$if(paid !== undefined, (query) => query.where('i.created_at', '>', paid?.created_at ?? new Date(0)))
-    .orderBy('i.created_at', 'asc')
-    .orderBy('i.id', 'asc')
-    .limit(MOST_SINCE_PAID + 1)
-    .execute();
-  if (since.length > MOST_SINCE_PAID) return 'too_many';
-  const checks = await states.verifiedStates(
-    tx,
-    TRANSACTIONS,
-    orgId,
-    since.map(({ id }) => id),
-  );
-  return since.map(({ id }) => {
-    const check = checks.get(id.toLowerCase());
-    if (check?.outcome !== 'verified') throw new Error(`A payment's signed state can't be believed: ${id}`);
-    const { status, rejectCode, createdAt } = transactionFrom(id, check.fields);
-    return { status, rejectCode, recordedAt: check.recordedAt, createdAt };
-  });
+    .where('i.created_at', '>', since)
+    .where((row) =>
+      row.or([
+        row('t.status', 'in', ['SUBMISSION_PENDING', 'SUBMITTED', 'PROCESSING']),
+        row.and([row('t.status', '=', 'UNKNOWN'), row('t.reject_code', 'is', null)]),
+      ]),
+    )
+    .limit(1)
+    .executeTakeFirst();
+  if (found === undefined) return false;
+  await states.verifiedStates(tx, TRANSACTIONS, orgId, [found.id]);
+  return true;
 }
 
 /**

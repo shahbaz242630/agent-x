@@ -508,7 +508,14 @@ describe('what the bank’s word can’t prove (ADR-007 §11; SEC-PTR-09)', () =
     });
     const told = await alertsOf(w, id);
     expect(told.kept.filter(({ action }) => action === 'payment.blocked')).toEqual([
-      { action: 'payment.blocked', details: { block: 'regulatory_block' } },
+      {
+        action: 'payment.blocked',
+        details: {
+          block: 'regulatory_block',
+          payeeRef: expect.any(String) as unknown,
+          consentRef: expect.any(String) as unknown,
+        },
+      },
     ]);
     expect(told.emailed.filter((kind) => kind === 'payment_blocked')).toEqual(['payment_blocked']);
   });

@@ -31,7 +31,7 @@ import { MANDATE_VERSIONS } from '@agentx/core/modules/mandates';
 import { createOutbox } from '@agentx/core/modules/notifications';
 import { addTradeLicence, ORGANIZATIONS } from '@agentx/core/modules/organizations';
 import { changeHandoffPause, createPlatformChain } from '@agentx/core/modules/platform-controls';
-import { type FakeRail, type PaymentExecution, RailUnavailable } from '@agentx/core/modules/providers';
+import { type FakeRail, type PaymentExecution, RailUnavailable, uaeBlockOf } from '@agentx/core/modules/providers';
 import {
   APPROVAL_HORIZON_MS,
   approveRequest,
@@ -107,6 +107,7 @@ import { heartbeatChecks } from './health.ts';
 import { createHoldingsCheck } from './holdings-check.ts';
 import { createMandateRegistry, type MandateRegistry } from './mandate-registry.ts';
 import { AED, keys, OPERATOR, type World } from './mandate-world.helper.test.ts';
+import { alertAdmins, blockDetails } from './payment-alerts.ts';
 import { createRailHealth } from './rail-health.ts';
 import { createRemittances } from './remittances.ts';
 import { authorityOf, createRequestVoids } from './request-voids.ts';
@@ -525,18 +526,30 @@ describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-0
     expect(submitted()).toBe(2);
   });
 
-  /** The bank's later word on a payment whose answer was lost: rejected with this code, kept beside its UNKNOWN. */
+  /**
+   * The bank's later word on a payment whose answer was lost, as the bank check records it: rejected with this code,
+   * kept beside its UNKNOWN, and its block sealed for its admins (payment-checks.ts).
+   */
   const rejectedLater = async (w: World, requestId: string, rejectCode: string) => {
     const id = await transactionIdOf(w, requestId);
-    await withSignedStates(app, w.org, quiet(), (tx, states) =>
-      noteTransactionFacts(
+    const payment = await paymentOf(w, requestId);
+    if (!('transaction' in payment) || typeof payment.instruction === 'string') throw new Error('no payment');
+    const block = uaeBlockOf(rejectCode);
+    await withSignedStates(app, w.org, quiet(), async (tx, states) => {
+      await noteTransactionFacts(
         tx,
         states,
         { orgId: w.org, id },
         { providerStatus: 'Rejected', paymentInstructionRef: null, rejectCode, providerChangedAt: null },
         { actor: { type: 'system', id: 'api' }, details: { via: 'test' } },
-      ),
-    );
+      );
+      if (block === null) return;
+      await alertAdmins(
+        tx,
+        { keys, ids, outbox: createOutbox({ ids, clock, keys }) },
+        { orgId: w.org, transactionId: id, alert: 'blocked', details: blockDetails(block, payment.instruction) },
+      );
+    });
   };
 
   /** A rail whose first hand-off's answer is lost (UNKNOWN), its second refused with this code if any, the rest the fake's. */
@@ -577,6 +590,26 @@ describe('the way not clear: the request waits, then goes once (SEC-AV-01, ADR-0
     expect(await statusOf(w, third.id)).toBe('APPROVED');
     expect(submitted()).toBe(2);
     expect(lines('handoff.waiting')).toEqual([expect.objectContaining({ requestId: third.id, why: 'payee_blocked' })]);
+  });
+
+  it('never counts a lost answer from before the block as the one trying: the day over, one goes (5E3, BR-13)', async () => {
+    const { w, acting } = await ready();
+    const { rail, submitted } = lostThen(w, 'Consent.AccountTemporarilyBlocked');
+    const job = handoffOf(w, rail);
+    const lost = await ask(acting, w, { amount: SMALL() });
+    await job.run();
+    await ask(acting, w, { amount: SMALL(7n) });
+    await job.run();
+    expect(await paymentOf(w, lost.id)).toMatchObject({ transaction: { status: 'UNKNOWN', rejectCode: null } });
+    const third = await ask(acting, w, { amount: SMALL(9n) });
+    await job.run();
+    expect(await statusOf(w, third.id)).toBe('APPROVED');
+
+    clock.advanceBy(PAST_THE_HOLD);
+    await job.run();
+
+    expect(await statusOf(w, third.id)).toBe('HANDED_OFF');
+    expect(submitted()).toBe(3);
   });
 
   it('lets one try once the day is over, the rest waiting while it is under way (5E3, BR-13)', async () => {
@@ -2462,7 +2495,16 @@ describe('the answer believed only about this payment, never undoing the bank’
     });
     expect(await holdingsOf(w, blocked.id)).toEqual(HOLDS_AFTER.FAILED);
     expect(await alertsOf(w, await transactionIdOf(w, blocked.id))).toEqual({
-      kept: [{ action: 'payment.blocked', details: { block: 'payee_blocked' } }],
+      kept: [
+        {
+          action: 'payment.blocked',
+          details: {
+            block: 'payee_blocked',
+            payeeRef: expect.any(String) as unknown,
+            consentRef: expect.any(String) as unknown,
+          },
+        },
+      ],
       emailed: ['payment_blocked'],
     });
   });

@@ -121,7 +121,7 @@ import {
   UNKNOWN_AFTER_MS,
   withinTime,
 } from './handoff.ts';
-import { alertAdmins, type PaymentAlert } from './payment-alerts.ts';
+import { alertAdmins, blockDetails, type PaymentAlert } from './payment-alerts.ts';
 import type { RailHealth } from './rail-health.ts';
 import type { VoidTables } from './request-voids.ts';
 
@@ -629,7 +629,7 @@ export function createPaymentChecks({
       const toldAsNew = (found: PaymentExecution, state: PaymentState): void => {
         // Refused for a block, by the partner's own map (5E3, LP10).
         const block = rail.blockOf(found.rejectCode);
-        if (block !== null) alerts.push({ alert: 'blocked', details: { block } });
+        if (block !== null) alerts.push({ alert: 'blocked', details: blockDetails(block, locked.instruction) });
         // Rejected with no proof the money stayed: reconciliation's (rail map §4).
         if (state === 'UNKNOWN') {
           log.error('payment_check.rejected_unproven', { transactionId: listed.id });

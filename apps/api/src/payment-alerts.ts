@@ -38,6 +38,17 @@ const KIND_OF = {
 /** The alerts a check raises again each time it runs: told once a payment, by the audit entry they leave. */
 const ONCE_A_PAYMENT: ReadonlySet<PaymentAlert> = new Set(['still_unknown', 'bank_lost', 'unmatched', 'blocked']);
 
+/**
+ * A block's facts as its sealed alert keeps them (5E3, LP10): the block, and the payee and consent the payment was
+ * handed off with, by the partner's opaque references (keys named so the audit rule reads them as references, which
+ * grant nothing alone). The hand-off reads these sealed events to send nothing more to a payee, or from an account,
+ * the bank blocked (handoff.ts, blockedBy).
+ */
+export const blockDetails = (
+  block: string,
+  { beneficiaryRef, accountConsentId }: { readonly beneficiaryRef: string; readonly accountConsentId: string },
+): Record<string, string> => ({ block, payeeRef: beneficiaryRef, consentRef: accountConsentId });
+
 /** The alert's own subject: the payment's transaction, never its signed state. The exception list reads it (payment-reads.ts). */
 const SUBJECT_TYPE = PAYMENT_ALERT_SUBJECT;
 
