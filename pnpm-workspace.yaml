@@ -45,4 +45,4 @@ pmOnFail: ignore
 # dev tools only, eslint's path:
 # nothing in production uses it): eslint's own range stops at 10.
 overrides:
-  minimatch: 11.0.8
+  minimatch: 11.0.10

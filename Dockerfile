@@ -12,7 +12,7 @@
 # dependencies of the apps are installed; test helpers and test files never
 # ship (.dockerignore).
 
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS dependencies
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS dependencies
 
 # Corepack must not read a .corepack.env file, which could turn off its
 # signature checks or point it at another registry (the same rule as CI).
@@ -38,7 +38,7 @@ RUN npm install --global --ignore-scripts --no-audit --no-fund /tmp/corepack.tgz
 # The console (Phase 6 6A1): built here from its sources and the lockfile, its
 # build tools (Vite) installed in this stage alone. Only the built files, the
 # page and its hashed assets, reach the image (console-files.ts serves them).
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS console
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS console
 
 ENV COREPACK_ENV_FILE=0
 WORKDIR /app
@@ -59,7 +59,7 @@ RUN pnpm --filter "@agentx/console" run build
 # this repository; the build takes it only with the SHA-256 of DB-IP's own
 # file. The monthly refresh (.github/workflows/places-refresh.yml) checks each
 # new month's file and opens a PR moving this pin (tooling/places/pin.ts).
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS places
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS places
 
 ADD --checksum=sha256:9d04994aff5295a26485012de9ef78510b62d2855f23b770f6934235afc12ae4 \
   https://github.com/shahbaz242630/agent-x/releases/download/geoip-dbip-city-lite-2026-12/dbip-city-lite-2026-12.mmdb.gz \
@@ -67,7 +67,7 @@ ADD --checksum=sha256:9d04994aff5295a26485012de9ef78510b62d2855f23b770f6934235af
 # Read-only to all: a download is root's alone (0600), and the API runs as node.
 RUN gzip --decompress /places/dbip-city-lite.mmdb.gz && chmod 0444 /places/dbip-city-lite.mmdb
 
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
 
 ARG AGENTX_RELEASE=local
 LABEL org.opencontainers.image.source="https://github.com/shahbaz242630/agent-x" \

@@ -201,7 +201,7 @@ services:
   # delivered: the internal network reaches nothing outside. The pinned Node
   # image, as its unprivileged user, reading only its script and its key.
   mail:
-    image: node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
+    image: node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
     command: ['node', '/sink/mail-sink.ts']
     user: '1000:1000'
     read_only: true
@@ -227,7 +227,7 @@ services:
   # 1000). A named volume starts out owned by root; a distroless image can't
   # chown. Needs no network and nothing but the right to change an owner.
   zitadel-volume:
-    image: node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
+    image: node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
     command: ['chown', '1000:1000', '/pat-automation']
     volumes:
       - zitadel-automation:/pat-automation
@@ -239,7 +239,7 @@ services:
 
   # Zitadel's schemas in its own database, as its owner (ADR-003; Zitadel v4).
   zitadel-init:
-    image: ghcr.io/zitadel/zitadel:v4.20.5@sha256:cb21fe73badfe44972bb24a66cf0ebce6a8dc63ab8ed24567af6b731bd8bbf45
+    image: ghcr.io/zitadel/zitadel:v4.20.8@sha256:0e7230f53b34ae65a846ab77eddf7c9ec804715de44076f133a09933b7b2659d
     command: ['init', 'zitadel']
     environment:
       <<: *zitadel-database
@@ -259,7 +259,7 @@ services:
   # `login-client` with a key prepare generated: Zitadel holds only the public
   # half, and no token is ever written to disk or shared between containers.
   zitadel:
-    image: ghcr.io/zitadel/zitadel:v4.20.5@sha256:cb21fe73badfe44972bb24a66cf0ebce6a8dc63ab8ed24567af6b731bd8bbf45
+    image: ghcr.io/zitadel/zitadel:v4.20.8@sha256:0e7230f53b34ae65a846ab77eddf7c9ec804715de44076f133a09933b7b2659d
     command: ['start-from-setup', '--masterkeyFromEnv', '--tlsMode', 'disabled']
     environment:
       <<: *zitadel-database
@@ -341,7 +341,7 @@ services:
   # system user `login-client` with its private key, for Zitadel's own address
   # (AUDIENCE). The image runs as its own unprivileged user.
   login:
-    image: ghcr.io/zitadel/zitadel-login:v4.20.5@sha256:bbab3b26a44093c1a9636a6b89c3ab31c2f6eb2f2cafc681c6f676e74e96845c
+    image: ghcr.io/zitadel/zitadel-login:v4.20.8@sha256:6989aaa09a30fb17e453e5b6fa011661308728eebe02562202f57ba0f008d7c2
     environment:
       ZITADEL_API_URL: http://zitadel:8080
       NEXT_PUBLIC_BASE_PATH: /ui/v2/login
@@ -381,7 +381,7 @@ services:
   # network that reaches anything. nginx starts as root, hands its cache to
   # its worker user and drops to it: the three rights that takes, no more.
   edge:
-    image: nginx:1.31.8-alpine-slim@sha256:4c734d33ee731135dc9f2349914a34551c920f4451fca8bb05bf5880eb9079e8
+    image: nginx:1.31.10-alpine-slim@sha256:c293b28729906d97fa5302fce3bd79bd27a3ea9a5d9604e21c6ff0ebf14549fc
     volumes:
       - ./edge/nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
