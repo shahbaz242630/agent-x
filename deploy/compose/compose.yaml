@@ -339,9 +339,10 @@ services:
   # /ui/v2/login through the edge. It reads Zitadel through the internal
   # network, presenting the Host the browser uses, and signs each call as the
   # system user `login-client` with its private key, for Zitadel's own address
-  # (AUDIENCE). The image runs as its own unprivileged user.
+  # (AUDIENCE). The image runs as its own unprivileged user: our build of
+  # Zitadel's (deploy/login, Alpine's updates, no package managers), as staging.
   login:
-    image: ghcr.io/zitadel/zitadel-login:v4.20.8@sha256:6989aaa09a30fb17e453e5b6fa011661308728eebe02562202f57ba0f008d7c2
+    image: ghcr.io/shahbaz242630/agent-x-login:v4.20.8-f532662f68d2c224fdc1293305845856218ce31b@sha256:f0dac89fffe4edea6021640d6a5a6f4ef1d9ee0ce7102e6eb173afe4e7e21708
     environment:
       ZITADEL_API_URL: http://zitadel:8080
       NEXT_PUBLIC_BASE_PATH: /ui/v2/login

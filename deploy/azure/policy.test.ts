@@ -6684,7 +6684,8 @@ describe('SEC-OPS-09 each rule can fail', () => {
           }),
         ),
       ).toContain(refuses('jobs-by-hand', 'job-agentx-stg-migrate'));
-      // Zitadel's login pages' image left out of those allowed.
+      // Zitadel's own login image left out of those allowed: refused once a Zitadel upgrade moves the pin back to it,
+      // which the checks also make.
       expect(
         policyProblemsOf(
           changed(DEFINITION('images'), (definition) => {
@@ -6695,7 +6696,7 @@ describe('SEC-OPS-09 each rule can fail', () => {
           }),
         ),
       ).toEqual([refuses('images', 'ca-agentx-stg-login')]);
-      // Our build of the login pages left out: refused once a pin moves them to it, which the checks also make.
+      // Our build of the login pages, which staging runs, left out of those allowed.
       expect(
         policyProblemsOf(
           changed(DEFINITION('images'), (definition) => {
@@ -6807,7 +6808,7 @@ describe('SEC-OPS-09 each rule can fail', () => {
         floor,
       ]);
       // Turned around, refusing an app that keeps to https: every app (the API as shipped, as a release leaves it,
-      // and at four replicas; the login pages as shipped and on our build), and the bad example let through.
+      // and at four replicas; the login pages as shipped and on Zitadel's own), and the bad example let through.
       expect(
         policyProblemsOf(
           changed(DEFINITION('apps-https'), (definition) => {
