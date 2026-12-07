@@ -105,9 +105,10 @@ jobs:
             echo "::error::The built login image no longer starts as Zitadel's does (its user, entry point, folder, settings or health check differ), so nothing was pushed. Read deploy/login/Dockerfile: it may change Alpine's packages and remove the package managers, nothing else."
             exit 1
           fi
-          left="$(docker run --rm --network none --entrypoint sh "${built}" -c 'for f in /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-*; do [ -e "$f" ] && echo "$f"; done; true')"
+          # Node's own programs alone: no global package, nothing in /opt, and only node beside the entry script.
+          left="$(docker run --rm --network none --entrypoint sh "${built}" -c 'ls -A /usr/local/lib/node_modules /opt 2>/dev/null | grep -v -e "^/" -e "^$"; ls -A /usr/local/bin | grep -v -x -e docker-entrypoint.sh -e node -e nodejs; true')"
           if [ -n "${left}" ]; then
-            echo "::error::The built login image still holds a package manager (${left//$'\n'/, }), so nothing was pushed. Add it to the removal in deploy/login/Dockerfile, then run this workflow again."
+            echo "::error::The built login image still holds more than Node itself (${left//$'\n'/, }), so nothing was pushed. Add a package manager it names to the removal in deploy/login/Dockerfile; if Zitadel's base added a program the login needs, allow it in this check. Then run this workflow again."
             exit 1
           fi
           if ! newer="$(docker run --rm --user root --entrypoint sh "${built}" -c 'apk update --quiet >/dev/null && apk list --upgradable')"; then
