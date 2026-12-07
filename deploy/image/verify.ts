@@ -14,6 +14,12 @@
 // the same way against its own signer, the Load image workflow on main. The
 // command line takes each image's signer from its repository; the deploy and
 // the release ask for the app's alone, so the load image never passes as it.
+//
+// Our build of Zitadel's login pages (ghcr.io/shahbaz242630/agent-x-login,
+// deploy/login/Dockerfile) is checked against its own signer too, the Login
+// image workflow on main: apps checks the one staging.apps.bicepparam pins, at
+// the commit its tag names (deploy/azure/login-image.ts), and it never passes
+// as the app's image or the load image.
 import { spawnSync } from 'node:child_process';
 
 /** Where CI publishes the image (ci.yml, the image-publish job). */
@@ -38,6 +44,13 @@ export const APP_SIGNER: Signer = { repository: IMAGE_REPOSITORY, workflow: SIGN
 export const LOAD_SIGNER: Signer = {
   repository: 'ghcr.io/shahbaz242630/agent-x-load',
   workflow: '.github/workflows/load-image.yml',
+  trigger: 'workflow_dispatch',
+};
+
+/** Our build of Zitadel's login pages (deploy/login/Dockerfile): started by hand from main, as the load image is. */
+export const LOGIN_SIGNER: Signer = {
+  repository: 'ghcr.io/shahbaz242630/agent-x-login',
+  workflow: '.github/workflows/login-image.yml',
   trigger: 'workflow_dispatch',
 };
 
@@ -222,11 +235,11 @@ export function runCosign(args: readonly string[], command = 'cosign'): Run {
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-const USAGE = `Usage: node deploy/image/verify.ts ${IMAGE_REPOSITORY}@sha256:<64 hex> <40-hex commit> (or ${LOAD_SIGNER.repository}@…)`;
+const USAGE = `Usage: node deploy/image/verify.ts ${IMAGE_REPOSITORY}@sha256:<64 hex> <40-hex commit> (or ${LOAD_SIGNER.repository}@…, ${LOGIN_SIGNER.repository}@…)`;
 
 /** The signer an image named on the command line must have: its repository's, the app's for any other (refused by name). */
 export const signerOf = (image: string): Signer =>
-  image.startsWith(`${LOAD_SIGNER.repository}@`) ? LOAD_SIGNER : APP_SIGNER;
+  [LOAD_SIGNER, LOGIN_SIGNER].find((signer) => image.startsWith(`${signer.repository}@`)) ?? APP_SIGNER;
 
 export function main(argv: readonly string[], cosign: Cosign = runCosign, log = console.log): number {
   const [image, commit, ...rest] = argv;

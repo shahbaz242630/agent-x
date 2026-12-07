@@ -18,6 +18,7 @@ import {
   judgeAdvisories,
   judgeGrype,
   main,
+  OUR_LOGIN_IMAGE,
   parameterValue,
   parseAccepted,
   parseVersion,
@@ -161,6 +162,39 @@ describe('DT5: the images the watch scans', () => {
     const noEdge = (file: string): string => readRepo(file).replace('  edge:', '  front:');
     expect(() => watchedImages(noEdge)).toThrow(/service edge\) no longer pins nginx/);
     expect(zitadelVersion([])).toBe('');
+  });
+
+  it('scans our build of the login pages when it is pinned instead of Zitadel’s, and tells how to rebuild it', () => {
+    const ours = `${OUR_LOGIN_IMAGE}:v4.20.8-${'d'.repeat(40)}@sha256:${'c'.repeat(64)}`;
+    const pinnedOurs = (file: string): string =>
+      readRepo(file).replace(/(param zitadelLoginImage = ')[^']+'/, `$1${ours}'`);
+    const login = watchedImages(pinnedOurs).find((each) => each.key === 'zitadel-login');
+    expect(login?.image).toBe(ours);
+    const elsewhere = (file: string): string =>
+      readRepo(file).replace(
+        /(param zitadelLoginImage = ')[^']+'/,
+        `$1ghcr.io/someone/login:v1@sha256:${'c'.repeat(64)}'`,
+      );
+    expect(() => watchedImages(elsewhere)).toThrow(
+      /no longer pins ghcr\.io\/zitadel\/zitadel-login \(or our build, ghcr\.io\/shahbaz242630\/agent-x-login\) as/,
+    );
+    if (login === undefined) throw new Error('no login image');
+    const [line] = judgeGrype(
+      {
+        descriptor: { name: 'grype' },
+        source: { type: 'image', target: { userInput: ours } },
+        matches: [
+          {
+            vulnerability: { id: 'CVE-9', severity: 'High', fix: { state: 'fixed', versions: ['3.5.11-r0'] } },
+            artifact: { name: 'libssl3', version: '3.5.10-r0', type: 'apk' },
+          },
+        ],
+      },
+      login,
+    ).errors;
+    expect(line).toContain('Rebuild our login image, which takes Alpine');
+    expect(line).toContain('gh workflow run login-image.yml --ref main');
+    expect(line).not.toContain('Move the image to a release');
   });
 });
 

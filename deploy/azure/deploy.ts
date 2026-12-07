@@ -66,6 +66,7 @@ import { MACHINE_ID_HEADER } from '../../packages/platform/src/config/machine-id
 import { APP_KEYS, newAppKeys, PUBLIC_HALVES } from './app-keys.ts';
 import { type ConsoleState, consolePatch, consoleStateOf, type DoorShape } from './auth-door.ts';
 import { expiryLine, expiryProblems } from './secret-expiry.ts';
+import { checkLoginImage, pinnedLoginImage } from './login-image.ts';
 
 /** The app's keys and the operator's key's public half (PL-57): each created once, never written again. */
 const CREATED_ONCE: readonly string[] = [...APP_KEYS, ...PUBLIC_HALVES.values()];
@@ -3151,6 +3152,14 @@ async function deployApps(
     throw new Error(`The image was refused (${outcome.reason}), so nothing was deployed:\n${outcome.detail}`);
   }
   steps.terminal.say('Verified.');
+  // The login pages' image, when it is our build of Zitadel's, checked as the app's is (login-image.ts).
+  checkLoginImage(
+    pinnedLoginImage(),
+    (login, at, signer) => images.verify(login, at, signer),
+    (line) => {
+      steps.terminal.say(line);
+    },
+  );
   const runFirst = await migrationsFirst(steps, subscription, served, release, {
     apiStopped: apiStopped === true,
     asked: migrateFirst === true,

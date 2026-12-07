@@ -1074,7 +1074,12 @@ const RELEASE_TARGETS: readonly { readonly type: string; readonly workload: stri
  * one switch they do need go missing.
  */
 const ZITADEL_SERVER_IMAGE = 'ghcr.io/zitadel/zitadel:';
-const ZITADEL_LOGIN_IMAGE = 'ghcr.io/zitadel/zitadel-login:';
+/** The login pages: Zitadel's own image, or our build of it (deploy/login/Dockerfile), the same program. */
+const ZITADEL_LOGIN_IMAGES = ['ghcr.io/zitadel/zitadel-login:', 'ghcr.io/shahbaz242630/agent-x-login:'] as const;
+
+/** Whether an image is one of these, each a repository and the colon before its tag. */
+const imageIsOneOf = (image: string, prefixes: readonly string[]): boolean =>
+  prefixes.some((prefix) => image.startsWith(prefix));
 
 /**
  * The only settings a container may take a secret in, by image, with why: an
@@ -1086,17 +1091,17 @@ const ZITADEL_LOGIN_IMAGE = 'ghcr.io/zitadel/zitadel-login:';
  * config file would have to hold the value itself.
  */
 const SECRETS_IN_ENVIRONMENT: readonly {
-  readonly images: string;
+  readonly images: readonly string[];
   readonly settings: RegExp;
   readonly reason: string;
 }[] = [
   {
-    images: ZITADEL_SERVER_IMAGE,
+    images: [ZITADEL_SERVER_IMAGE],
     settings: /^ZITADEL_(?:DATABASE_POSTGRES_(?:USER|ADMIN)_PASSWORD|FIRSTINSTANCE_ORG_HUMAN_PASSWORD)$/,
     reason: 'Zitadel offers no file form for a database login or its first admin’s password',
   },
   {
-    images: ZITADEL_LOGIN_IMAGE,
+    images: ZITADEL_LOGIN_IMAGES,
     settings: /^ZITADEL_SESSION_COOKIE_SECRET$/,
     // Read from the pinned image's own code (SA5, S204): process.env alone, no _FILE form, unlike its login key.
     reason: 'the login pages read their cookie key from the setting alone, with no file form',
@@ -1116,11 +1121,11 @@ const SECRETS_IN_ENVIRONMENT: readonly {
  * (G2d-2a); the jobs carry them too, so one list covers every container.
  */
 const TELEMETRY_OFF: readonly {
-  readonly images: string;
+  readonly images: readonly string[];
   readonly settings: Readonly<Record<string, string>>;
 }[] = [
   {
-    images: ZITADEL_SERVER_IMAGE,
+    images: [ZITADEL_SERVER_IMAGE],
     settings: {
       ZITADEL_SERVICEPING_ENABLED: 'false',
       ZITADEL_METRICS_TYPE: 'none',
@@ -1133,7 +1138,7 @@ const TELEMETRY_OFF: readonly {
   {
     // The login pages start an OpenTelemetry SDK unless told not to, and export
     // to an OTLP endpoint (localhost unless one is set).
-    images: ZITADEL_LOGIN_IMAGE,
+    images: ZITADEL_LOGIN_IMAGES,
     settings: { OTEL_SDK_DISABLED: 'true' },
   },
 ];
@@ -5670,6 +5675,7 @@ const GUARDRAILS: Readonly<
     // Zitadel's own by tag alone: only the digest's own condition refuses it.
     ['api', { 'template.containers.0.image': 'ghcr.io/zitadel/zitadel:latest' }],
     ['migrate', { 'template.containers.0.image': 'ghcr.io/zitadel/zitadel-login:latest' }],
+    ['api', { 'template.containers.0.image': 'ghcr.io/shahbaz242630/agent-x-login:latest' }],
     ['api', { 'template.containers.0.image': `docker.io/library/busybox@sha256:${'0'.repeat(64)}` }],
     ['api', { 'template.initContainers': [{ image: `docker.io/library/busybox@sha256:${'0'.repeat(64)}` }] }],
     ['api', { 'template.initContainers': [{ image: 'ghcr.io/zitadel/zitadel:latest' }] }],
@@ -5840,14 +5846,21 @@ function badExamples(snapshot: Snapshot, guardrail: string): readonly PredictedR
  * What Azure must let through besides what the deployment ships: CI's release (a
  * PATCH of the containers alone, release.ts), which Azure judges merged with the
  * stored resource (AZ2b, S191), so it carries every stored field beside its image;
- * and the load test's image by digest (D2c), with the API at the most replicas
- * any environment runs.
+ * the load test's image by digest (D2c), with the API at the most replicas
+ * any environment runs; and the login pages on our build of Zitadel's
+ * (deploy/login), by tag and digest, which a pin may move them to.
  */
 function mustPass(snapshot: Snapshot): readonly PredictedResource[] {
   const ours = [...ofType(snapshot, TYPES.app), ...ofType(snapshot, TYPES.job)].filter((found) =>
     ['api', 'migrate'].includes(jobWorkloadOf(found.name)),
   );
+  const loginPages = ofType(snapshot, TYPES.app).filter((found) => jobWorkloadOf(found.name) === 'login');
   return [
+    ...loginPages.map((found) =>
+      changedCopy(found, {
+        'template.containers.0.image': `ghcr.io/shahbaz242630/agent-x-login:v4.20.8-${'0'.repeat(40)}@sha256:${'0'.repeat(64)}`,
+      }),
+    ),
     ...ours.flatMap((found) => [
       changedCopy(found, { 'template.containers.0.image': at(containersOf(found)[0], 'image') }),
       changedCopy(found, {
@@ -6970,7 +6983,7 @@ const VAULT_ONLY_SETTINGS: readonly string[] = ['AGENTX_IDP_OUR_ACTORS', 'AGENTX
 
 /** Whether a container's image may take a secret in this setting (`SECRETS_IN_ENVIRONMENT`). */
 const mayTakeSecretInEnvironment = (image: unknown, setting: string): boolean =>
-  SECRETS_IN_ENVIRONMENT.some(({ images, settings }) => text(image).startsWith(images) && settings.test(setting));
+  SECRETS_IN_ENVIRONMENT.some(({ images, settings }) => imageIsOneOf(text(image), images) && settings.test(setting));
 
 /** The secrets a job names, by how each reaches it: its environment, or a mounted file. */
 const secretsUsed = (job: PredictedResource): { readonly environment: string[]; readonly files: string[] } => ({
@@ -7169,7 +7182,7 @@ const containerTelemetry: Check = (snapshot, _expected, add) => {
         problem(`sets ${name}: OpenTelemetry sends to a collector, and ADR-013 keeps every trace in the UAE`);
       }
       const image = text(at(container, 'image'));
-      const switches = TELEMETRY_OFF.filter((off) => image.startsWith(off.images)).flatMap((off) =>
+      const switches = TELEMETRY_OFF.filter((off) => imageIsOneOf(image, off.images)).flatMap((off) =>
         Object.entries(off.settings),
       );
       for (const [name, wanted] of switches) {

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
+import { readLoginImage } from '../../deploy/azure/login-image.ts';
 import { SCANNER_IMAGES } from '../dast/scan.ts';
 import { POSTGRES_IMAGES } from '../test-db/postgres-images.ts';
 
@@ -15,6 +16,8 @@ const COMPOSE_FILE = 'deploy/compose/compose.yaml';
 const DOCKERFILE = 'Dockerfile';
 /** The load test's image (D2c), built only when a run is near (.github/workflows/load-image.yml). */
 const LOAD_DOCKERFILE = 'tooling/load/Dockerfile';
+/** Our build of Zitadel's login pages (.github/workflows/login-image.yml). */
+const LOGIN_DOCKERFILE = 'deploy/login/Dockerfile';
 
 /** `name:tag@sha256:<64 hex>`, with a registry and path allowed in the name. */
 const PINNED = /^(?<name>[a-z0-9][a-z0-9._/-]*):(?<tag>[A-Za-z0-9][A-Za-z0-9._-]*)@sha256:(?<digest>[0-9a-f]{64})$/g;
@@ -51,6 +54,7 @@ export function dockerfileImages(text: string): string[] {
 
 const compose = composeImages(readFileSync(COMPOSE_FILE, 'utf8'));
 const dockerfile = dockerfileImages(readFileSync(DOCKERFILE, 'utf8'));
+const loginDockerfile = dockerfileImages(readFileSync(LOGIN_DOCKERFILE, 'utf8'));
 
 /** The image built from the Dockerfile is named, not pulled; it has no digest to pin. */
 const OUR_IMAGE = 'agentx-app:local';
@@ -153,10 +157,66 @@ describe('SEC-SC-02 container images are pinned by digest', () => {
   });
 
   it('keeps Zitadel and its login on the same version', () => {
-    const version = (image: string | undefined): string | undefined => image?.match(/:(v[0-9.]+)@/)?.[1];
+    // Ours is tagged with Zitadel's version and the commit it was built at (deploy/azure/login-image.ts).
+    const version = (image: string | undefined): string | undefined =>
+      image?.match(/:(v[0-9.]+)(?:-[0-9a-f]{40})?@/)?.[1];
     expect(version(compose.zitadel)).toMatch(/^v4\./);
     expect(version(compose['zitadel-init'])).toBe(version(compose.zitadel));
     expect(version(compose.login)).toBe(version(compose.zitadel));
+    // Our build's base too, so a Zitadel bump moves the login image it is built from with it.
+    expect(version(loginDockerfile[0])).toBe(version(compose.zitadel));
+  });
+
+  it("runs Zitadel's own login image or our build of it, each by version and digest (ADR-003)", () => {
+    expect(readLoginImage(compose.login ?? '')).toBeDefined();
+    // The check reads both forms, and nothing else, so a pin it can't read is refused at deploy rather than sent.
+    const digest = `sha256:${'a'.repeat(64)}`;
+    const commit = 'b'.repeat(40);
+    expect(readLoginImage(`ghcr.io/zitadel/zitadel-login:v4.20.8@${digest}`)).toEqual({
+      ours: false,
+      version: 'v4.20.8',
+      digest,
+    });
+    expect(readLoginImage(`ghcr.io/shahbaz242630/agent-x-login:v4.20.8-${commit}@${digest}`)).toEqual({
+      ours: true,
+      version: 'v4.20.8',
+      commit,
+      digest,
+    });
+    for (const unread of [
+      `ghcr.io/shahbaz242630/agent-x-login:v4.20.8@${digest}`,
+      `ghcr.io/shahbaz242630/agent-x-login:${commit}@${digest}`,
+      `ghcr.io/shahbaz242630/agent-x-login:v4.20.8-${commit}`,
+      `ghcr.io/shahbaz242630/agent-x-logins:v4.20.8-${commit}@${digest}`,
+      `ghcr.io/zitadel/zitadel-login:latest@${digest}`,
+    ]) {
+      expect({ unread, read: readLoginImage(unread) }).toEqual({ unread, read: undefined });
+    }
+  });
+
+  it("builds our login image on Zitadel's, pinned, with Alpine's updates and no package manager (deploy/login)", () => {
+    expect(loginDockerfile).toHaveLength(1);
+    expect(imageProblems(loginDockerfile)).toEqual([]);
+    expect(loginDockerfile[0]?.startsWith('ghcr.io/zitadel/zitadel-login:')).toBe(true);
+    const text = readFileSync(LOGIN_DOCKERFILE, 'utf8').replaceAll('\r\n', '\n');
+    const removed = [
+      '/usr/local/lib/node_modules/npm',
+      '/usr/local/lib/node_modules/corepack',
+      '/usr/local/bin/npm',
+      '/usr/local/bin/npx',
+      '/usr/local/bin/corepack',
+      '/usr/local/bin/yarn',
+      '/usr/local/bin/yarnpkg',
+      '/opt/yarn-',
+    ];
+    expect(removed.filter((file) => !text.includes(file))).toEqual([]);
+    // As root for the upgrade alone, then Zitadel's own user again: nothing else of Zitadel's is changed.
+    const root = text.indexOf('\nUSER root\n');
+    const upgrade = text.indexOf('RUN apk upgrade --no-cache');
+    expect(root).toBeGreaterThan(-1);
+    expect(upgrade).toBeGreaterThan(root);
+    expect(text.endsWith('\nUSER nextjs\n')).toBe(true);
+    expect(text).not.toMatch(/^(?:ENTRYPOINT|CMD|WORKDIR|ENV|HEALTHCHECK|EXPOSE|COPY|ADD)\b/m);
   });
 
   it('runs the same Zitadel images on Azure as the compose stack, so one bump moves both', () => {
@@ -185,7 +245,12 @@ describe('SEC-SC-02 container images are pinned by digest', () => {
     };
     const docker = updates.filter((update) => update['package-ecosystem'] === 'docker');
     expect(docker).toHaveLength(1);
-    expect(docker[0]?.ignore).toEqual([{ 'dependency-name': '*', 'update-types': ['version-update:semver-major'] }]);
+    expect(docker[0]?.ignore).toEqual([
+      { 'dependency-name': '*', 'update-types': ['version-update:semver-major'] },
+      // Our login image is built from deploy/login, whose base Dependabot moves; its own tags name commits.
+      { 'dependency-name': '*agent-x-login' },
+    ]);
+    expect((docker[0] as { directories?: string[] } | undefined)?.directories).toContain('/deploy/login');
   });
 
   it('the check catches every way an image can be left unpinned', () => {

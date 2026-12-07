@@ -108,6 +108,7 @@ resource appsHttps 'Microsoft.Authorization/policyDefinitions@2025-01-01' = {
 
 // An image that is not ours by digest, nor Zitadel's by tag and digest (SEC-SC-02), wherever an app or a job
 // names one (each `[*].image` alias). Azure's `like` takes one wildcard, so the digest is a condition of its own.
+// Our build of Zitadel's login pages (deploy/login/Dockerfile) is named by tag and digest as Zitadel's own is.
 resource ourImages 'Microsoft.Authorization/policyDefinitions@2025-01-01' = {
   name: '${prefix}-images'
   properties: {
@@ -162,6 +163,10 @@ resource ourImages 'Microsoft.Authorization/policyDefinitions@2025-01-01' = {
                                     field: 'Microsoft.App/containerApps/template.containers[*].image'
                                     notLike: 'ghcr.io/zitadel/zitadel-login:*'
                                   }
+                                  {
+                                    field: 'Microsoft.App/containerApps/template.containers[*].image'
+                                    notLike: 'ghcr.io/shahbaz242630/agent-x-login:*'
+                                  }
                                 ]
                               }
                             ]
@@ -203,6 +208,10 @@ resource ourImages 'Microsoft.Authorization/policyDefinitions@2025-01-01' = {
                                   {
                                     field: 'Microsoft.App/containerApps/template.initContainers[*].image'
                                     notLike: 'ghcr.io/zitadel/zitadel-login:*'
+                                  }
+                                  {
+                                    field: 'Microsoft.App/containerApps/template.initContainers[*].image'
+                                    notLike: 'ghcr.io/shahbaz242630/agent-x-login:*'
                                   }
                                 ]
                               }
@@ -258,6 +267,10 @@ resource ourImages 'Microsoft.Authorization/policyDefinitions@2025-01-01' = {
                                     field: 'Microsoft.App/jobs/template.containers[*].image'
                                     notLike: 'ghcr.io/zitadel/zitadel-login:*'
                                   }
+                                  {
+                                    field: 'Microsoft.App/jobs/template.containers[*].image'
+                                    notLike: 'ghcr.io/shahbaz242630/agent-x-login:*'
+                                  }
                                 ]
                               }
                             ]
@@ -299,6 +312,10 @@ resource ourImages 'Microsoft.Authorization/policyDefinitions@2025-01-01' = {
                                   {
                                     field: 'Microsoft.App/jobs/template.initContainers[*].image'
                                     notLike: 'ghcr.io/zitadel/zitadel-login:*'
+                                  }
+                                  {
+                                    field: 'Microsoft.App/jobs/template.initContainers[*].image'
+                                    notLike: 'ghcr.io/shahbaz242630/agent-x-login:*'
                                   }
                                 ]
                               }
