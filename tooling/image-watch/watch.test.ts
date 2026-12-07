@@ -362,10 +362,13 @@ describe('DT5: accepted findings (lead, S201)', () => {
 
   it('keeps the committed file well formed: every entry for a watched image, with a reason', () => {
     const committed = JSON.parse(readRepo(ACCEPTED_FILE)) as { accepted: Accepted[] };
-    // Its dates are checked against the day it runs only by the workflow; here, against the day each was written.
-    const written = new Date(
-      Date.parse(`${committed.accepted[0]?.reviewBy ?? '2026-12-17'}T00:00:00Z`) - 30 * 86_400_000,
+    // Its dates are checked against the day it runs only by the workflow; here, against the latest day one could
+    // have been written (30 days before the furthest review date), so the file's order never matters.
+    const furthest = committed.accepted.reduce(
+      (max, each) => (each.reviewBy > max ? each.reviewBy : max),
+      '2026-12-17',
     );
+    const written = new Date(Date.parse(`${furthest}T00:00:00Z`) - 30 * 86_400_000);
     expect(parseAccepted(committed, KEYS, written).errors).toEqual([]);
     for (const each of committed.accepted) expect(each.reason.length).toBeGreaterThan(40);
   });
