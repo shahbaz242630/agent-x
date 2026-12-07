@@ -14,7 +14,7 @@
 # same Node base by digest, pnpm by its sha512, the lockfile frozen, and k6
 # the same pinned image the laptop's run uses (compose.load.yaml).
 
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS dependencies
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS dependencies
 
 ENV COREPACK_ENV_FILE=0
 WORKDIR /app
@@ -37,7 +37,7 @@ RUN npm install --global --ignore-scripts --no-audit --no-fund /tmp/corepack.tgz
 # k6 is one static binary; only it is taken from its image.
 FROM grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276 AS k6
 
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5
 
 ARG AGENTX_RELEASE=local
 LABEL org.opencontainers.image.source="https://github.com/shahbaz242630/agent-x" \
