@@ -103,7 +103,7 @@ export async function applyBranding(
     if (response.ok) continue;
     const said = await response.text();
     // A run again (after a picture failed, or on a stack already given these colours by compose): Zitadel refuses a
-    // policy that changes nothing (v4.20.5 instance_policy_label.go, INSTANCE-28fHe). The colours are already set,
+    // policy that changes nothing (v4.20.8 instance_policy_label.go, INSTANCE-28fHe). The colours are already set,
     // so the pictures and the activation still go on.
     if (path === LABEL_POLICY && response.status === 400 && said.includes(UNCHANGED)) continue;
     throw new Error(`Zitadel refused ${method} ${path}: ${String(response.status)} ${said}`);

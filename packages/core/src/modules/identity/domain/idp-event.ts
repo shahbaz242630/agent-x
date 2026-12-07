@@ -61,7 +61,7 @@ const BY_CLASS: Readonly<Record<IdpEventClass, readonly string[]>> = {
   // "forgot password", knowing only the login's name. No credential changes until the code is used.
   password_reset_asked: ['user.human.password.code.added'],
   sign_in_email_changed: ['user.human.email.changed'],
-  // Read from the pinned image's own binary (v4.20.5, S210): a new number takes the SMS codes from then on.
+  // Read from the pinned image's own binary (v4.20.5, S210; the same in v4.20.8): a new number takes the SMS codes from then on.
   sign_in_phone_changed: ['user.human.phone.changed'],
   sign_in_blocked: ['user.locked', 'user.deactivated', 'user.removed'],
   sign_in_restored: ['user.unlocked', 'user.reactivated'],
