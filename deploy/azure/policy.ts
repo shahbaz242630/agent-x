@@ -5847,8 +5847,9 @@ function badExamples(snapshot: Snapshot, guardrail: string): readonly PredictedR
  * PATCH of the containers alone, release.ts), which Azure judges merged with the
  * stored resource (AZ2b, S191), so it carries every stored field beside its image;
  * the load test's image by digest (D2c), with the API at the most replicas
- * any environment runs; and the login pages on our build of Zitadel's
- * (deploy/login), by tag and digest, which a pin may move them to.
+ * any environment runs; and the login pages on Zitadel's own image, by tag and
+ * digest, which a Zitadel upgrade moves them back to until our build of the new
+ * version (deploy/login) is pinned.
  */
 function mustPass(snapshot: Snapshot): readonly PredictedResource[] {
   const ours = [...ofType(snapshot, TYPES.app), ...ofType(snapshot, TYPES.job)].filter((found) =>
@@ -5858,7 +5859,7 @@ function mustPass(snapshot: Snapshot): readonly PredictedResource[] {
   return [
     ...loginPages.map((found) =>
       changedCopy(found, {
-        'template.containers.0.image': `ghcr.io/shahbaz242630/agent-x-login:v4.20.8-${'0'.repeat(40)}@sha256:${'0'.repeat(64)}`,
+        'template.containers.0.image': `ghcr.io/zitadel/zitadel-login:v4.20.8@sha256:${'0'.repeat(64)}`,
       }),
     ),
     ...ours.flatMap((found) => [
