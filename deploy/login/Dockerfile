@@ -17,7 +17,7 @@
 # keeps only each package's newest release, so a pinned package version would
 # stop building at its next fix). Dependabot moves the line below with Zitadel;
 # a check keeps its version Zitadel's (tooling/checks/images.test.ts).
-FROM ghcr.io/zitadel/zitadel-login:v4.20.8@sha256:6989aaa09a30fb17e453e5b6fa011661308728eebe02562202f57ba0f008d7c2
+FROM ghcr.io/zitadel/zitadel-login:v4.21.0@sha256:1a549d603810df9086c54b95c30f2d1a9e38f7e85a8dc30aa650f18eb5dcf24c
 
 ARG AGENTX_RELEASE=local
 LABEL org.opencontainers.image.source="https://github.com/shahbaz242630/agent-x" \
