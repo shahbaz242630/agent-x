@@ -3110,6 +3110,18 @@ async function firstRuns(
   return upgrade === undefined || setUpFirst(steps, subscription, upgrade, { values, held: runFirst });
 }
 
+/** The login pages' pinned image, when it is our build of Zitadel's, checked as the app's is (login-image.ts). */
+function confirmLoginImage(steps: Steps, images: Images): void {
+  if (steps.loginImage === undefined) throw new Error('No way to read the pinned login image was given.');
+  checkLoginImage(
+    steps.loginImage(),
+    (login, at, signer) => images.verify(login, at, signer),
+    (line) => {
+      steps.terminal.say(line);
+    },
+  );
+}
+
 async function deployApps(
   steps: Steps,
   {
@@ -3154,15 +3166,7 @@ async function deployApps(
     throw new Error(`The image was refused (${outcome.reason}), so nothing was deployed:\n${outcome.detail}`);
   }
   steps.terminal.say('Verified.');
-  // The login pages' image, when it is our build of Zitadel's, checked as the app's is (login-image.ts).
-  if (steps.loginImage === undefined) throw new Error('No way to read the pinned login image was given.');
-  checkLoginImage(
-    steps.loginImage(),
-    (login, at, signer) => images.verify(login, at, signer),
-    (line) => {
-      steps.terminal.say(line);
-    },
-  );
+  confirmLoginImage(steps, images);
   const runFirst = await migrationsFirst(steps, subscription, served, release, {
     apiStopped: apiStopped === true,
     asked: migrateFirst === true,
