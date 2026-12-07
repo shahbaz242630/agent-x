@@ -2,73 +2,290 @@
   "accepted": [
     {
       "image": "nginx",
-      "id": "CVE-2026-107496",
+      "id": "CVE-2026-107493",
       "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in 1.31.8-alpine-slim, and in 1.31.9-alpine-slim and 1.30.7-alpine-slim (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet.",
-      "reviewBy": "2026-12-17"
+      "reason": "Fixed upstream in libcrypto3 3.5.9-r2; still present (libcrypto3 3.5.9-r1) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
     },
     {
       "image": "nginx",
-      "id": "CVE-2026-107496",
+      "id": "CVE-2026-107493",
       "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in 1.31.8-alpine-slim, and in 1.31.9-alpine-slim and 1.30.7-alpine-slim (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet.",
-      "reviewBy": "2026-12-17"
+      "reason": "Fixed upstream in libssl3 3.5.9-r2; still present (libssl3 3.5.9-r1) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-107494",
+      "package": "libcrypto3",
+      "reason": "Fixed upstream in libcrypto3 3.5.10-r0; still present (libcrypto3 3.5.9-r1) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-107494",
+      "package": "libssl3",
+      "reason": "Fixed upstream in libssl3 3.5.10-r0; still present (libssl3 3.5.9-r1) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-121482",
+      "package": "libcrypto3",
+      "reason": "Fixed upstream in libcrypto3 3.5.10-r0; still present (libcrypto3 3.5.9-r1) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-121482",
+      "package": "libssl3",
+      "reason": "Fixed upstream in libssl3 3.5.10-r0; still present (libssl3 3.5.9-r1) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-124709",
+      "package": "libcrypto3",
+      "reason": "Fixed upstream in libcrypto3 3.5.9-r2; still present (libcrypto3 3.5.9-r1) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-124709",
+      "package": "libssl3",
+      "reason": "Fixed upstream in libssl3 3.5.9-r2; still present (libssl3 3.5.9-r1) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-140044",
+      "package": "busybox",
+      "reason": "Fixed upstream in busybox 1.37.0-r32; still present (busybox 1.37.0-r31) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-140044",
+      "package": "busybox-binsh",
+      "reason": "Fixed upstream in busybox-binsh 1.37.0-r32; still present (busybox-binsh 1.37.0-r31) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-140044",
+      "package": "ssl_client",
+      "reason": "Fixed upstream in ssl_client 1.37.0-r32; still present (ssl_client 1.37.0-r31) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-4738",
       "package": "zlib",
-      "reason": "Fixed upstream in zlib 1.4-r0; still present (zlib 1.3.2-r1) in 1.31.8-alpine-slim, the newest tag of this image: no vendor image with it yet.",
-      "reviewBy": "2026-12-17"
+      "reason": "Fixed upstream in zlib 1.4-r0; still present (zlib 1.3.2-r1) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
     },
     {
       "image": "nginx",
-      "id": "CVE-2026-88823",
+      "id": "CVE-2026-84786",
       "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in 1.31.8-alpine-slim, and in 1.31.9-alpine-slim and 1.30.7-alpine-slim (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet.",
-      "reviewBy": "2026-12-17"
+      "reason": "Fixed upstream in libcrypto3 3.5.10-r0; still present (libcrypto3 3.5.9-r1) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
     },
     {
       "image": "nginx",
-      "id": "CVE-2026-88823",
+      "id": "CVE-2026-84786",
       "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in 1.31.8-alpine-slim, and in 1.31.9-alpine-slim and 1.30.7-alpine-slim (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet.",
-      "reviewBy": "2026-12-17"
-    },
-    {
-      "image": "nginx",
-      "id": "CVE-2026-95691",
-      "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in 1.31.8-alpine-slim, and in 1.31.9-alpine-slim and 1.30.7-alpine-slim (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet.",
-      "reviewBy": "2026-12-17"
-    },
-    {
-      "image": "nginx",
-      "id": "CVE-2026-95691",
-      "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in 1.31.8-alpine-slim, and in 1.31.9-alpine-slim and 1.30.7-alpine-slim (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet.",
-      "reviewBy": "2026-12-17"
-    },
-    {
-      "image": "nginx",
-      "id": "CVE-2026-95692",
-      "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in 1.31.8-alpine-slim, and in 1.31.9-alpine-slim and 1.30.7-alpine-slim (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet.",
-      "reviewBy": "2026-12-17"
-    },
-    {
-      "image": "nginx",
-      "id": "CVE-2026-95692",
-      "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in 1.31.8-alpine-slim, and in 1.31.9-alpine-slim and 1.30.7-alpine-slim (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet.",
-      "reviewBy": "2026-12-17"
+      "reason": "Fixed upstream in libssl3 3.5.10-r0; still present (libssl3 3.5.9-r1) in 1.31.10-alpine-slim, the newest tag of this image (checked 7 Dec 2026, S229): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2026-12-21"
     },
     {
       "image": "postgres",
-      "id": "CVE-2026-85091",
-      "package": "zlib1g",
-      "reason": "Fixed upstream in zlib1g 1:1.3.dfsg+really1.3.1-1+deb13u1; still present (zlib1g 1:1.3.dfsg+really1.3.1-1+b1) in 18.7-trixie, the newest tag of this image: no vendor image with it yet.",
-      "reviewBy": "2026-12-17"
+      "id": "CVE-2026-107493",
+      "package": "libssl3t64",
+      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-107493",
+      "package": "openssl",
+      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-107493",
+      "package": "openssl-provider-legacy",
+      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-107494",
+      "package": "libssl3t64",
+      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-107494",
+      "package": "openssl",
+      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-107494",
+      "package": "openssl-provider-legacy",
+      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-107496",
+      "package": "libssl3t64",
+      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-107496",
+      "package": "openssl",
+      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-107496",
+      "package": "openssl-provider-legacy",
+      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-121482",
+      "package": "libssl3t64",
+      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-121482",
+      "package": "openssl",
+      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-121482",
+      "package": "openssl-provider-legacy",
+      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-124709",
+      "package": "libssl3t64",
+      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-124709",
+      "package": "openssl",
+      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-124709",
+      "package": "openssl-provider-legacy",
+      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-84786",
+      "package": "libssl3t64",
+      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-84786",
+      "package": "openssl",
+      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-84786",
+      "package": "openssl-provider-legacy",
+      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-88823",
+      "package": "libssl3t64",
+      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-88823",
+      "package": "openssl",
+      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-88823",
+      "package": "openssl-provider-legacy",
+      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-95691",
+      "package": "libssl3t64",
+      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-95691",
+      "package": "openssl",
+      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-95691",
+      "package": "openssl-provider-legacy",
+      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-95692",
+      "package": "libssl3t64",
+      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-95692",
+      "package": "openssl",
+      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
+    },
+    {
+      "image": "postgres",
+      "id": "CVE-2026-95692",
+      "package": "openssl-provider-legacy",
+      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 7 Dec 2026, S229; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
+      "reviewBy": "2026-12-21"
     },
     {
       "image": "zitadel-login",
@@ -174,230 +391,6 @@
       "package": "undici",
       "reason": "Fixed upstream in undici 6.29.1; still present (undici 6.28.0) in v4.20.5, the newest tag of this image: no vendor image with it yet.",
       "reviewBy": "2026-12-17"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112314",
-      "package": "libgssapi-krb5-2",
-      "reason": "Kerberos: fixed by Debian in libgssapi-krb5-2 1.21.3-5+deb13u2; still present (libgssapi-krb5-2 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112314",
-      "package": "libk5crypto3",
-      "reason": "Kerberos: fixed by Debian in libk5crypto3 1.21.3-5+deb13u2; still present (libk5crypto3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112314",
-      "package": "libkrb5-3",
-      "reason": "Kerberos: fixed by Debian in libkrb5-3 1.21.3-5+deb13u2; still present (libkrb5-3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112314",
-      "package": "libkrb5support0",
-      "reason": "Kerberos: fixed by Debian in libkrb5support0 1.21.3-5+deb13u2; still present (libkrb5support0 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112320",
-      "package": "libgssapi-krb5-2",
-      "reason": "Kerberos: fixed by Debian in libgssapi-krb5-2 1.21.3-5+deb13u2; still present (libgssapi-krb5-2 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112320",
-      "package": "libk5crypto3",
-      "reason": "Kerberos: fixed by Debian in libk5crypto3 1.21.3-5+deb13u2; still present (libk5crypto3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112320",
-      "package": "libkrb5-3",
-      "reason": "Kerberos: fixed by Debian in libkrb5-3 1.21.3-5+deb13u2; still present (libkrb5-3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112320",
-      "package": "libkrb5support0",
-      "reason": "Kerberos: fixed by Debian in libkrb5support0 1.21.3-5+deb13u2; still present (libkrb5support0 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112321",
-      "package": "libgssapi-krb5-2",
-      "reason": "Kerberos: fixed by Debian in libgssapi-krb5-2 1.21.3-5+deb13u2; still present (libgssapi-krb5-2 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112321",
-      "package": "libk5crypto3",
-      "reason": "Kerberos: fixed by Debian in libk5crypto3 1.21.3-5+deb13u2; still present (libk5crypto3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112321",
-      "package": "libkrb5-3",
-      "reason": "Kerberos: fixed by Debian in libkrb5-3 1.21.3-5+deb13u2; still present (libkrb5-3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112321",
-      "package": "libkrb5support0",
-      "reason": "Kerberos: fixed by Debian in libkrb5support0 1.21.3-5+deb13u2; still present (libkrb5support0 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112322",
-      "package": "libgssapi-krb5-2",
-      "reason": "Kerberos: fixed by Debian in libgssapi-krb5-2 1.21.3-5+deb13u2; still present (libgssapi-krb5-2 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112322",
-      "package": "libk5crypto3",
-      "reason": "Kerberos: fixed by Debian in libk5crypto3 1.21.3-5+deb13u2; still present (libk5crypto3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112322",
-      "package": "libkrb5-3",
-      "reason": "Kerberos: fixed by Debian in libkrb5-3 1.21.3-5+deb13u2; still present (libkrb5-3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112322",
-      "package": "libkrb5support0",
-      "reason": "Kerberos: fixed by Debian in libkrb5support0 1.21.3-5+deb13u2; still present (libkrb5support0 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112323",
-      "package": "libgssapi-krb5-2",
-      "reason": "Kerberos: fixed by Debian in libgssapi-krb5-2 1.21.3-5+deb13u2; still present (libgssapi-krb5-2 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112323",
-      "package": "libk5crypto3",
-      "reason": "Kerberos: fixed by Debian in libk5crypto3 1.21.3-5+deb13u2; still present (libk5crypto3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112323",
-      "package": "libkrb5-3",
-      "reason": "Kerberos: fixed by Debian in libkrb5-3 1.21.3-5+deb13u2; still present (libkrb5-3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-112323",
-      "package": "libkrb5support0",
-      "reason": "Kerberos: fixed by Debian in libkrb5support0 1.21.3-5+deb13u2; still present (libkrb5support0 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-119079",
-      "package": "libgssapi-krb5-2",
-      "reason": "Kerberos: fixed by Debian in libgssapi-krb5-2 1.21.3-5+deb13u2; still present (libgssapi-krb5-2 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-119079",
-      "package": "libk5crypto3",
-      "reason": "Kerberos: fixed by Debian in libk5crypto3 1.21.3-5+deb13u2; still present (libk5crypto3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-119079",
-      "package": "libkrb5-3",
-      "reason": "Kerberos: fixed by Debian in libkrb5-3 1.21.3-5+deb13u2; still present (libkrb5-3 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-119079",
-      "package": "libkrb5support0",
-      "reason": "Kerberos: fixed by Debian in libkrb5support0 1.21.3-5+deb13u2; still present (libkrb5support0 1.21.3-5+deb13u1) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-19499",
-      "package": "libc-bin",
-      "reason": "glibc: fixed by Debian in libc-bin 2.41-12+deb13u5; still present (libc-bin 2.41-12+deb13u4) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-19499",
-      "package": "libc-l10n",
-      "reason": "glibc: fixed by Debian in libc-l10n 2.41-12+deb13u5; still present (libc-l10n 2.41-12+deb13u4) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-19499",
-      "package": "libc6",
-      "reason": "glibc: fixed by Debian in libc6 2.41-12+deb13u5; still present (libc6 2.41-12+deb13u4) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-19499",
-      "package": "locales",
-      "reason": "glibc: fixed by Debian in locales 2.41-12+deb13u5; still present (locales 2.41-12+deb13u4) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-5435",
-      "package": "libc-bin",
-      "reason": "glibc: fixed by Debian in libc-bin 2.41-12+deb13u5; still present (libc-bin 2.41-12+deb13u4) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-5435",
-      "package": "libc-l10n",
-      "reason": "glibc: fixed by Debian in libc-l10n 2.41-12+deb13u5; still present (libc-l10n 2.41-12+deb13u4) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-5435",
-      "package": "libc6",
-      "reason": "glibc: fixed by Debian in libc6 2.41-12+deb13u5; still present (libc6 2.41-12+deb13u4) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-5435",
-      "package": "locales",
-      "reason": "glibc: fixed by Debian in locales 2.41-12+deb13u5; still present (locales 2.41-12+deb13u4) in 18.7-trixie, the newest tag of this image (digest eb63372c, 20 Nov), and in 16.16-trixie: no vendor image with it yet. Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-07"
     }
   ]
 }
