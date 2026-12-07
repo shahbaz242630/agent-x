@@ -53,7 +53,7 @@ COPY apps/console apps/console
 RUN pnpm --filter "@agentx/console" run build
 
 # The activity log's place file (Phase 3 L4, client-clues.ts): DB-IP's IP to
-# City Lite, November 2026, unchanged. IP Geolocation by DB-IP
+# City Lite, December 2026, unchanged. IP Geolocation by DB-IP
 # (https://db-ip.com), licensed under CC BY 4.0. DB-IP keeps only its latest
 # two months, so this is our copy of theirs, published as a data release of
 # this repository; the build takes it only with the SHA-256 of DB-IP's own
@@ -61,8 +61,8 @@ RUN pnpm --filter "@agentx/console" run build
 # new month's file and opens a PR moving this pin (tooling/places/pin.ts).
 FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS places
 
-ADD --checksum=sha256:b69c625515f636ac92112b71df26bb92a5748f648c79bad124ecd9ba1c97bf4a \
-  https://github.com/shahbaz242630/agent-x/releases/download/geoip-dbip-city-lite-2026-11/dbip-city-lite-2026-11.mmdb.gz \
+ADD --checksum=sha256:9d04994aff5295a26485012de9ef78510b62d2855f23b770f6934235afc12ae4 \
+  https://github.com/shahbaz242630/agent-x/releases/download/geoip-dbip-city-lite-2026-12/dbip-city-lite-2026-12.mmdb.gz \
   /places/dbip-city-lite.mmdb.gz
 # Read-only to all: a download is root's alone (0600), and the API runs as node.
 RUN gzip --decompress /places/dbip-city-lite.mmdb.gz && chmod 0444 /places/dbip-city-lite.mmdb
