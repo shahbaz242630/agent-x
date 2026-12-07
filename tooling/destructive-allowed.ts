@@ -128,6 +128,14 @@ export const ALLOWED: readonly Allowed[] = [
     proof: { file: CHECK, title: 'removes in an image build only absolute paths written out' },
     why: "an image build's own package caches and unused tools, by absolute paths written out, inside the build",
   })),
+  // Our build of Zitadel's login pages (deploy/login): Alpine, so no apt lists; the package managers alone.
+  {
+    file: 'deploy/login/Dockerfile',
+    match: 'rm -rf /usr/local/lib/node_modules/npm',
+    guard: 'rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-*',
+    proof: { file: CHECK, title: 'removes in an image build only absolute paths written out' },
+    why: "the login image's unused package managers, by absolute paths written out, inside the build",
+  },
   {
     file: 'packages/platform/src/storage/block-store.ts',
     match: 'rm(blocksOf(name), { recursive',

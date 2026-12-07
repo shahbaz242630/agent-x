@@ -12,7 +12,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { BICEP_VERSION } from '../../tooling/bicep/bicep.ts';
 import { newPassword } from '../compose/prepare.ts';
-import { IMAGE_REPOSITORY, LOAD_SIGNER } from '../image/verify.ts';
+import { IMAGE_REPOSITORY, LOAD_SIGNER, LOGIN_SIGNER } from '../image/verify.ts';
 import { APP_KEYS, PUBLIC_HALVES } from './app-keys.ts';
 
 /** The app's keys and the operator's key's public half (PL-57), each created once. */
@@ -1323,7 +1323,15 @@ interface Scenario {
   readonly unattended?: Unattended;
   /** Zitadel's version (AZ29): the app already running the pinned image unless given. */
   readonly zitadel?: RecordingZitadel;
+  /** The login pages' pinned image: Zitadel's own unless given, never the real file's, so a pin move changes no test. */
+  readonly loginImage?: string;
 }
+
+/** Zitadel's own login image, as a pin names it; and our build of it, tagged with the commit that signed it. */
+const VENDOR_LOGIN = `ghcr.io/zitadel/zitadel-login:v4.20.8@sha256:${'e'.repeat(64)}`;
+const LOGIN_COMMIT = '7'.repeat(40);
+const LOGIN_DIGEST = `sha256:${'f'.repeat(64)}`;
+const OUR_LOGIN = `ghcr.io/shahbaz242630/agent-x-login:v4.20.8-${LOGIN_COMMIT}@${LOGIN_DIGEST}`;
 
 /** Zitadel's images, as the pinned parameters and the running app give them (AZ29). */
 const ZITADEL_OLD = `ghcr.io/zitadel/zitadel:v4.19.5@sha256:${'a'.repeat(64)}`;
@@ -1417,6 +1425,7 @@ async function run(argv: readonly string[], scenario: Scenario = {}) {
     ...(scenario.migrations === null ? {} : { migrations: scenario.migrations ?? new RecordingMigrations() }),
     ...(scenario.unattended === undefined ? {} : { unattended: scenario.unattended }),
     zitadel: scenario.zitadel ?? new RecordingZitadel(az),
+    loginImage: () => scenario.loginImage ?? VENDOR_LOGIN,
   };
   const outcome = await deploy(parseArguments(argv), steps).then(
     (status) => ({ status, error: undefined }),
@@ -2397,6 +2406,7 @@ function recordingImages(
     readonly digest?: string;
     readonly refuse?: boolean;
     readonly refuseLoad?: boolean;
+    readonly refuseLogin?: boolean;
     readonly noLoadImage?: boolean;
   } = {},
 ): Images & { readonly asked: string[] } {
@@ -2418,7 +2428,8 @@ function recordingImages(
     verify: (image, commit, signer) => {
       const by = signer === undefined ? '' : ` by ${signer.workflow}`;
       asked.push(`verify ${image} ${commit}${by}`);
-      const refused = signer === LOAD_SIGNER ? options.refuseLoad : options.refuse;
+      const refused =
+        signer === LOAD_SIGNER ? options.refuseLoad : signer === LOGIN_SIGNER ? options.refuseLogin : options.refuse;
       return refused === true
         ? { verified: false, reason: 'SIGNATURE_REFUSED', detail: 'not signed by CI on main' }
         : { verified: true };
@@ -2989,6 +3000,55 @@ describe('deploy apps', () => {
       expect(() => parseArguments(['apps', '--migrate-first', '--load-run'])).toThrow(
         /--migrate-first is never with --load-run/,
       );
+    });
+  });
+
+  describe("ADR-003 the login pages' image: ours is checked like the app's before anything is sent", () => {
+    const LOGIN_VERIFY = `verify ghcr.io/shahbaz242630/agent-x-login@${LOGIN_DIGEST} ${LOGIN_COMMIT} by ${LOGIN_SIGNER.workflow}`;
+
+    it('asks the deploy check for our login image, by digest at the commit its tag names, before any deployment', async () => {
+      const images = recordingImages();
+      // Each deployment call is checked against what the deploy check was asked by then.
+      const askedAtDeploy: string[][] = [];
+      const az = new RecordingAz();
+      const record = az.run.bind(az);
+      az.run = (args) => {
+        if (args[0] === 'deployment') askedAtDeploy.push([...images.asked]);
+        return record(args);
+      };
+      const done = await run(['apps'], { answers, images, az, loginImage: OUR_LOGIN });
+      expect(done.error).toBeUndefined();
+      expect(done.status).toBe(0);
+      expect(images.asked).toEqual([
+        'latest',
+        `digest ${COMMIT}`,
+        `verify ghcr.io/shahbaz242630/agent-x@${DIGEST} ${COMMIT}`,
+        LOGIN_VERIFY,
+      ]);
+      expect(askedAtDeploy.length).toBeGreaterThan(0);
+      for (const asked of askedAtDeploy) expect(asked).toContain(LOGIN_VERIFY);
+      expect(done.terminal.said).toContain(
+        `The login pages: our build of Zitadel's v4.20.8 (ghcr.io/shahbaz242630/agent-x-login@${LOGIN_DIGEST}).`,
+      );
+    });
+
+    it('sends nothing when our login image is refused, saying so', async () => {
+      const images = recordingImages({ refuseLogin: true });
+      const done = await run(['apps'], { answers, images, loginImage: OUR_LOGIN });
+      expect(done.status).toBeUndefined();
+      expect(String(done.error)).toContain(
+        "The login pages' image was refused (SIGNATURE_REFUSED), so nothing was deployed",
+      );
+      expect(done.az.deployment).toBeUndefined();
+      expect(done.az.sequence.filter((call) => call.startsWith('deployment'))).toEqual([]);
+      expect(images.asked.at(-1)).toBe(LOGIN_VERIFY);
+    });
+
+    it("takes Zitadel's own login image as pinned, asking the deploy check nothing more", async () => {
+      const images = recordingImages({ refuseLogin: true });
+      const done = await run(['apps'], { answers, images, loginImage: VENDOR_LOGIN });
+      expect(done.status).toBe(0);
+      expect(images.asked.some((asked) => asked.includes('agent-x-login'))).toBe(false);
     });
   });
 

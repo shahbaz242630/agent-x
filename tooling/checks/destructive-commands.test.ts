@@ -66,17 +66,23 @@ describe("the repository's destructive commands", () => {
   });
 
   it('removes in an image build only absolute paths written out', () => {
-    for (const file of ['Dockerfile', 'tooling/load/Dockerfile']) {
+    for (const file of ['Dockerfile', 'tooling/load/Dockerfile', 'deploy/login/Dockerfile']) {
+      // Each instruction on one line, its continued lines joined, so every path the removal names is read.
       const removes = textOf(file)
+        .replaceAll('\r\n', '\n')
+        .replaceAll(/\s*\\\n\s*/g, ' ')
         .split('\n')
         .filter((line) => /\brm\s+-/.test(line));
       expect(removes, file).toHaveLength(1);
       const targets = (removes[0] ?? '')
         .replace(/^.*?\brm\s+-rf\s+/, '')
-        .replace(/\s*\\\s*$/, '')
+        .trim()
         .split(/\s+/);
+      expect(targets.length, file).toBeGreaterThan(0);
       for (const target of targets)
-        expect(target, file).toMatch(/^\/(?:var\/lib\/apt\/lists|usr\/local\/lib\/node_modules|opt\/yarn-)/);
+        expect(target, file).toMatch(
+          /^\/(?:var\/lib\/apt\/lists\/\*|usr\/local\/lib\/node_modules\/(?:npm|corepack)|opt\/yarn-\*|usr\/local\/bin\/(?:npm|npx|corepack|yarn|yarnpkg))$/,
+        );
     }
   });
 

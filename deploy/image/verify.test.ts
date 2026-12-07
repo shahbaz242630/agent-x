@@ -11,6 +11,7 @@ import {
   identityOf,
   IMAGE_REPOSITORY,
   LOAD_SIGNER,
+  LOGIN_SIGNER,
   main,
   OIDC_ISSUER,
   type Run,
@@ -194,6 +195,36 @@ describe('SEC-SC-02 verify-before-deploy: only our signed image, by digest, at t
         reason: 'INPUT_INVALID',
         detail: `not ${LOAD_SIGNER.repository}@sha256:<64 hex digits>`,
       });
+    });
+  });
+
+  describe("our login image (deploy/login): its own repository and signer, never the app's or the load image's", () => {
+    const LOGIN_IMAGE = `${LOGIN_SIGNER.repository}@${DIGEST}`;
+
+    it('is signed by the Login image workflow on main, started by hand', () => {
+      expect(identityOf(LOGIN_SIGNER)).toBe(
+        'https://github.com/shahbaz242630/agent-x/.github/workflows/login-image.yml@refs/heads/main',
+      );
+      expect(signerFlags(COMMIT, LOGIN_SIGNER)).toContain('workflow_dispatch');
+    });
+
+    it("takes the login signer from its repository on the command line, and refuses it in another's place", () => {
+      expect(signerOf(LOGIN_IMAGE)).toBe(LOGIN_SIGNER);
+      expect(signerOf(`${LOGIN_SIGNER.repository}:v4.20.8`)).toBe(APP_SIGNER);
+      expect(digestOf(LOGIN_IMAGE, LOGIN_SIGNER)).toBe(DIGEST);
+      for (const other of [APP_SIGNER, LOAD_SIGNER]) expect(digestOf(LOGIN_IMAGE, other)).toBeUndefined();
+      expect(digestOf(IMAGE, LOGIN_SIGNER)).toBeUndefined();
+      expect(digestOf(LOAD_IMAGE, LOGIN_SIGNER)).toBeUndefined();
+    });
+
+    it("checks it against the Login image workflow's signature, named in what it prints", () => {
+      const lines: string[] = [];
+      const cosign = fakeCosign({ verify: GOOD_SIGNATURE, attestation: GOOD_SBOM });
+      expect(main([LOGIN_IMAGE, COMMIT], cosign, (line: string) => lines.push(line))).toBe(EXIT.VERIFIED);
+      expect(lines).toEqual([
+        `Verified ${LOGIN_IMAGE}: signed by ${identityOf(LOGIN_SIGNER)} at commit ${COMMIT}, with its SBOM.`,
+      ]);
+      expect(cosign.calls[0]).toEqual(signatureArgs(LOGIN_IMAGE, COMMIT, LOGIN_SIGNER));
     });
   });
 
@@ -404,7 +435,7 @@ describe('SEC-SC-02 verify-before-deploy: only our signed image, by digest, at t
       const { code, lines } = run(argv, fakeCosign({}));
       expect(code).toBe(EXIT.INPUT_INVALID);
       expect(lines).toEqual([
-        `Usage: node deploy/image/verify.ts ${IMAGE_REPOSITORY}@sha256:<64 hex> <40-hex commit> (or ${LOAD_SIGNER.repository}@…)`,
+        `Usage: node deploy/image/verify.ts ${IMAGE_REPOSITORY}@sha256:<64 hex> <40-hex commit> (or ${LOAD_SIGNER.repository}@…, ${LOGIN_SIGNER.repository}@…)`,
       ]);
     });
 

@@ -6695,6 +6695,17 @@ describe('SEC-OPS-09 each rule can fail', () => {
           }),
         ),
       ).toEqual([refuses('images', 'ca-agentx-stg-login')]);
+      // Our build of the login pages left out: refused once a pin moves them to it, which the checks also make.
+      expect(
+        policyProblemsOf(
+          changed(DEFINITION('images'), (definition) => {
+            for (const leaf of leaves(ruleOf(definition).if).filter(
+              (each) => each.notLike === 'ghcr.io/shahbaz242630/agent-x-login:*',
+            ))
+              leaf.notLike = 'ghcr.io/shahbaz242630/agent-x-logins:*';
+          }),
+        ),
+      ).toEqual([refuses('images', 'ca-agentx-stg-login')]);
       // The load test's image left out: refused only in a load run, which the checks also make.
       expect(
         policyProblemsOf(
@@ -6796,7 +6807,7 @@ describe('SEC-OPS-09 each rule can fail', () => {
         floor,
       ]);
       // Turned around, refusing an app that keeps to https: every app (the API as shipped, as a release leaves it,
-      // and at four replicas), and the bad example let through.
+      // and at four replicas; the login pages as shipped and on our build), and the bad example let through.
       expect(
         policyProblemsOf(
           changed(DEFINITION('apps-https'), (definition) => {
@@ -6808,6 +6819,7 @@ describe('SEC-OPS-09 each rule can fail', () => {
         ...[
           'ca-agentx-stg-api',
           'ca-agentx-stg-zitadel',
+          'ca-agentx-stg-login',
           'ca-agentx-stg-login',
           'ca-agentx-stg-api',
           'ca-agentx-stg-api',

@@ -66,6 +66,7 @@ import { MACHINE_ID_HEADER } from '../../packages/platform/src/config/machine-id
 import { APP_KEYS, newAppKeys, PUBLIC_HALVES } from './app-keys.ts';
 import { type ConsoleState, consolePatch, consoleStateOf, type DoorShape } from './auth-door.ts';
 import { expiryLine, expiryProblems } from './secret-expiry.ts';
+import { checkLoginImage, pinnedLoginImage } from './login-image.ts';
 
 /** The app's keys and the operator's key's public half (PL-57): each created once, never written again. */
 const CREATED_ONCE: readonly string[] = [...APP_KEYS, ...PUBLIC_HALVES.values()];
@@ -1137,6 +1138,8 @@ export interface Steps {
   readonly unattended?: Unattended;
   /** Zitadel's version, and its setup run ahead of the apps when the version moves (AZ29, zitadel-upgrade.ts). */
   readonly zitadel?: ZitadelSetup;
+  /** The login pages' image apps sends: staging.apps.bicepparam's zitadelLoginImage (login-image.ts). */
+  readonly loginImage?: () => string;
   /** The operator's own shell, for the optional settings it alone gives (SA6's add-a-passkey host); none where unset. */
   readonly env?: Readonly<Record<string, string | undefined>>;
 }
@@ -3107,6 +3110,18 @@ async function firstRuns(
   return upgrade === undefined || setUpFirst(steps, subscription, upgrade, { values, held: runFirst });
 }
 
+/** The login pages' pinned image, when it is our build of Zitadel's, checked as the app's is (login-image.ts). */
+function confirmLoginImage(steps: Steps, images: Images): void {
+  if (steps.loginImage === undefined) throw new Error('No way to read the pinned login image was given.');
+  checkLoginImage(
+    steps.loginImage(),
+    (login, at, signer) => images.verify(login, at, signer),
+    (line) => {
+      steps.terminal.say(line);
+    },
+  );
+}
+
 async function deployApps(
   steps: Steps,
   {
@@ -3151,6 +3166,7 @@ async function deployApps(
     throw new Error(`The image was refused (${outcome.reason}), so nothing was deployed:\n${outcome.detail}`);
   }
   steps.terminal.say('Verified.');
+  confirmLoginImage(steps, images);
   const runFirst = await migrationsFirst(steps, subscription, served, release, {
     apiStopped: apiStopped === true,
     asked: migrateFirst === true,
@@ -3313,6 +3329,7 @@ export function realSteps(terminal: Terminal, az: Az): Steps {
     images: realImages(),
     dns: realDns(),
     checkout: () => realCheckout(),
+    loginImage: () => pinnedLoginImage(),
     env: process.env,
   };
 }

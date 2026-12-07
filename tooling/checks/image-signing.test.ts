@@ -13,6 +13,8 @@ import {
   identityOf,
   IMAGE_REPOSITORY,
   LOAD_SIGNER,
+  LOGIN_SIGNER,
+  type Signer,
   SIGNER_IDENTITY,
   SIGNING_WORKFLOW,
   SOURCE_REPOSITORY,
@@ -88,12 +90,14 @@ describe('SEC-SC-02 the image is signed only by CI on main, and verified before 
       );
     // The prune job holds it too, to remove old versions (G4-5b): it asks for no signing token (below),
     // runs no code but ours, and never logs in to the registry, so nothing it could push would verify.
-    // The load test's image is published and signed the same way by its own workflow (below).
+    // The load test's image and our login image are published and signed the same way by their own workflows (below).
     expect(holding('packages').sort()).toEqual([
       `${SIGNING_WORKFLOW}: image-attest`,
       `${SIGNING_WORKFLOW}: image-publish`,
       `${LOAD_SIGNER.workflow}: load-image-attest`,
       `${LOAD_SIGNER.workflow}: load-image-publish`,
+      `${LOGIN_SIGNER.workflow}: login-image-attest`,
+      `${LOGIN_SIGNER.workflow}: login-image-publish`,
       `${RELEASE_WORKFLOW}: image-prune`,
     ]);
     expect(
@@ -114,6 +118,8 @@ describe('SEC-SC-02 the image is signed only by CI on main, and verified before 
         '.github/workflows/job-starts.yml: watch',
         `${LOAD_SIGNER.workflow}: load-image-attest`,
         `${LOAD_SIGNER.workflow}: load-image-publish`,
+        `${LOGIN_SIGNER.workflow}: login-image-attest`,
+        `${LOGIN_SIGNER.workflow}: login-image-publish`,
         // AZ5: the infrastructure plan and its approved deploy, Azure's tokens too.
         `${RELEASE_WORKFLOW}: infra-deploy`,
         `${RELEASE_WORKFLOW}: infra-plan`,
@@ -198,8 +204,8 @@ describe('SEC-SC-02 the image is signed only by CI on main, and verified before 
         (candidate.steps ?? []).filter((step) => step.uses?.startsWith('sigstore/cosign-installer@') === true),
       ),
     );
-    // Two for the app's image, two for the load test's.
-    expect(installs).toHaveLength(4);
+    // Two for the app's image, two for the load test's, two for our login image's.
+    expect(installs).toHaveLength(6);
     for (const step of installs) {
       const [major = 0, minor = 0, patch = 0] = (step.with?.['cosign-release'] ?? '')
         .replace(/^v/, '')
@@ -298,113 +304,152 @@ describe('SEC-SC-02 the image is signed only by CI on main, and verified before 
   });
 });
 
-// The load test's image (D2c, partner S153), held to the app image's rules above.
-describe("SEC-SC-02 the load test's image is signed only by its workflow, from main, started by hand", () => {
-  const load = workflows.find(({ file }) => file === LOAD_SIGNER.workflow)?.workflow as
-    (Workflow & { on: Record<string, unknown> }) | undefined;
-  if (load === undefined) throw new Error(`${LOAD_SIGNER.workflow} is missing`);
-  const { job: loadJob, steps: loadSteps, indexOf: loadIndex } = helpersFor(LOAD_SIGNER.workflow, load);
+// The load test's image (D2c, partner S153) and our build of Zitadel's login pages (ADR-003), each held to the app
+// image's rules above by its own workflow.
+describe.each([
+  {
+    what: "the load test's image",
+    signer: LOAD_SIGNER,
+    prefix: 'load-image',
+    dockerfile: 'tooling/load/Dockerfile',
+    smoke: 'k6 version',
+    tag: 'COMMIT',
+  },
+  {
+    what: 'our login image',
+    signer: LOGIN_SIGNER,
+    prefix: 'login-image',
+    dockerfile: 'deploy/login/Dockerfile',
+    smoke: 'docker image inspect "${BASE}"',
+    tag: 'TAG',
+  },
+] satisfies { what: string; signer: Signer; prefix: string; dockerfile: string; smoke: string; tag: string }[])(
+  'SEC-SC-02 $what is signed only by its workflow, from main, started by hand',
+  ({ signer, prefix, dockerfile, smoke, tag }) => {
+    const own = workflows.find(({ file }) => file === signer.workflow)?.workflow as
+      (Workflow & { on: Record<string, unknown> }) | undefined;
+    if (own === undefined) throw new Error(`${signer.workflow} is missing`);
+    const { job: ownJob, steps: ownSteps, indexOf: ownIndex } = helpersFor(signer.workflow, own);
+    const [publish, sbom, scan, attest] = ['publish', 'sbom', 'scan', 'attest'].map((part) => `${prefix}-${part}`) as [
+      string,
+      string,
+      string,
+      string,
+    ];
 
-  it('runs only when started by hand, and every job only from main', () => {
-    expect(Object.keys(load.on)).toEqual(['workflow_dispatch']);
-    expect(LOAD_SIGNER.trigger).toBe('workflow_dispatch');
-    expect(Object.keys(load.jobs).sort()).toEqual([
-      'load-image-attest',
-      'load-image-publish',
-      'load-image-sbom',
-      'load-image-scan',
-    ]);
-    for (const candidate of Object.values(load.jobs)) expect(candidate.if).toBe("github.ref == 'refs/heads/main'");
-  });
-
-  it("publishes where the deploy check's load signer looks, from the load Dockerfile", () => {
-    expect(identityOf(LOAD_SIGNER)).toContain(`/${LOAD_SIGNER.workflow}@refs/heads/main`);
-    for (const name of Object.keys(load.jobs)) expect(loadJob(name).env?.IMAGE).toBe(LOAD_SIGNER.repository);
-    const scan = loadSteps('load-image-sbom').find((step) => step.uses?.startsWith('anchore/sbom-action@') === true);
-    expect(scan?.with?.image).toBe(`${LOAD_SIGNER.repository}@\${{ needs.load-image-publish.outputs.digest }}`);
-    expect(loadSteps('load-image-publish').find((step) => step.name === 'Build the image')?.run).toContain(
-      '--file tooling/load/Dockerfile',
-    );
-  });
-
-  it.each([
-    ['load-image-sbom', 'anchore/sbom-action@'],
-    ['load-image-scan', 'anchore/scan-action@'],
-  ])('gives %s, outside code, no registry login: the image is pulled, and the login ended, first', (name, action) => {
-    const pull = loadIndex(name, running('docker pull'));
-    const scanner = loadIndex(name, (step) => step.uses?.startsWith(action) === true);
-    expect(pull).toBeLessThan(scanner);
-    expect(loadSteps(name)[pull]?.run).toMatch(/^trap 'docker logout ghcr\.io' EXIT\n/);
-    expect(Object.keys(loadSteps(name)[scanner]?.with ?? {}).filter((input) => input.startsWith('registry-'))).toEqual(
-      [],
-    );
-  });
-
-  it('keeps the SBOM in a job that can only read, and the scan report only, waited on by nothing', () => {
-    expect(loadJob('load-image-sbom').permissions).toEqual({ packages: 'read' });
-    expect(loadJob('load-image-scan').permissions).toEqual({
-      contents: 'read',
-      packages: 'read',
-      'security-events': 'write',
+    it('runs only when started by hand, and every job only from main', () => {
+      expect(Object.keys(own.on)).toEqual(['workflow_dispatch']);
+      expect(signer.trigger).toBe('workflow_dispatch');
+      expect(Object.keys(own.jobs).sort()).toEqual([attest, publish, sbom, scan]);
+      for (const candidate of Object.values(own.jobs)) expect(candidate.if).toBe("github.ref == 'refs/heads/main'");
     });
-    expect([loadJob('load-image-scan').needs ?? []].flat()).toEqual(['load-image-publish']);
-    const scan = loadSteps('load-image-scan').find((step) => step.uses?.startsWith('anchore/scan-action@') === true);
-    expect(scan?.with?.image).toBe(`${LOAD_SIGNER.repository}@\${{ needs.load-image-publish.outputs.digest }}`);
-    expect(scan?.with?.['fail-build']).toBe(false);
-    expect(Object.values(load.jobs).filter((other) => [other.needs ?? []].flat().includes('load-image-scan'))).toEqual(
-      [],
-    );
-  });
 
-  it('checks the built image before it pushes, and signs and attests by the digest it pushed', () => {
-    const smoke = loadIndex('load-image-publish', running('k6 version'));
-    const push = loadIndex('load-image-publish', (step) => step.name === 'Push');
-    expect(smoke).toBeLessThan(push);
-    expect(loadSteps('load-image-publish')[push]?.run).toContain(
-      'docker image inspect "${IMAGE}:${COMMIT}" --format \'{{range .RepoDigests}}{{.}} {{end}}\'',
-    );
-    const signing = loadSteps('load-image-publish').filter(running('cosign sign '));
-    expect(signing.map((step) => [step.run, step.env?.DIGEST])).toEqual([
-      ['cosign sign --yes "${IMAGE}@${DIGEST}"', '${{ steps.push.outputs.digest }}'],
-    ]);
-    const attesting = loadSteps('load-image-attest').filter(running('cosign attest '));
-    expect(attesting).toHaveLength(1);
-    expect(attesting[0]?.run).toMatch(
-      /cosign attest --yes --type cyclonedx --predicate "\$\{files\[0\]\}" "\$\{IMAGE\}@\$\{DIGEST\}"\n?$/,
-    );
-  });
+    it("publishes where the deploy check's signer looks, from its own Dockerfile", () => {
+      expect(identityOf(signer)).toContain(`/${signer.workflow}@refs/heads/main`);
+      for (const name of Object.keys(own.jobs)) expect(ownJob(name).env?.IMAGE).toBe(signer.repository);
+      const action = ownSteps(sbom).find((step) => step.uses?.startsWith('anchore/sbom-action@') === true);
+      expect(action?.with?.image).toBe(`${signer.repository}@\${{ needs.${publish}.outputs.digest }}`);
+      expect(ownSteps(publish).find((step) => step.name === 'Build the image')?.run).toContain(`--file ${dockerfile}`);
+    });
 
-  it('proves each refusal against the real image, in order: unsigned, then no SBOM, then another commit', () => {
-    const unsigned = loadIndex('load-image-publish', expecting(EXIT.IMAGE_UNSIGNED));
-    const sign = loadIndex('load-image-publish', running('cosign sign '));
-    const noSbom = loadIndex('load-image-publish', expecting(EXIT.SBOM_MISSING));
-    expect(unsigned).toBeLessThan(sign);
-    expect(sign).toBeLessThan(noSbom);
-    const attest = loadIndex('load-image-attest', running('cosign attest '));
-    const accepted = loadIndex(
-      'load-image-attest',
+    it.each([
+      [sbom, 'anchore/sbom-action@'],
+      [scan, 'anchore/scan-action@'],
+    ])('gives %s, outside code, no registry login: the image is pulled, and the login ended, first', (name, action) => {
+      const pull = ownIndex(name, running('docker pull'));
+      const scanner = ownIndex(name, (step) => step.uses?.startsWith(action) === true);
+      expect(pull).toBeLessThan(scanner);
+      expect(ownSteps(name)[pull]?.run).toMatch(/^trap 'docker logout ghcr\.io' EXIT\n/);
+      expect(Object.keys(ownSteps(name)[scanner]?.with ?? {}).filter((input) => input.startsWith('registry-'))).toEqual(
+        [],
+      );
+    });
+
+    it('keeps the SBOM in a job that can only read, and the scan report only, waited on by nothing', () => {
+      expect(ownJob(sbom).permissions).toEqual({ packages: 'read' });
+      expect(ownJob(scan).permissions).toEqual({
+        contents: 'read',
+        packages: 'read',
+        'security-events': 'write',
+      });
+      expect([ownJob(scan).needs ?? []].flat()).toEqual([publish]);
+      const action = ownSteps(scan).find((step) => step.uses?.startsWith('anchore/scan-action@') === true);
+      expect(action?.with?.image).toBe(`${signer.repository}@\${{ needs.${publish}.outputs.digest }}`);
+      expect(action?.with?.['fail-build']).toBe(false);
+      expect(Object.values(own.jobs).filter((other) => [other.needs ?? []].flat().includes(scan))).toEqual([]);
+    });
+
+    it('checks the built image before it pushes, and signs and attests by the digest it pushed', () => {
+      const checked = ownIndex(publish, running(smoke));
+      const push = ownIndex(publish, (step) => step.name === 'Push');
+      expect(checked).toBeLessThan(push);
+      expect(ownSteps(publish)[push]?.run).toContain(
+        `docker image inspect "\${IMAGE}:\${${tag}}" --format '{{range .RepoDigests}}{{.}} {{end}}'`,
+      );
+      const signing = ownSteps(publish).filter(running('cosign sign '));
+      expect(signing.map((step) => [step.run, step.env?.DIGEST])).toEqual([
+        ['cosign sign --yes "${IMAGE}@${DIGEST}"', '${{ steps.push.outputs.digest }}'],
+      ]);
+      const attesting = ownSteps(attest).filter(running('cosign attest '));
+      expect(attesting).toHaveLength(1);
+      expect(attesting[0]?.run).toMatch(
+        /cosign attest --yes --type cyclonedx --predicate "\$\{files\[0\]\}" "\$\{IMAGE\}@\$\{DIGEST\}"\n?$/,
+      );
+    });
+
+    it('proves each refusal against the real image, in order: unsigned, then no SBOM, then another commit', () => {
+      const unsigned = ownIndex(publish, expecting(EXIT.IMAGE_UNSIGNED));
+      const sign = ownIndex(publish, running('cosign sign '));
+      const noSbom = ownIndex(publish, expecting(EXIT.SBOM_MISSING));
+      expect(unsigned).toBeLessThan(sign);
+      expect(sign).toBeLessThan(noSbom);
+      const attested = ownIndex(attest, running('cosign attest '));
+      const accepted = ownIndex(
+        attest,
+        (step) => running('node deploy/image/verify.ts')(step) && step.env?.EXPECTED_EXIT === undefined,
+      );
+      const otherCommit = ownIndex(attest, expecting(EXIT.SIGNATURE_REFUSED));
+      expect(attested).toBeLessThan(accepted);
+      expect(accepted).toBeLessThan(otherCommit);
+      expect(ownSteps(attest)[accepted]?.env?.COMMIT).toBe('${{ github.sha }}');
+      expect(ownSteps(attest)[otherCommit]?.env?.COMMIT).toMatch(/^[0-9a-f]{40}$/);
+      const proofs = Object.keys(own.jobs)
+        .flatMap(ownSteps)
+        .filter((step) => step.env?.EXPECTED_EXIT !== undefined);
+      expect(proofs).toHaveLength(3);
+      for (const proof of proofs) {
+        expect(proof.run).toContain('node deploy/image/verify.ts "${IMAGE}@${DIGEST}" "${COMMIT}" || status=$?');
+        expect(proof.run).toContain('if [ "${status}" -ne "${EXPECTED_EXIT}" ]; then');
+      }
+    });
+
+    it("uses the runner's own Node where it signs, and logs out of the registry even when a step fails", () => {
+      for (const name of [publish, attest]) {
+        const setupNode = ownSteps(name).find((step) => step.uses?.startsWith('actions/setup-node@') === true);
+        expect(setupNode?.with?.['check-latest']).toBe(false);
+        expect(ownSteps(name).at(-1)).toMatchObject({ if: 'always()', run: 'docker logout ghcr.io' });
+      }
+    });
+  },
+);
+
+// The login image's tag names the commit that signed it (deploy/azure/login-image.ts reads it back).
+describe('our login image is tagged with Zitadel’s version and the commit it was built at', () => {
+  const login = workflows.find(({ file }) => file === LOGIN_SIGNER.workflow)?.workflow;
+  if (login === undefined) throw new Error(`${LOGIN_SIGNER.workflow} is missing`);
+  const { steps: loginSteps } = helpersFor(LOGIN_SIGNER.workflow, login);
+
+  it('builds and pushes under <version>-<commit>, and gives that line to pin only once the deploy check accepts it', () => {
+    const naming = loginSteps('login-image-publish').find((step) => step.name === "Name the image's tag");
+    expect(naming?.run).toContain('echo "tag=${version}-${COMMIT}" >> "${GITHUB_OUTPUT}"');
+    expect(naming?.env?.COMMIT).toBe('${{ github.sha }}');
+    const steps = loginSteps('login-image-attest');
+    const accepted = steps.findIndex(
       (step) => running('node deploy/image/verify.ts')(step) && step.env?.EXPECTED_EXIT === undefined,
     );
-    const otherCommit = loadIndex('load-image-attest', expecting(EXIT.SIGNATURE_REFUSED));
-    expect(attest).toBeLessThan(accepted);
-    expect(accepted).toBeLessThan(otherCommit);
-    expect(loadSteps('load-image-attest')[accepted]?.env?.COMMIT).toBe('${{ github.sha }}');
-    expect(loadSteps('load-image-attest')[otherCommit]?.env?.COMMIT).toMatch(/^[0-9a-f]{40}$/);
-    const proofs = Object.keys(load.jobs)
-      .flatMap(loadSteps)
-      .filter((step) => step.env?.EXPECTED_EXIT !== undefined);
-    expect(proofs).toHaveLength(3);
-    for (const proof of proofs) {
-      expect(proof.run).toContain('node deploy/image/verify.ts "${IMAGE}@${DIGEST}" "${COMMIT}" || status=$?');
-      expect(proof.run).toContain('if [ "${status}" -ne "${EXPECTED_EXIT}" ]; then');
-    }
-  });
-
-  it("uses the runner's own Node where it signs, and logs out of the registry even when a step fails", () => {
-    for (const name of ['load-image-publish', 'load-image-attest']) {
-      const setupNode = loadSteps(name).find((step) => step.uses?.startsWith('actions/setup-node@') === true);
-      expect(setupNode?.with?.['check-latest']).toBe(false);
-      expect(loadSteps(name).at(-1)).toMatchObject({ if: 'always()', run: 'docker logout ghcr.io' });
-    }
+    const pin = steps.findIndex((step) => step.name === 'Say what to pin');
+    expect(accepted).toBeGreaterThan(-1);
+    expect(pin).toBeGreaterThan(accepted);
+    expect(steps[pin]?.run).toContain('echo "${IMAGE}:${TAG}@${DIGEST}"');
   });
 });

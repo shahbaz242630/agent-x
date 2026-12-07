@@ -42,9 +42,14 @@ interface ImageSource {
   /** The parameter (staging's file) or the service (the compose file) that pins it. */
   read: { parameter: string } | { service: string };
   name: string;
+  /** Another image it may be pinned as instead: for the login pages, our build of Zitadel's (deploy/login/Dockerfile). */
+  orOurs?: string;
   runs: string;
   risk: string;
 }
+
+/** Our build of Zitadel's login pages (deploy/login/Dockerfile), which the Login image workflow publishes. */
+export const OUR_LOGIN_IMAGE = 'ghcr.io/shahbaz242630/agent-x-login';
 
 const SOURCES: readonly ImageSource[] = [
   {
@@ -62,6 +67,7 @@ const SOURCES: readonly ImageSource[] = [
     file: STAGING_PARAMETERS,
     read: { parameter: 'zitadelLoginImage' },
     name: 'ghcr.io/zitadel/zitadel-login',
+    orOurs: OUR_LOGIN_IMAGE,
     runs: 'staging and the local stack run',
     risk: 'Sign-in may be at risk.',
   },
@@ -113,9 +119,10 @@ export function watchedImages(read: (file: string) => string): WatchedImage[] {
         : serviceImage(text, source.read.service);
     const where = 'parameter' in source.read ? `parameter ${source.read.parameter}` : `service ${source.read.service}`;
     const name = image === undefined ? undefined : PINNED.exec(image)?.groups?.name;
-    if (name !== source.name) {
+    if (name === undefined || ![source.name, source.orOurs].includes(name)) {
+      const pinned = source.orOurs === undefined ? source.name : `${source.name} (or our build, ${source.orOurs})`;
       throw new Error(
-        `${source.file} (${where}) no longer pins ${source.name} as name:tag@sha256:<digest>, so the daily watch ` +
+        `${source.file} (${where}) no longer pins ${pinned} as name:tag@sha256:<digest>, so the daily watch ` +
           `can't tell which ${source.label} image to scan. Pin it again, or move this watch's reading ` +
           `(tooling/image-watch/watch.ts) to where it is pinned now.`,
       );
@@ -255,6 +262,17 @@ export interface GrypeReport {
 const OWN_MODULE = { image: 'zitadel', package: 'github.com/zitadel/zitadel' } as const;
 const COVERED = 'covered by the advisory check';
 
+/** What a person does about a red image: a vendor's moves to a newer release; ours is rebuilt, taking Alpine's fixes. */
+const whatToDo = (image: WatchedImage): string =>
+  image.image.startsWith(`${OUR_LOGIN_IMAGE}:`)
+    ? `Rebuild our login image, which takes Alpine's newest fixes (gh workflow run login-image.yml --ref main), ` +
+      `pin the line its run's summary gives in staging.apps.bicepparam and the compose stack, then run the hand ` +
+      `deploy (apps); a fix only Zitadel can ship comes with Dependabot's bump of deploy/login/Dockerfile. When ` +
+      `neither has the fix yet, accept it there with a reason and a review date.`
+    : `Move the image to a release that carries the fixes (Dependabot's weekly bump, or by hand per ADR-003), then ` +
+      `run the hand deploy where staging runs it; or, when no vendor image has the fix yet, accept it there with a ` +
+      `reason and a review date.`;
+
 const verdictOf = (serious: boolean, acceptedUntil: string | undefined): string => {
   if (!serious) return 'report only';
   return acceptedUntil === undefined ? 'red' : `accepted until ${acceptedUntil}`;
@@ -313,10 +331,8 @@ export function judgeGrype(
       : [
           `${image.label} (${image.image}), which ${image.runs}, has ${String(blocking.length)} high or critical ` +
             `known ${blocking.length === 1 ? 'vulnerability' : 'vulnerabilities'} with a fix available that ` +
-            `${ACCEPTED_FILE} does not accept: ${named.join('; ')}${more}. ${image.risk} Move the image to a ` +
-            `release that carries the fixes (Dependabot's weekly bump, or by hand per ADR-003), then run the hand ` +
-            `deploy where staging runs it; or, when no vendor image has the fix yet, accept it there with a ` +
-            `reason and a review date. The full list is in this run's summary.`,
+            `${ACCEPTED_FILE} does not accept: ${named.join('; ')}${more}. ${image.risk} ${whatToDo(image)} ` +
+            `The full list is in this run's summary.`,
         ];
   const table = rows.map(
     (row) =>
