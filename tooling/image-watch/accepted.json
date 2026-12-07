@@ -74,70 +74,70 @@
       "image": "zitadel-login",
       "id": "CVE-2026-107493",
       "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r2; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r2; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-21"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-107493",
       "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r2; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r2; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-21"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-107494",
       "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.10-r0; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.10-r0; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-21"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-107494",
       "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.10-r0; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libssl3 3.5.10-r0; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-21"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-107496",
       "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-17"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-107496",
       "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-17"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-121482",
       "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.10-r0; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.10-r0; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-21"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-121482",
       "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.10-r0; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libssl3 3.5.10-r0; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-21"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-124709",
       "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r2; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r2; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-21"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-124709",
       "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r2; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r2; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-21"
     },
     {
@@ -172,56 +172,56 @@
       "image": "zitadel-login",
       "id": "CVE-2026-84786",
       "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.10-r0; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.10-r0; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-21"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-84786",
       "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.10-r0; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libssl3 3.5.10-r0; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-21"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-88823",
       "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-17"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-88823",
       "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-17"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-95691",
       "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-17"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-95691",
       "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-17"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-95692",
       "package": "libcrypto3",
-      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libcrypto3 3.5.9-r1; still present (libcrypto3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-17"
     },
     {
       "image": "zitadel-login",
       "id": "CVE-2026-95692",
       "package": "libssl3",
-      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image uses its own built-in OpenSSL, not this package.",
+      "reason": "OpenSSL: fixed upstream in libssl3 3.5.9-r1; still present (libssl3 3.5.9-r0) in v4.20.8 and in v4.21.0 (Alpine 3.24.4), the newest tags of this image: no vendor image with it yet. Node in the image also bundles its own OpenSSL 3.5.9 (same upstream version, not scanned as a package): no vendor image has a fixed Node or OpenSSL yet.",
       "reviewBy": "2026-12-17"
     },
     {
