@@ -1138,6 +1138,8 @@ export interface Steps {
   readonly unattended?: Unattended;
   /** Zitadel's version, and its setup run ahead of the apps when the version moves (AZ29, zitadel-upgrade.ts). */
   readonly zitadel?: ZitadelSetup;
+  /** The login pages' image apps sends: staging.apps.bicepparam's zitadelLoginImage (login-image.ts). */
+  readonly loginImage?: () => string;
   /** The operator's own shell, for the optional settings it alone gives (SA6's add-a-passkey host); none where unset. */
   readonly env?: Readonly<Record<string, string | undefined>>;
 }
@@ -3153,8 +3155,9 @@ async function deployApps(
   }
   steps.terminal.say('Verified.');
   // The login pages' image, when it is our build of Zitadel's, checked as the app's is (login-image.ts).
+  if (steps.loginImage === undefined) throw new Error('No way to read the pinned login image was given.');
   checkLoginImage(
-    pinnedLoginImage(),
+    steps.loginImage(),
     (login, at, signer) => images.verify(login, at, signer),
     (line) => {
       steps.terminal.say(line);
@@ -3322,6 +3325,7 @@ export function realSteps(terminal: Terminal, az: Az): Steps {
     images: realImages(),
     dns: realDns(),
     checkout: () => realCheckout(),
+    loginImage: () => pinnedLoginImage(),
     env: process.env,
   };
 }
