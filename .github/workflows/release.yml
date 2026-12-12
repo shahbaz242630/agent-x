@@ -345,6 +345,8 @@ jobs:
           AGENTX_AZURE_APP_HOST: ${{ secrets.AGENTX_AZURE_APP_HOST }}
           AGENTX_AZURE_ZITADEL_ADMIN_EMAIL: ${{ secrets.AGENTX_AZURE_ZITADEL_ADMIN_EMAIL }}
           AGENTX_AZURE_API_OIDC_CLIENT_ID: ${{ secrets.AGENTX_AZURE_API_OIDC_CLIENT_ID }}
+          # The foundation's GitHub-ranges check signs in: an anonymous call shares the runner's address limit (403, S233).
+          GH_TOKEN: ${{ github.token }}
         run: node deploy/azure/infra.ts plan "${COMMIT}" "${DIGEST}"
 
       - name: Sign out of Azure
@@ -429,6 +431,8 @@ jobs:
           AGENTX_AZURE_APP_HOST: ${{ secrets.AGENTX_AZURE_APP_HOST }}
           AGENTX_AZURE_ZITADEL_ADMIN_EMAIL: ${{ secrets.AGENTX_AZURE_ZITADEL_ADMIN_EMAIL }}
           AGENTX_AZURE_API_OIDC_CLIENT_ID: ${{ secrets.AGENTX_AZURE_API_OIDC_CLIENT_ID }}
+          # The foundation's GitHub-ranges check signs in: an anonymous call shares the runner's address limit (403, S233).
+          GH_TOKEN: ${{ github.token }}
         run: node deploy/azure/infra.ts deploy foundation "${COMMIT}"
 
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
