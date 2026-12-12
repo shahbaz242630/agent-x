@@ -37,6 +37,9 @@ const seenOf = (key: string) => {
   if (found === undefined) throw new Error(key);
   return found;
 };
+// The SDK cases below use a fixed last-seen version, not seen.json's, so moving
+// seen.json at an upgrade leaves their releases newer or older as written.
+const SDK_SEEN = { version: 'v2.4.0', note: 'fixed for these tests' };
 const release = (tag: string, more: Partial<Release> = {}): Release => ({
   tag_name: tag,
   prerelease: false,
@@ -88,7 +91,7 @@ describe('the MCP release watch (6E4)', () => {
     });
 
     it('goes red on a fake newer release of the SDK (positive control), naming it, its link and the file to move', () => {
-      const { errors, summary } = judgeSource(source('typescript-sdk'), seenOf('typescript-sdk'), [
+      const { errors, summary } = judgeSource(source('typescript-sdk'), SDK_SEEN, [
         release('v2.5.0'),
         release('v2.4.1'),
         release('v2.4.0'),
@@ -106,7 +109,7 @@ describe('the MCP release watch (6E4)', () => {
     });
 
     it('goes red on a release of the server package alone, with no umbrella tag', () => {
-      const { errors } = judgeSource(source('typescript-sdk'), seenOf('typescript-sdk'), [
+      const { errors } = judgeSource(source('typescript-sdk'), SDK_SEEN, [
         release('@modelcontextprotocol/server@2.4.1'),
         release('v2.4.0'),
       ]);
@@ -133,7 +136,7 @@ describe('the MCP release watch (6E4)', () => {
         release('v2.6.0-beta.1', { prerelease: true }),
         release('v2.4.0'),
       ];
-      expect(judgeSource(source('typescript-sdk'), seenOf('typescript-sdk'), releases).errors).toEqual([]);
+      expect(judgeSource(source('typescript-sdk'), SDK_SEEN, releases).errors).toEqual([]);
       const canary = release('v0.24.0+canary.1', { prerelease: true });
       expect(judgeSource(source('hermes-agent'), seenOf('hermes-agent'), [canary, release('v0.23.2')]).errors).toEqual(
         [],
