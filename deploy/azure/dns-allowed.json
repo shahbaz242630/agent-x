@@ -250,6 +250,10 @@
       "why": "behind Azure Monitor's UAE North ingestion"
     },
     {
+      "domain": "gig-warm-prod-qos.trafficmanager.net.",
+      "why": "behind qos.prod.warm.ingest.monitor.core.windows.net (Azure Monitor's ingestion health channel, looked up by the platform's own nodes): from 3 Dec 2026 the hop was blocked, firing the SEV-1 DNS alert every 15 minutes (S233)"
+    },
+    {
       "domain": "mcr.trafficmanager.net.",
       "why": "behind mcr.microsoft.com"
     },
