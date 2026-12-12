@@ -6,8 +6,8 @@
       "note": "S201 6E4 seed: the newest revision, which we serve (MCP-Guide.md §2)"
     },
     "typescript-sdk": {
-      "version": "v2.4.0",
-      "note": "S201 6E4 seed: the server and client we pin (2.4.0)"
+      "version": "v2.5.0",
+      "note": "S232: read; server and client pinned to 2.5.0. New @opentelemetry/api dependency stays off (we never pass openTelemetry); the text block added for structuredContent-only results never applies (our tools always set content); x-mcp-header and Ajv changes touch nothing we use"
     },
     "conformance": {
       "version": "v0.1.16",
