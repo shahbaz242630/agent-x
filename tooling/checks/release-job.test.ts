@@ -436,13 +436,19 @@ describe('the infrastructure plan and its approved deploy', () => {
       {
         name: 'Plan the infrastructure deploy this merge needs',
         id: 'plan',
-        env: { COMMIT: '${{ github.sha }}', DIGEST: '${{ needs.ci-image.outputs.digest }}', ...answersEnv },
+        env: {
+          COMMIT: '${{ github.sha }}',
+          DIGEST: '${{ needs.ci-image.outputs.digest }}',
+          ...answersEnv,
+          GH_TOKEN: '${{ github.token }}',
+        },
         run: 'node deploy/azure/infra.ts plan "${COMMIT}" "${DIGEST}"',
       },
     ]);
+    // The foundation's GitHub-ranges check signs in, as the plan's does: anonymous, it shares the runner's limit (403, S233).
     expect(
       deploySteps.filter((step) => step.env?.AGENTX_AZURE_AUTH_HOST !== undefined).map((step) => step.env),
-    ).toEqual([answersEnv, answersEnv, answersEnv]);
+    ).toEqual([{ ...answersEnv, GH_TOKEN: '${{ github.token }}' }, answersEnv, answersEnv]);
   });
 
   it('runs each planned step in order, each just after its own sign-in, and the set-up job after apps', () => {
