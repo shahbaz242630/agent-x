@@ -254,6 +254,22 @@
       "why": "behind qos.prod.warm.ingest.monitor.core.windows.net (Azure Monitor's ingestion health channel, looked up by the platform's own nodes): from 3 Dec 2026 the hop was blocked, firing the SEV-1 DNS alert every 15 minutes (S233)"
     },
     {
+      "domain": "wd-prod-xplat-func-brokerfun.trafficmanager.net.",
+      "why": "behind x.cp.wd.microsoft.com (Microsoft Defender's cloud broker, looked up by the platform's own nodes from 15 Dec 2026, S234)"
+    },
+    {
+      "domain": "wdprodxplatbrokerfuneuwest.azurewebsites.net.",
+      "why": "behind x.cp.wd.microsoft.com, after wd-prod-xplat-func-brokerfun.trafficmanager.net (S234); azurewebsites.net is a customer zone, so the exact name only"
+    },
+    {
+      "domain": "md-prod-simcon-tm-epp.trafficmanager.net.",
+      "why": "behind global.endpoint.security.microsoft.com (Microsoft Defender for Endpoint, looked up by the platform's own nodes from 15 Dec 2026, S234)"
+    },
+    {
+      "domain": "lgn-rcp-api-uaenorth.lgn-rcp-ase-uaenorth.p.azurewebsites.net.",
+      "why": "Entra's UAE North sign-in helper, asked by the platform's own nodes; allowed before because its chain ended at a listed name, blocked since 1 Dec 2026 once every hop was judged, the asked name included (S234); azurewebsites.net is a customer zone, so the exact name only"
+    },
+    {
       "domain": "mcr.trafficmanager.net.",
       "why": "behind mcr.microsoft.com"
     },
