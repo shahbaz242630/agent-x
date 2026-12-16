@@ -116,7 +116,7 @@ param authHost string
 @minLength(4)
 param appHost string
 
-@description('SA6: the add-a-passkey page host, just below the auth host (addkey.<auth host>), served by the API; empty (the default) leaves adding a passkey inside Agent X off, with no door, certificate or setting for it. The domain never sits in this repository (Rule Book §7).')
+@description('SA6: the add-a-passkey page host, just below the auth host (addkey.<auth host>), served by the API; empty (the default) leaves adding a passkey inside Agent X off, with no door, certificate or setting for it. A person's apps takes it from AGENTX_AZURE_ADD_PASSKEY_HOST in their shell, CI's release from the staging environments' secret of that name (S234: without it the 7 Dec releases turned the page off). The domain never sits in this repository (Rule Book §7).')
 param addPasskeyHost string = ''
 
 @description('The API\'s client ID in Zitadel (B2-6), which Zitadel gave when the API was registered with it as a confidential web client; its secret is in the vault (api-oidc-client-secret). Visible ASCII, as the API\'s config takes it.')
