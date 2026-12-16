@@ -375,13 +375,18 @@ describe('the infrastructure plan and its approved deploy', () => {
   if (infraPlan === undefined || infraDeploy === undefined) throw new Error(`${RELEASE_WORKFLOW} has no infra jobs`);
   const planSteps = infraPlan.steps ?? [];
   const deploySteps = infraDeploy.steps ?? [];
-  /** The five answers to deploy.ts's prompts (infra.ts ANSWER_VARIABLES), each from the environment's secret of its name. */
+  /**
+   * The five answers to deploy.ts's prompts (infra.ts ANSWER_VARIABLES), and the add-a-passkey page's host (SA6), which
+   * apps reads from the shell and, missing, turns the page off (as CI's apps did on 7 Dec, S234): each from the
+   * environment's secret of its name.
+   */
   const ANSWERS = [
     'AGENTX_AZURE_ALERT_EMAIL',
     'AGENTX_AZURE_AUTH_HOST',
     'AGENTX_AZURE_APP_HOST',
     'AGENTX_AZURE_ZITADEL_ADMIN_EMAIL',
     'AGENTX_AZURE_API_OIDC_CLIENT_ID',
+    'AGENTX_AZURE_ADD_PASSKEY_HOST',
   ];
   const answersEnv = Object.fromEntries(ANSWERS.map((name) => [name, `\${{ secrets.${name} }}`]));
   const LOGIN = {
