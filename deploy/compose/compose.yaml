@@ -239,7 +239,7 @@ services:
 
   # Zitadel's schemas in its own database, as its owner (ADR-003; Zitadel v4).
   zitadel-init:
-    image: ghcr.io/zitadel/zitadel:v4.20.8@sha256:0e7230f53b34ae65a846ab77eddf7c9ec804715de44076f133a09933b7b2659d
+    image: ghcr.io/zitadel/zitadel:v4.22.0@sha256:03f2e7d52ca60eee277cc8938b2fe65c4d72c19fe86fa9bfc43710e92939d322
     command: ['init', 'zitadel']
     environment:
       <<: *zitadel-database
@@ -259,7 +259,7 @@ services:
   # `login-client` with a key prepare generated: Zitadel holds only the public
   # half, and no token is ever written to disk or shared between containers.
   zitadel:
-    image: ghcr.io/zitadel/zitadel:v4.20.8@sha256:0e7230f53b34ae65a846ab77eddf7c9ec804715de44076f133a09933b7b2659d
+    image: ghcr.io/zitadel/zitadel:v4.22.0@sha256:03f2e7d52ca60eee277cc8938b2fe65c4d72c19fe86fa9bfc43710e92939d322
     command: ['start-from-setup', '--masterkeyFromEnv', '--tlsMode', 'disabled']
     environment:
       <<: *zitadel-database
@@ -342,7 +342,7 @@ services:
   # (AUDIENCE). The image runs as its own unprivileged user: our build of
   # Zitadel's (deploy/login, Alpine's updates, no package managers), as staging.
   login:
-    image: ghcr.io/shahbaz242630/agent-x-login:v4.20.8-f532662f68d2c224fdc1293305845856218ce31b@sha256:f0dac89fffe4edea6021640d6a5a6f4ef1d9ee0ce7102e6eb173afe4e7e21708
+    image: ghcr.io/zitadel/zitadel-login:v4.22.0@sha256:15f547506223991daf840057ab5e220e528e53576a8ce01f7178902901250d8f
     environment:
       ZITADEL_API_URL: http://zitadel:8080
       NEXT_PUBLIC_BASE_PATH: /ui/v2/login

@@ -855,7 +855,7 @@ const ONE_REPLICA: Readonly<Record<string, string>> = {
  * Zitadel's most copies, by environment (SA3a). None of its state is one copy's, read from the pinned image itself
  * (v4.17.3): its memory cache is off and the caches it uses are in Postgres, each projection takes a Postgres advisory
  * lock and its `current_states` row before it writes, its queue is River's in Postgres, and every copy mounts the one
- * master key from the vault (all unchanged in v4.19.5, S190, v4.20.3, S201, v4.20.5, S207, and v4.20.8, S229). Staging keeps one: its server's 35 user connections hold
+ * master key from the vault (all unchanged in v4.19.5, S190, v4.20.3, S201, v4.20.5, S207, v4.20.8, S229, and v4.22.0, S234). Staging keeps one: its server's 35 user connections hold
  * no second pool. Production runs up to four, each one's pool counted against its server (`connections`), and keeps
  * two running, so sign-in never hangs on one copy there. Each copy needs its own 16-bit machine ID for the IDs it makes
  * (two sharing one make the same IDs in the same 10 ms, SA3d): Zitadel asks the API for one at start, which hands them
@@ -875,7 +875,7 @@ export const ZITADEL_COPIES: Readonly<Record<Expectations['environment'], MostRe
  * The login pages' most copies, by environment (SA3c). None of their state is one copy's, read from the pinned image
  * itself (v4.17.3; v4.19.5 signs each `sessions` entry with a key every copy derives alike from the one mounted login
  * key file, as no ZITADEL_SESSION_COOKIE_SECRET is set; v4.20.3 signs its IdP flow proofs with the same key and binds
- * them to a `bindingId` cookie; v4.20.5 keeps its SMS code resend cooldown in each `sessions` entry; all still so in v4.20.8): a sign-in's sessions travel in the browser's own cookies
+ * them to a `bindingId` cookie; v4.20.5 keeps its SMS code resend cooldown in each `sessions` entry; all still so in v4.20.8 and v4.22.0): a sign-in's sessions travel in the browser's own cookies
  * (`sessions`, `fingerprintId`, `verificationCheck`, `bindingId`) and its request in the address (`requestId`), Next's key for server actions is the one built
  * into the image, the system user's key is the one mounted file, and its settings cache (on by default, 15 minutes)
  * only lets each copy be as stale as one would be. Staging keeps one; production two to four, as Zitadel's.
@@ -909,7 +909,7 @@ const AZURE_RESERVED_CONNECTIONS = 15;
 
 /**
  * Zitadel's pool where it sets none: ZITADEL_DATABASE_POSTGRES_MAXOPENCONNS's default, 10, read from the pinned
- * image's own binary (v4.17.3, 4D2e D12; the same in v4.19.5, v4.20.3, v4.20.5 and v4.20.8 defaults), not from its documentation.
+ * image's own binary (v4.17.3, 4D2e D12; the same in v4.19.5, v4.20.3, v4.20.5, v4.20.8 and v4.22.0 defaults), not from its documentation.
  */
 const ZITADEL_POOL = { setting: 'ZITADEL_DATABASE_POSTGRES_MAXOPENCONNS', unset: 10 } as const;
 
@@ -5847,9 +5847,11 @@ function badExamples(snapshot: Snapshot, guardrail: string): readonly PredictedR
  * PATCH of the containers alone, release.ts), which Azure judges merged with the
  * stored resource (AZ2b, S191), so it carries every stored field beside its image;
  * the load test's image by digest (D2c), with the API at the most replicas
- * any environment runs; and the login pages on Zitadel's own image, by tag and
- * digest, which a Zitadel upgrade moves them back to until our build of the new
- * version (deploy/login) is pinned.
+ * any environment runs; and the login pages on the other of their two allowed
+ * images, by tag and digest: Zitadel's own, which a Zitadel upgrade moves them
+ * back to until our build of the new version (deploy/login) is pinned, or ours,
+ * while the upgrade has Zitadel's pinned (S234). So each stays allowed whichever
+ * the deployment ships.
  */
 function mustPass(snapshot: Snapshot): readonly PredictedResource[] {
   const ours = [...ofType(snapshot, TYPES.app), ...ofType(snapshot, TYPES.job)].filter((found) =>
@@ -5859,7 +5861,11 @@ function mustPass(snapshot: Snapshot): readonly PredictedResource[] {
   return [
     ...loginPages.map((found) =>
       changedCopy(found, {
-        'template.containers.0.image': `ghcr.io/zitadel/zitadel-login:v4.20.8@sha256:${'0'.repeat(64)}`,
+        'template.containers.0.image': String(at(containersOf(found)[0], 'image')).startsWith(
+          'ghcr.io/zitadel/zitadel-login:',
+        )
+          ? `ghcr.io/shahbaz242630/agent-x-login:v4.22.0-${'0'.repeat(40)}@sha256:${'0'.repeat(64)}`
+          : `ghcr.io/zitadel/zitadel-login:v4.22.0@sha256:${'0'.repeat(64)}`,
       }),
     ),
     ...ours.flatMap((found) => [

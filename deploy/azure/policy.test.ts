@@ -6684,8 +6684,8 @@ describe('SEC-OPS-09 each rule can fail', () => {
           }),
         ),
       ).toContain(refuses('jobs-by-hand', 'job-agentx-stg-migrate'));
-      // Zitadel's own login image left out of those allowed: refused once a Zitadel upgrade moves the pin back to it,
-      // which the checks also make.
+      // Zitadel's own login image left out of those allowed: refused, whether the deployment ships it (a Zitadel
+      // upgrade, until our build is pinned) or the checks carry it (mustPass).
       expect(
         policyProblemsOf(
           changed(DEFINITION('images'), (definition) => {
@@ -6696,7 +6696,7 @@ describe('SEC-OPS-09 each rule can fail', () => {
           }),
         ),
       ).toEqual([refuses('images', 'ca-agentx-stg-login')]);
-      // Our build of the login pages, which staging runs, left out of those allowed.
+      // Our build of the login pages left out of those allowed: refused, shipped or carried by the checks.
       expect(
         policyProblemsOf(
           changed(DEFINITION('images'), (definition) => {

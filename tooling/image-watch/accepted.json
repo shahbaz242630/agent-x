@@ -272,6 +272,160 @@
       "package": "locales",
       "reason": "Fixed upstream in locales 2.41-12+deb13u6; still present (locales 2.41-12+deb13u5) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
       "reviewBy": "2026-12-28"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-mpg7-vg3p-wc3m",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-jmj2-9c5q-vw73",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-gvrf-jx37-rjv5",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-3wwj-8j6r-q339",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-4pf9-5fpx-xmr6",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-hqgx-p3r3-2cfg",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-6wwr-g865-f46r",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-mhqm-9wj8-w7r4",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-ph3c-p786-j4rp",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 7.5.24. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-7c32-79xj-j3jp",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.2. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-72fp-85cc-g945",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-rgjp-p5j7-w36x",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-343g-5v7x-x325",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-5qxq-cgm8-6j7r",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-xm6h-2993-3ch9",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-9239-v992-p74f",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-wpwg-r92p-fjjh",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-qv2w-fc3h-pm27",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-25mm-r35j-6hgm",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-9hmx-4f52-v64x",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-98v3-7xjr-fg83",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
+    },
+    {
+      "image": "zitadel-login",
+      "id": "GHSA-ffhw-4r4q-5cwv",
+      "package": "tar",
+      "reason": "tar 7.5.22 inside the npm bundled with Node in Zitadel's own login image v4.22.0, fixed in tar 8.0.0. Covers the vendor pin between PR 1 and PR 2 only (S234): our build (deploy/login) removes npm, and PR 2 pins it, so drop this then. The login pages run node apps/login/server.js and never npm.",
+      "reviewBy": "2026-12-23"
     }
   ]
 }
