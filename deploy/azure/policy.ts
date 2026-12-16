@@ -5847,9 +5847,11 @@ function badExamples(snapshot: Snapshot, guardrail: string): readonly PredictedR
  * PATCH of the containers alone, release.ts), which Azure judges merged with the
  * stored resource (AZ2b, S191), so it carries every stored field beside its image;
  * the load test's image by digest (D2c), with the API at the most replicas
- * any environment runs; and the login pages on Zitadel's own image, by tag and
- * digest, which a Zitadel upgrade moves them back to until our build of the new
- * version (deploy/login) is pinned.
+ * any environment runs; and the login pages on the other of their two allowed
+ * images, by tag and digest: Zitadel's own, which a Zitadel upgrade moves them
+ * back to until our build of the new version (deploy/login) is pinned, or ours,
+ * while the upgrade has Zitadel's pinned (S234). So each stays allowed whichever
+ * the deployment ships.
  */
 function mustPass(snapshot: Snapshot): readonly PredictedResource[] {
   const ours = [...ofType(snapshot, TYPES.app), ...ofType(snapshot, TYPES.job)].filter((found) =>
@@ -5859,7 +5861,11 @@ function mustPass(snapshot: Snapshot): readonly PredictedResource[] {
   return [
     ...loginPages.map((found) =>
       changedCopy(found, {
-        'template.containers.0.image': `ghcr.io/zitadel/zitadel-login:v4.20.8@sha256:${'0'.repeat(64)}`,
+        'template.containers.0.image': String(at(containersOf(found)[0], 'image')).startsWith(
+          'ghcr.io/zitadel/zitadel-login:',
+        )
+          ? `ghcr.io/shahbaz242630/agent-x-login:v4.22.0-${'0'.repeat(40)}@sha256:${'0'.repeat(64)}`
+          : `ghcr.io/zitadel/zitadel-login:v4.22.0@sha256:${'0'.repeat(64)}`,
       }),
     ),
     ...ours.flatMap((found) => [
