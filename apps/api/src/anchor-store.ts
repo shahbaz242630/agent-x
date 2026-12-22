@@ -119,6 +119,10 @@ export function webCopyLogger(logger: Logger): Logger {
     warn: renamed(logger.warn.bind(logger)),
     info: marked(logger.info.bind(logger)),
     debug: marked(logger.debug.bind(logger)),
+    warnWritten: (event: ProblemEvent, fields: Parameters<Logger['warnWritten']>[1]) => {
+      const web = (WEB_COPY_NAMES as Partial<Record<ProblemEvent, ProblemEvent>>)[event];
+      return logger.warnWritten(web ?? event, { ...fields, copy: 'web', ...(web && { was: event }) });
+    },
     child: (bindings: Parameters<Logger['child']>[0]) => webCopyLogger(logger.child(bindings)),
     flush: logger.flush.bind(logger),
   });
@@ -129,7 +133,7 @@ function keptIn(
   store: WriteOnceStore,
   epoch: number,
   { clock, witness, ...services }: StoreServices,
-  { cutOver, writes }: { readonly cutOver: boolean; readonly writes: (() => boolean) | undefined },
+  { keeps, writes }: { readonly keeps: boolean; readonly writes: (() => boolean) | undefined },
 ): AnchorsKept {
   const now = (): Date => clock.now();
   // Made after the log, which counts it: asked only once both are made.
@@ -141,7 +145,9 @@ function keptIn(
     store,
     epoch,
     now,
-    cutOver,
+    // Only a copy that keeps the anchors moves the store on, or notes the rebases it has warned of (AT17).
+    cutOver: keeps,
+    notesRebases: keeps,
     evicts: true,
     alsoHeld: () => kept.digest?.bytesHeld() ?? 0,
   });
@@ -180,7 +186,7 @@ export function anchorsKeptOf(
 ): AnchorsKept | undefined {
   const store = storeOf(config, services.logger, (environment) => !LOCAL_ONLY.includes(environment));
   // The API's jobs anchor, so they move the store on to the shards (PL-65 PR2); the operator's job only reads it.
-  return store && keptIn(store, config.audit.anchorEpoch, services, { cutOver: true, writes });
+  return store && keptIn(store, config.audit.anchorEpoch, services, { keeps: true, writes });
 }
 
 /**
@@ -206,7 +212,7 @@ export function anchorsReadOf(config: Config, services: StoreServices): AnchorsK
     config.audit.anchorEpoch,
     { ...services, logger },
     {
-      cutOver: false,
+      keeps: false,
       writes: undefined,
     },
   );

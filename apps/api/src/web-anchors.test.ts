@@ -162,6 +162,47 @@ describe('a web copy reads the anchors and the digest the jobs copy keeps (AT13b
     expect(web.digest.latest(CHAIN, 'agent', AGENT)).toBeUndefined();
   });
 
+  it('SEC-DB-11 AT17: goes by the jobs copy’s note of a rebase, and warns of one with none, noting nothing itself', async () => {
+    const directory = folder();
+    const rebaseOf = (id: string) =>
+      signRebase(keys, 1, {
+        id,
+        chain: `organisation:${ORG}`,
+        seq: 3n,
+        hash: Buffer.alloc(32, 3),
+        macKeyVersion: 1,
+        at: AT,
+        reason: 'repaired',
+        evidence: 'INC-2026-11-21',
+        from: null,
+      });
+    const known = rebaseOf('00000000-0000-4000-8000-000000000001');
+    await folderWriteOnceStore(directory).put(rebaseFileName(1, known.id), rebaseFile(known));
+    const warnedBy = async (kept: AnchorsKept, capture: LogCapture) => {
+      await kept.log.read();
+      await kept.log.flush();
+      return capture.lines().flatMap((line) => (line.event === 'audit.rebased' ? [line.rebaseId] : []));
+    };
+    const jobs = async () => {
+      const capture = new LogCapture();
+      const kept = anchorsKeptOf(configWith(directory), servicesWith(capture));
+      if (kept === undefined) throw new Error('a folder is named');
+      return warnedBy(kept, capture);
+    };
+
+    const early = webOver(directory);
+    const before = filesIn(directory);
+    expect(await warnedBy(early, early.capture)).toEqual([known.id]);
+    expect(filesIn(directory)).toEqual(before);
+    expect(early.said('audit.anchor_store_write_refused')).toEqual([]);
+
+    // The web copy's warning was no note: the jobs copy warns too, and notes it for every later start of either.
+    expect(await jobs()).toEqual([known.id]);
+    expect(await jobs()).toEqual([]);
+    const late = webOver(directory);
+    expect(await warnedBy(late, late.capture)).toEqual([]);
+  });
+
   it('never writes the store: reads add no file, and a write asked of it by mistake is refused and said', async () => {
     const directory = folder();
     await jobsRecord(directory, [['agent', AGENT, 7n]]);
@@ -266,6 +307,18 @@ describe('a web copy’s logger (AT13b)', () => {
       // TR-1: a read of the witness log failing once; its writes and lasting failures keep their names (they page).
       'audit.witness_read_failed': 'audit.web_witness_read_failed',
     });
+  });
+
+  it('passes on whether a warning was written, marked and renamed as any other (AT17)', () => {
+    const capture = new LogCapture();
+    const logger = webCopyLogger(testLogger(capture));
+    expect(logger.warnWritten('audit.rebased', { n: 1 })).toBe(true);
+    expect(logger.warnWritten('audit.anchor_store_unreadable')).toBe(true);
+    expect(capture.lines()).toEqual([
+      expect.objectContaining({ level: 'warn', event: 'audit.rebased', copy: 'web', n: 1 }),
+      expect.objectContaining({ event: 'audit.web_anchors_read_failed', was: 'audit.anchor_store_unreadable' }),
+    ]);
+    expect(capture.lines()[0]).not.toHaveProperty('was');
   });
 
   it('a store it never reads from the start pages once the alert limit has passed, and not before', async () => {
