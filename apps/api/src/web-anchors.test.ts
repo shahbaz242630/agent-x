@@ -309,6 +309,18 @@ describe('a web copy’s logger (AT13b)', () => {
     });
   });
 
+  it('passes on whether a warning was written, marked and renamed as any other (AT17)', () => {
+    const capture = new LogCapture();
+    const logger = webCopyLogger(testLogger(capture));
+    expect(logger.warnWritten('audit.rebased', { n: 1 })).toBe(true);
+    expect(logger.warnWritten('audit.anchor_store_unreadable')).toBe(true);
+    expect(capture.lines()).toEqual([
+      expect.objectContaining({ level: 'warn', event: 'audit.rebased', copy: 'web', n: 1 }),
+      expect.objectContaining({ event: 'audit.web_anchors_read_failed', was: 'audit.anchor_store_unreadable' }),
+    ]);
+    expect(capture.lines()[0]).not.toHaveProperty('was');
+  });
+
   it('a store it never reads from the start pages once the alert limit has passed, and not before', async () => {
     const directory = folder();
     await folderWriteOnceStore(directory).put('a-file', Buffer.from('x'));

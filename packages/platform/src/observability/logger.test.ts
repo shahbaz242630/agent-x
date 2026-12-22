@@ -48,6 +48,27 @@ function setup(options: { level?: LogLevel; cap?: number } = {}) {
   };
 }
 
+describe('AT17 a warning that says whether it was written', () => {
+  it('yes up to its event’s cap, through a child too; no past it, till the next minute', () => {
+    const { logger, lines, advance } = setup({ cap: 2 });
+    const child = logger.child({ orgId: 'o-1' });
+    const said = () => child.warnWritten(PROBLEM, { n: 1 });
+    expect([said(), said(), said()]).toEqual([true, true, false]);
+    expect(lines()).toHaveLength(2);
+    expect(lines()[0]).toMatchObject({ level: 'warn', event: PROBLEM, orgId: 'o-1', n: 1 });
+    expect(lines()[0]).toHaveProperty('says');
+    advance(60_000);
+    expect(said()).toBe(true);
+  });
+
+  it('no where the level leaves warnings out, whatever was written before', () => {
+    const { logger, lines } = setup({ level: 'error' });
+    logger.error(PROBLEM);
+    expect(logger.warnWritten(PROBLEM)).toBe(false);
+    expect(lines()).toHaveLength(1);
+  });
+});
+
 describe('4D2e Stage F the work a line belongs to', () => {
   it('says the correlation ID or run ID of the work under way, through any logger, past an await', async () => {
     const { logger, lines } = setup();

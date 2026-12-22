@@ -124,6 +124,11 @@ export interface Logger {
   readonly warn: ProblemMethod;
   readonly info: LogMethod;
   readonly debug: LogMethod;
+  /**
+   * `warn`, saying whether that line was written: not where the level leaves warnings out, nor where the event is past
+   * its cap this minute. For a caller that must not count as said what nobody can read (AT17).
+   */
+  readonly warnWritten: (event: ProblemEvent, fields?: LogFields) => boolean;
   child(bindings: LogBindings): Logger;
   /**
    * Writes any held-back counts now. Call it before the process exits, on a
@@ -190,6 +195,8 @@ function wordsAt(level: LogLevel, event: string): { says?: string } {
 function wrap(
   instance: pino.Logger,
   writeSuppressed: (includeCurrentMinute?: boolean) => void,
+  /** Whether the call made in `work` wrote its own line. */
+  writtenIn: (work: () => void) => boolean,
   correlationBound = false,
 ): Logger {
   const at =
@@ -208,9 +215,14 @@ function wrap(
     warn: at('warn'),
     info: at('info'),
     debug: at('debug'),
+    warnWritten: (event, fields) =>
+      writtenIn(() => {
+        at('warn')(event, fields);
+      }),
     child: (bindings) => {
       const kept = bindingsOf(bindings);
-      return wrap(instance.child(kept), writeSuppressed, correlationBound || kept.correlationId !== undefined);
+      const bound = correlationBound || kept.correlationId !== undefined;
+      return wrap(instance.child(kept), writeSuppressed, writtenIn, bound);
     },
     flush: () => {
       writeSuppressed(true);
@@ -273,6 +285,14 @@ function build(options: Omit<LoggerOptions, 'config'>, context: LogContext): Log
     }
   };
 
+  // Set by the hook below as a caller's own line goes out: never by a held-back count written on the way.
+  let wrote = false;
+  const writtenIn = (work: () => void): boolean => {
+    wrote = false;
+    work();
+    return wrote;
+  };
+
   const root = pino(
     {
       level: context.log.level,
@@ -292,11 +312,12 @@ function build(options: Omit<LoggerOptions, 'config'>, context: LogContext): Log
             if (!guard.admit(eventOf(args), level)) return;
           }
           method.apply(this, args);
+          if (!writingSummary) wrote = true;
         },
         streamWrite: (line) => redactLine(line, now),
       },
     },
     destination,
   );
-  return wrap(root, writeSuppressed);
+  return wrap(root, writeSuppressed, writtenIn);
 }

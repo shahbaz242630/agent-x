@@ -1291,9 +1291,10 @@ export function createAnchorLog({
   /**
    * A rebase said (AT17): the warning, unless the store holds the note that it was warned of before; then information.
    * Asked of every rebase, one that moves nothing too, as only its own time says it is an old one. A file at the note's
-   * name that is no note of ours is the alarm as well.
+   * name that is no note of ours is the alarm as well, and its warning waits in `last` for the read's others: it comes at
+   * every start, as its name is taken for good, so enough of them must not use up the logger's cap before a new one.
    */
-  const rebaseSaid = async (rebase: Rebase, did: ReturnType<typeof rebased>): Promise<void> => {
+  const rebaseSaid = async (rebase: Rebase, did: ReturnType<typeof rebased>, last: (() => void)[]): Promise<void> => {
     const noted = await notes.look(rebase);
     const organisation = rebase.chain.startsWith(ORGANISATION);
     const log = organisation ? logger.child({ orgId: rebase.chain.slice(ORGANISATION.length) }) : logger;
@@ -1309,10 +1310,15 @@ export function createAnchorLog({
       log.info('audit.rebase_known', fields);
       return;
     }
-    if (noted === 'invalid') alarm('rebase_note', { file: noteName(epoch, rebase) }, rebase.chain);
-    log.warn('audit.rebased', { ...fields, note: noted });
-    // Only now: a process stopped before its note is written warns again at the next start, never not at all.
-    notes.warned(rebase);
+    if (noted === 'invalid') {
+      alarm('rebase_note', { file: noteName(epoch, rebase) }, rebase.chain);
+      last.push(() => {
+        log.warn('audit.rebased', { ...fields, note: noted });
+      });
+      return;
+    }
+    // Noted only if the line was written: one the logger held back, or a process stopped first, is warned of next start.
+    if (log.warnWritten('audit.rebased', { ...fields, note: noted })) notes.warned(rebase);
   };
 
   /** A rebase's anchor as the chain's, marked as a rebase's: it isn't signed with this key. */
@@ -1321,7 +1327,7 @@ export function createAnchorLog({
   };
 
   /** One rebase file: taken in, or the alarm; one dated ahead of the clock is read again next time. */
-  const rebaseRead = async (name: string): Promise<void> => {
+  const rebaseRead = async (name: string, last: (() => void)[]): Promise<void> => {
     // Never more than a rebase's size fetched: one made huge, or put beyond a plain read, is no rebase, and must not stop
     // every read.
     const bytes = await store.getAtMost(name, MOST_FILE_BYTES);
@@ -1338,7 +1344,7 @@ export function createAnchorLog({
     }
     rebaseFilesRead.add(name);
     // Taken in before the store is asked for its note, so nothing kept meanwhile is judged by the anchor before it.
-    await rebaseSaid(read.rebase, rebased(read.rebase));
+    await rebaseSaid(read.rebase, rebased(read.rebase), last);
   };
 
   /**
@@ -1347,16 +1353,22 @@ export function createAnchorLog({
    */
   const readRebases = async (foreign: { count: number }): Promise<void> => {
     const start = rebaseFolder(epoch);
+    const last: (() => void)[] = [];
     let after: string | undefined;
-    do {
-      const page = await store.list(start, REBASES_A_PAGE, after);
-      foreign.count += page.foreign;
-      for (const name of page.names) {
-        if (!REBASE_ID.test(name.slice(start.length))) foreign.count += 1;
-        else if (!rebaseFilesRead.has(name)) await rebaseRead(name);
-      }
-      after = page.next;
-    } while (after !== undefined);
+    try {
+      do {
+        const page = await store.list(start, REBASES_A_PAGE, after);
+        foreign.count += page.foreign;
+        for (const name of page.names) {
+          if (!REBASE_ID.test(name.slice(start.length))) foreign.count += 1;
+          else if (!rebaseFilesRead.has(name)) await rebaseRead(name, last);
+        }
+        after = page.next;
+      } while (after !== undefined);
+    } finally {
+      // Said even if the read then fails: these files aren't read again by this process.
+      for (const say of last) say();
+    }
   };
 
   /** Whether a page holds any name but `except`: one of its own, one it would never write, or more to come. */

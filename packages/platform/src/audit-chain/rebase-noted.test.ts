@@ -2,14 +2,15 @@
 // a note could be missing, forged, replayed or unreadable.
 import { gzipSync } from 'node:zlib';
 
-import { createFakeWriteOnceStore, type FakeWriteOnceStore, LogCapture, testLogger } from '@agentx/testing';
+import { createFakeWriteOnceStore, type FakeWriteOnceStore, LogCapture } from '@agentx/testing';
 import { describe, expect, it } from 'vitest';
 
 import { createKeyProvider, type KeyProvider } from '../keys/key-provider.ts';
 import { byPurpose, PURPOSES } from '../keys/purposes.ts';
+import { createLogger } from '../observability/index.ts';
 import { signAnchor } from './anchor.ts';
 import { createAnchorLog } from './anchor-log.ts';
-import { MOST_NOTED, noteFile, noteName } from './rebase-noted.ts';
+import { noteFile, noteName } from './rebase-noted.ts';
 import { type Rebase, rebaseFile, rebaseFileName, signRebase } from './rebase.ts';
 
 const allKeys = (fill: number, version = 1): KeyProvider =>
@@ -54,12 +55,25 @@ const notesIn = (fake: FakeWriteOnceStore): string[] =>
   [...fake.files.keys()].filter((name) => name.includes('/rebases-noted/'));
 
 /** A process started now, its memory empty. */
-function started(fake: FakeWriteOnceStore, { notesRebases = true, holdingKeys = keys } = {}) {
+function started(
+  fake: FakeWriteOnceStore,
+  {
+    notesRebases = true,
+    holdingKeys = keys,
+    level = 'info',
+    cap = 600,
+  }: { notesRebases?: boolean; holdingKeys?: KeyProvider; level?: 'info' | 'error'; cap?: number } = {},
+) {
   const capture = new LogCapture();
   const log = createAnchorLog({
     store: fake.store,
     keys: holdingKeys,
-    logger: testLogger(capture),
+    logger: createLogger({
+      service: 'test',
+      config: { environment: 'test', release: 'r-1', log: { level, eventCapPerMinute: cap } },
+      destination: capture,
+      now: () => NOW.getTime(),
+    }),
     now: () => NOW,
     epoch: 1,
     alertAfterMs: DAY,
@@ -295,13 +309,74 @@ describe('SEC-DB-11 a note can’t be forged, replayed or used to silence anothe
     expect((await coldStart(fake)).lines('audit.rebased')).toEqual([expect.objectContaining({ note: 'none' })]);
   });
 
-  it('a flood notes no more than the logger is sure to have let out: the rest are warned of by the next start', async () => {
-    const flood = Array.from({ length: MOST_NOTED + 3 }, (_, index) => rebaseOf(index + 1));
+  it('a note signed with the audit-anchor key before this one still stands, while the process holds it', async () => {
+    const fake = holding(fresh);
+    fake.files.set(NAME, noteFile(keys, 1, fresh).bytes);
+    const rotated = createKeyProvider(
+      byPurpose((purpose) => {
+        const first = [1, Buffer.alloc(32, PURPOSES.indexOf(purpose) + 1)] as const;
+        return purpose === 'audit-anchor'
+          ? { current: 2, versions: new Map([first, [2, Buffer.alloc(32, 90)]]) }
+          : { current: 1, versions: new Map([first]) };
+      }),
+    );
+    const process = await coldStart(fake, { holdingKeys: rotated });
+    expect(process.warned()).toEqual([]);
+    expect(process.lines('audit.rebase_known')).toHaveLength(1);
+  });
+});
+
+describe('SEC-DB-11 only a warning the logger wrote is noted (AT17)', () => {
+  /** The lowest cap a minute the config takes (AGENTX_LOG_EVENT_CAP_PER_MINUTE). */
+  const LOWEST_CAP = 10;
+  const rebasesFrom = (first: number, count: number): Rebase[] =>
+    Array.from({ length: count }, (_, index) => rebaseOf(first + index));
+
+  it('a flood past the logger’s cap: those held back are not noted, and the next starts warn of them', async () => {
+    const flood = rebasesFrom(1, LOWEST_CAP + 3);
     const fake = holding(...flood);
-    const first = await coldStart(fake);
-    expect(first.warned()).toHaveLength(flood.length);
-    expect(notesIn(fake)).toHaveLength(MOST_NOTED);
-    expect((await coldStart(fake)).warned()).toEqual(flood.slice(MOST_NOTED).map(({ id }) => id));
-    expect((await coldStart(fake)).warned()).toEqual([]);
+    const ids = flood.map(({ id }) => id);
+    expect((await coldStart(fake, { cap: LOWEST_CAP })).warned()).toEqual(ids.slice(0, LOWEST_CAP));
+    expect(notesIn(fake)).toHaveLength(LOWEST_CAP);
+    expect((await coldStart(fake, { cap: LOWEST_CAP })).warned()).toEqual(ids.slice(LOWEST_CAP));
+    expect((await coldStart(fake, { cap: LOWEST_CAP })).warned()).toEqual([]);
+  });
+
+  it('as many false notes as the cap can’t hold back a new rebase: it is warned of, noted and then quiet; they alarm on', async () => {
+    const junked = rebasesFrom(1, LOWEST_CAP);
+    const good = rebaseOf(LOWEST_CAP + 1);
+    const fake = holding(...junked, good);
+    for (const rebase of junked) fake.files.set(noteName(1, rebase), Buffer.from('junk'));
+
+    const first = await coldStart(fake, { cap: LOWEST_CAP });
+    expect(first.warned()[0]).toBe(good.id);
+    expect(fake.files.get(noteName(1, good))).toBeDefined();
+    const second = await coldStart(fake, { cap: LOWEST_CAP });
+    expect(second.warned()).toEqual(junked.map(({ id }) => id));
+    for (const start of [first, second]) expect(start.lines('audit.integrity_failed')).toHaveLength(LOWEST_CAP);
+  });
+
+  it('a false note’s warning is said though the list of the rebases then fails', async () => {
+    const fake = holding(rebaseOf(1));
+    fake.files.set(noteName(1, rebaseOf(1)), Buffer.from('junk'));
+    let lists = 0;
+    fake.instead.list = async (start, most, after) => {
+      if (!start.endsWith('/rebases/')) return fake.real.list(start, most, after);
+      lists += 1;
+      if (lists > 1) throw new Error('the store is away');
+      return { ...(await fake.real.list(start, most, after)), next: 'more' };
+    };
+    const process = started(fake);
+    await process.log.read();
+    expect(process.log.state()).toBe('unreadable');
+    expect(process.warned()).toEqual([rebaseOf(1).id]);
+  });
+
+  it('a logger that leaves warnings out notes nothing: the first start that writes them warns', async () => {
+    const known = rebaseOf(1);
+    const fake = holding(known);
+    await coldStart(fake, { level: 'error' });
+    expect(notesIn(fake)).toEqual([]);
+    expect((await coldStart(fake)).warned()).toEqual([known.id]);
   });
 });

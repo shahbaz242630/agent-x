@@ -4,14 +4,18 @@
 // A note is one line in a file of its own in the anchors' store, `e<epoch>/rebases-noted/<digest>`, signed with the
 // `audit-anchor` key. The digest is over everything the rebase signs, its key version and its signature, so a note stands
 // for one exact rebase: never another with its ID, its chain or its time. Nothing the rebase says of itself (its `at`,
-// above all) is asked whether it is new. Only a process that keeps the anchors writes one, and only after its own warning
-// is out, so one stopped between the two warns again at its next start: a warning may repeat, never be lost.
+// above all) is asked whether it is new. Only a process that keeps the anchors writes one, and only once the logger says
+// its own warning was written, so one stopped between the two, or whose line the logger held back, leaves no note and the
+// next start warns: a warning may repeat, never be lost.
 //
 // Who could write a note early, to hide a rebase to come:
 //   - the database's keys reach nothing here: the note is in the store, not the database
 //   - the operator's identity can add files to the store, and holds `audit-rebase`, but not `audit-anchor`: a file it puts
 //     at a note's name is no note, so the rebase is warned of, and is the alarm besides
-//   - whoever holds `audit-anchor` can write anchors themselves (anchor-log.ts); nothing here guards against them
+//   - whoever holds `audit-anchor` can write anchors themselves (anchor-log.ts); nothing here guards against them. Every
+//     copy of the API holds it, production's `web` copies too, though those may only read the store: so a `web` copy
+//     broken into, together with the operator's access to the store, could note a rebase early, as the two together
+//     could already forge an anchor
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 
@@ -19,14 +23,6 @@ import { KeyError, type KeyProvider } from '../keys/key-provider.ts';
 import { encodeMessage, type Message } from '../keys/message.ts';
 import { OverwriteRefused, type WriteOnceStore } from '../storage/write-once.ts';
 import { isCount, MOST_FILE_BYTES, openedSmallFile, parsedJson, type Rebase, rebaseMessage } from './rebase.ts';
-
-/**
- * How many rebases one process notes at most: the lowest cap a minute the config lets the logger hold one event's
- * warnings to (AGENTX_LOG_EVENT_CAP_PER_MINUTE), so a rebase whose warning was held back is never noted, and a flood of
- * rebases can't hide the one that matters. There are a handful in an epoch; any past this are warned of again by the
- * next process, which notes the next of them.
- */
-export const MOST_NOTED = 10;
 
 /** Where a rebase's note goes: its epoch's folder, named by the digest of the whole signed rebase. */
 export const noteName = (epoch: number, rebase: Rebase): string => {
@@ -68,7 +64,7 @@ type Noted = 'noted' | 'none' | 'invalid' | 'unreadable';
 export interface RebaseNotes {
   /** What the store says of a rebase. Never throws: a question the store can't answer is warned of. */
   look(rebase: Rebase): Promise<Noted>;
-  /** The rebase's warning is out: its note may be written, unless this process has noted as many as it may. */
+  /** The rebase's warning was written: its note may be. */
   warned(rebase: Rebase): void;
   /** Writes the notes waiting. Throws as the store does; what is left is tried again next time. */
   write(): Promise<void>;
@@ -87,7 +83,6 @@ export function createRebaseNotes({
   readonly writes: boolean;
 }): RebaseNotes {
   const waiting = new Set<Rebase>();
-  let taken = 0;
   return {
     async look(rebase) {
       const name = noteName(epoch, rebase);
@@ -101,9 +96,7 @@ export function createRebaseNotes({
       }
     },
     warned(rebase) {
-      if (!writes || taken >= MOST_NOTED) return;
-      taken += 1;
-      waiting.add(rebase);
+      if (writes) waiting.add(rebase);
     },
     async write() {
       for (const rebase of waiting) {

@@ -119,6 +119,10 @@ export function webCopyLogger(logger: Logger): Logger {
     warn: renamed(logger.warn.bind(logger)),
     info: marked(logger.info.bind(logger)),
     debug: marked(logger.debug.bind(logger)),
+    warnWritten: (event: ProblemEvent, fields: Parameters<Logger['warnWritten']>[1]) => {
+      const web = (WEB_COPY_NAMES as Partial<Record<ProblemEvent, ProblemEvent>>)[event];
+      return logger.warnWritten(web ?? event, { ...fields, copy: 'web', ...(web && { was: event }) });
+    },
     child: (bindings: Parameters<Logger['child']>[0]) => webCopyLogger(logger.child(bindings)),
     flush: logger.flush.bind(logger),
   });
