@@ -2,276 +2,150 @@
   "accepted": [
     {
       "image": "nginx",
+      "id": "CVE-2026-124747",
+      "package": "busybox",
+      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-124747",
+      "package": "busybox-binsh",
+      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-124747",
+      "package": "ssl_client",
+      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
       "id": "CVE-2026-140044",
       "package": "busybox",
-      "reason": "Fixed upstream in busybox 1.37.0-r32; still present (busybox 1.37.0-r31) in 1.31.11-alpine-slim, the newest tag of this image (checked 15 Dec 2026, S234): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2026-12-28"
+      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r32; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-140044",
       "package": "busybox-binsh",
-      "reason": "Fixed upstream in busybox-binsh 1.37.0-r32; still present (busybox-binsh 1.37.0-r31) in 1.31.11-alpine-slim, the newest tag of this image (checked 15 Dec 2026, S234): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2026-12-28"
+      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r32; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-140044",
       "package": "ssl_client",
-      "reason": "Fixed upstream in ssl_client 1.37.0-r32; still present (ssl_client 1.37.0-r31) in 1.31.11-alpine-slim, the newest tag of this image (checked 15 Dec 2026, S234): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2026-12-28"
+      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r32; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-38753",
+      "package": "busybox",
+      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r34; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-38753",
+      "package": "busybox-binsh",
+      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r34; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-38753",
+      "package": "ssl_client",
+      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r34; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-38754",
+      "package": "busybox",
+      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r33; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-38754",
+      "package": "busybox-binsh",
+      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r33; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-38754",
+      "package": "ssl_client",
+      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r33; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-38755",
+      "package": "busybox",
+      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-38755",
+      "package": "busybox-binsh",
+      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
+    },
+    {
+      "image": "nginx",
+      "id": "CVE-2026-38755",
+      "package": "ssl_client",
+      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-4738",
       "package": "zlib",
-      "reason": "Fixed upstream in zlib 1.4-r0; still present (zlib 1.3.2-r1) in 1.31.11-alpine-slim, the newest tag of this image (checked 15 Dec 2026, S234): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2026-12-28"
+      "reason": "Fixed in Alpine 3.24's zlib 1.4-r0; still 1.3.2-r1 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-04"
     },
     {
-      "image": "postgres",
-      "id": "CVE-2026-107493",
-      "package": "libssl3t64",
-      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
+      "image": "zitadel",
+      "id": "GO-2026-7052",
+      "package": "golang.org/x/net",
+      "reason": "golang.org/x/net v0.61.0 built into Zitadel's own server v4.23.1, its newest release (checked 22 Dec 2026, S235), fixed in 0.64.0: only Zitadel can rebuild it. Denial of service only (a hostile backend sending very many trailers costs extra CPU), no access or data exposed. Moves with Zitadel's next release.",
+      "reviewBy": "2027-01-04"
     },
     {
-      "image": "postgres",
-      "id": "CVE-2026-107493",
-      "package": "openssl",
-      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
+      "image": "zitadel",
+      "id": "GO-2026-7052",
+      "package": "stdlib",
+      "reason": "stdlib go1.26.10 built into Zitadel's own server v4.23.1, its newest release (checked 22 Dec 2026, S235), fixed in 1.26.12: only Zitadel can rebuild it. Denial of service only (a hostile backend sending very many trailers costs extra CPU), no access or data exposed. Moves with Zitadel's next release.",
+      "reviewBy": "2027-01-04"
     },
     {
-      "image": "postgres",
-      "id": "CVE-2026-107493",
-      "package": "openssl-provider-legacy",
-      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
+      "image": "zitadel",
+      "id": "GO-2026-7051",
+      "package": "golang.org/x/net",
+      "reason": "golang.org/x/net v0.61.0 built into Zitadel's own server v4.23.1, its newest release (checked 22 Dec 2026, S235), fixed in 0.64.0: only Zitadel can rebuild it. Denial of service only (a very long invalid Unicode host name costs extra CPU), no access or data exposed. Moves with Zitadel's next release.",
+      "reviewBy": "2027-01-04"
     },
     {
-      "image": "postgres",
-      "id": "CVE-2026-107494",
-      "package": "libssl3t64",
-      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
+      "image": "zitadel",
+      "id": "GO-2026-7051",
+      "package": "stdlib",
+      "reason": "stdlib go1.26.10 built into Zitadel's own server v4.23.1, its newest release (checked 22 Dec 2026, S235), fixed in 1.26.12: only Zitadel can rebuild it. Denial of service only (a very long invalid Unicode host name costs extra CPU), no access or data exposed. Moves with Zitadel's next release.",
+      "reviewBy": "2027-01-04"
     },
     {
-      "image": "postgres",
-      "id": "CVE-2026-107494",
-      "package": "openssl",
-      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-107494",
-      "package": "openssl-provider-legacy",
-      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-107496",
-      "package": "libssl3t64",
-      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-107496",
-      "package": "openssl",
-      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-107496",
-      "package": "openssl-provider-legacy",
-      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-121482",
-      "package": "libssl3t64",
-      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-121482",
-      "package": "openssl",
-      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-121482",
-      "package": "openssl-provider-legacy",
-      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-124709",
-      "package": "libssl3t64",
-      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-124709",
-      "package": "openssl",
-      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-124709",
-      "package": "openssl-provider-legacy",
-      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-84786",
-      "package": "libssl3t64",
-      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-84786",
-      "package": "openssl",
-      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-84786",
-      "package": "openssl-provider-legacy",
-      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-88823",
-      "package": "libssl3t64",
-      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-88823",
-      "package": "openssl",
-      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-88823",
-      "package": "openssl-provider-legacy",
-      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-95691",
-      "package": "libssl3t64",
-      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-95691",
-      "package": "openssl",
-      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-95691",
-      "package": "openssl-provider-legacy",
-      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-95692",
-      "package": "libssl3t64",
-      "reason": "Fixed upstream in libssl3t64 3.5.10-1~deb13u1; still present (libssl3t64 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-95692",
-      "package": "openssl",
-      "reason": "Fixed upstream in openssl 3.5.10-1~deb13u1; still present (openssl 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-95692",
-      "package": "openssl-provider-legacy",
-      "reason": "Fixed upstream in openssl-provider-legacy 3.5.10-1~deb13u1; still present (openssl-provider-legacy 3.5.9-1~deb13u1) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-84243",
-      "package": "libc-bin",
-      "reason": "Fixed upstream in libc-bin 2.41-12+deb13u6; still present (libc-bin 2.41-12+deb13u5) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-84243",
-      "package": "libc-l10n",
-      "reason": "Fixed upstream in libc-l10n 2.41-12+deb13u6; still present (libc-l10n 2.41-12+deb13u5) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-84243",
-      "package": "libc6",
-      "reason": "Fixed upstream in libc6 2.41-12+deb13u6; still present (libc6 2.41-12+deb13u5) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-84243",
-      "package": "locales",
-      "reason": "Fixed upstream in locales 2.41-12+deb13u6; still present (locales 2.41-12+deb13u5) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-136270",
-      "package": "libc-bin",
-      "reason": "Fixed upstream in libc-bin 2.41-12+deb13u6; still present (libc-bin 2.41-12+deb13u5) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-136270",
-      "package": "libc-l10n",
-      "reason": "Fixed upstream in libc-l10n 2.41-12+deb13u6; still present (libc-l10n 2.41-12+deb13u5) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-136270",
-      "package": "libc6",
-      "reason": "Fixed upstream in libc6 2.41-12+deb13u6; still present (libc6 2.41-12+deb13u5) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
-    },
-    {
-      "image": "postgres",
-      "id": "CVE-2026-136270",
-      "package": "locales",
-      "reason": "Fixed upstream in locales 2.41-12+deb13u6; still present (locales 2.41-12+deb13u5) in 18.7-trixie, the newest tag of this image (checked 15 Dec 2026, S234: digest unchanged; Debian's fix not yet in a vendor image). Local stack and database tests only; staging uses Azure's managed Postgres.",
-      "reviewBy": "2026-12-28"
+      "image": "zitadel",
+      "id": "GO-2026-7037",
+      "package": "stdlib",
+      "reason": "stdlib go1.26.10 built into Zitadel's own server v4.23.1, its newest release (checked 22 Dec 2026, S235), fixed in 1.26.12 / 1.27.5: only Zitadel can rebuild it. Denial of service only (a crafted Content-Type or Content-Disposition header costs extra memory), no access or data exposed. Moves with Zitadel's next release.",
+      "reviewBy": "2027-01-04"
     }
   ]
 }

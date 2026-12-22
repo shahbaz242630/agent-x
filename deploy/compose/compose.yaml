@@ -54,7 +54,7 @@ services:
   # (tooling/test-db/postgres-images.ts; a check keeps the two digests equal).
   # It starts empty but for its superuser; db-setup gives it everything else.
   db:
-    image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     environment:
       POSTGRES_PASSWORD: ${AGENTX_LOCAL_POSTGRES_ADMIN_PASSWORD:?}
       # Passwords for every connection, local ones included: no trust auth anywhere.
@@ -239,7 +239,7 @@ services:
 
   # Zitadel's schemas in its own database, as its owner (ADR-003; Zitadel v4).
   zitadel-init:
-    image: ghcr.io/zitadel/zitadel:v4.22.0@sha256:03f2e7d52ca60eee277cc8938b2fe65c4d72c19fe86fa9bfc43710e92939d322
+    image: ghcr.io/zitadel/zitadel:v4.23.1@sha256:7c0498f653f4274d6d39637a15721f81f0ca36991cadfe90f1bc04e8692b914b
     command: ['init', 'zitadel']
     environment:
       <<: *zitadel-database
@@ -259,7 +259,7 @@ services:
   # `login-client` with a key prepare generated: Zitadel holds only the public
   # half, and no token is ever written to disk or shared between containers.
   zitadel:
-    image: ghcr.io/zitadel/zitadel:v4.22.0@sha256:03f2e7d52ca60eee277cc8938b2fe65c4d72c19fe86fa9bfc43710e92939d322
+    image: ghcr.io/zitadel/zitadel:v4.23.1@sha256:7c0498f653f4274d6d39637a15721f81f0ca36991cadfe90f1bc04e8692b914b
     command: ['start-from-setup', '--masterkeyFromEnv', '--tlsMode', 'disabled']
     environment:
       <<: *zitadel-database
@@ -342,7 +342,7 @@ services:
   # (AUDIENCE). The image runs as its own unprivileged user: our build of
   # Zitadel's (deploy/login, Alpine's updates, no package managers), as staging.
   login:
-    image: ghcr.io/shahbaz242630/agent-x-login:v4.22.0-b9a05e8f80831ea849f5484a479847e08d7b0204@sha256:c8753cf34fb36f8d6c37df287076dad29b8b8751ccc32fb0e35ede62fe2e51e3
+    image: ghcr.io/shahbaz242630/agent-x-login:v4.23.1-b610e1b2510179c1f1eb96f709f7a67e6e782ac2@sha256:b541e10bd7c2d8163ff667c14060b0d3cc7260f528b75c3e89f1af72f2435741
     environment:
       ZITADEL_API_URL: http://zitadel:8080
       NEXT_PUBLIC_BASE_PATH: /ui/v2/login
