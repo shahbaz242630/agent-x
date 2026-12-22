@@ -52,7 +52,9 @@
 // passed over, here and in every file read after, so a restart can't bring the old one back. A
 // snapshot leaves a chain still at its rebase out, as the rebase's own file holds it; the check then
 // signs it again as its own (anchor-check.ts). One badly signed, or not a rebase file, is the alarm,
-// once a process; one dated past the clock waits, the alarm each read until its time.
+// once a process; one dated past the clock waits, the alarm each read until its time. Each is warned of once
+// (`audit.rebased`), across restarts: a process that keeps the anchors notes it in the store, signed, once its warning
+// is out (rebase-noted.ts, AT17), and a rebase with no sound note is warned of whatever its time says.
 //
 // The sharded store (PL-65 PR2, shards.ts): a process this version runs moves the store on to it at its first write after
 // a whole read (`cutOver`, the API's): the signed cutover marker first (cutover.ts), then every file in the shards, each
@@ -121,6 +123,7 @@ import {
   shardsDoneFile,
   shardsDoneName,
 } from './cutover.ts';
+import { createRebaseNotes, noteName } from './rebase-noted.ts';
 import { isCount, MOST_FILE_BYTES, type Rebase, rebaseFolder, readRebaseFile, timeIn } from './rebase.ts';
 import {
   bodyHash,
@@ -685,6 +688,7 @@ export function createAnchorLog({
   mostFileBytes = heapsFileBytes(),
   cutOver = false,
   evicts = false,
+  notesRebases = false,
   alsoHeld = () => 0,
 }: {
   readonly store: WriteOnceStore;
@@ -708,6 +712,12 @@ export function createAnchorLog({
    */
   readonly evicts?: boolean;
   /**
+   * Whether this process notes in the store each rebase it has warned of, so no later one warns again (AT17): the API's
+   * that keep the anchors. The rest go by the notes there and write none: a web copy's store refuses every write, and
+   * the operator's tools don't hold the key that signs one.
+   */
+  readonly notesRebases?: boolean;
+  /**
    * What else this process holds of the store, in bytes, counted against the same budget (AT13: the signed states'
    * digest, digest-log.ts, which keeps itself to half of it): shards go to make room for it as for anchors.
    */
@@ -728,6 +738,7 @@ export function createAnchorLog({
   // marked in `anchors`, and each copy of one `latest` gives out, so a copy kept back is still a rebase's.
   const rebases = new Map<string, Rebase>();
   const rebaseFilesRead = new Set<string>();
+  const notes = createRebaseNotes({ store, keys, epoch, writes: notesRebases });
   // Whether a file at the marker's name that is none, another name under `cutover/`, a name under `shards/` with no
   // marker, and a file at the done record's name that is none, have been said: each the alarm once a process.
   const said = { marker: false, cutover: false, shards: false, done: false };
@@ -1255,13 +1266,15 @@ export function createAnchorLog({
 
   /**
    * A rebase taken in: the chain's newest, so it stands in for an anchor older than it, and a place a pass reached
-   * before it goes, or the next resume would find the chain moved and raise the alarm. Said on a line of its own.
+   * before it goes, or the next resume would find the chain moved and raise the alarm. One no later than the chain's
+   * newest moves nothing. Whether the chain's anchor moved, and the anchor it held.
    */
-  const rebased = (rebase: Rebase): void => {
-    const before = rebases.get(rebase.chain);
-    if (before !== undefined && before.at >= rebase.at) return;
-    rebases.set(rebase.chain, rebase);
+  const rebased = (rebase: Rebase): { readonly moved: boolean; readonly anchorSeq: bigint | null } => {
     const held = anchors.get(rebase.chain);
+    const anchorSeq = held?.seq ?? null;
+    const before = rebases.get(rebase.chain);
+    if (before !== undefined && before.at >= rebase.at) return { moved: false, anchorSeq };
+    rebases.set(rebase.chain, rebase);
     const moved = held === undefined || held.at < rebase.at;
     // A shard let go takes its rebases in first when it is read again (PR3).
     if (moved && takes(shardOf(rebase.chain))) rebaseAnchored(rebase);
@@ -1272,17 +1285,34 @@ export function createAnchorLog({
       const place = places.get(rebase.chain);
       if (place !== undefined && place.began < rebase.at) places.delete(rebase.chain);
     }
+    return { moved, anchorSeq };
+  };
+
+  /**
+   * A rebase said (AT17): the warning, unless the store holds the note that it was warned of before; then information.
+   * Asked of every rebase, one that moves nothing too, as only its own time says it is an old one. A file at the note's
+   * name that is no note of ours is the alarm as well.
+   */
+  const rebaseSaid = async (rebase: Rebase, did: ReturnType<typeof rebased>): Promise<void> => {
+    const noted = await notes.look(rebase);
     const organisation = rebase.chain.startsWith(ORGANISATION);
     const log = organisation ? logger.child({ orgId: rebase.chain.slice(ORGANISATION.length) }) : logger;
-    log.warn('audit.rebased', {
+    const fields = {
       chain: organisation ? 'organisation' : 'platform',
       rebaseId: rebase.id,
       seq: rebase.seq,
-      anchorSeq: held?.seq ?? null,
-      moved,
+      ...did,
       reason: rebase.reason,
       at: rebase.at.toISOString(),
-    });
+    };
+    if (noted === 'noted') {
+      log.info('audit.rebase_known', fields);
+      return;
+    }
+    if (noted === 'invalid') alarm('rebase_note', { file: noteName(epoch, rebase) }, rebase.chain);
+    log.warn('audit.rebased', { ...fields, note: noted });
+    // Only now: a process stopped before its note is written warns again at the next start, never not at all.
+    notes.warned(rebase);
   };
 
   /** A rebase's anchor as the chain's, marked as a rebase's: it isn't signed with this key. */
@@ -1307,7 +1337,8 @@ export function createAnchorLog({
       return;
     }
     rebaseFilesRead.add(name);
-    rebased(read.rebase);
+    // Taken in before the store is asked for its note, so nothing kept meanwhile is judged by the anchor before it.
+    await rebaseSaid(read.rebase, rebased(read.rebase));
   };
 
   /**
@@ -2383,6 +2414,7 @@ export function createAnchorLog({
         unsent = await madeFile({ kind: oldKind() });
         await send(unsent);
       }
+      await notes.write();
       writeFailingSince = undefined;
     } catch (error) {
       writeFailed(error);

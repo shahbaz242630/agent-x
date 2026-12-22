@@ -162,6 +162,47 @@ describe('a web copy reads the anchors and the digest the jobs copy keeps (AT13b
     expect(web.digest.latest(CHAIN, 'agent', AGENT)).toBeUndefined();
   });
 
+  it('SEC-DB-11 AT17: goes by the jobs copy’s note of a rebase, and warns of one with none, noting nothing itself', async () => {
+    const directory = folder();
+    const rebaseOf = (id: string) =>
+      signRebase(keys, 1, {
+        id,
+        chain: `organisation:${ORG}`,
+        seq: 3n,
+        hash: Buffer.alloc(32, 3),
+        macKeyVersion: 1,
+        at: AT,
+        reason: 'repaired',
+        evidence: 'INC-2026-11-21',
+        from: null,
+      });
+    const known = rebaseOf('00000000-0000-4000-8000-000000000001');
+    await folderWriteOnceStore(directory).put(rebaseFileName(1, known.id), rebaseFile(known));
+    const warnedBy = async (kept: AnchorsKept, capture: LogCapture) => {
+      await kept.log.read();
+      await kept.log.flush();
+      return capture.lines().flatMap((line) => (line.event === 'audit.rebased' ? [line.rebaseId] : []));
+    };
+    const jobs = async () => {
+      const capture = new LogCapture();
+      const kept = anchorsKeptOf(configWith(directory), servicesWith(capture));
+      if (kept === undefined) throw new Error('a folder is named');
+      return warnedBy(kept, capture);
+    };
+
+    const early = webOver(directory);
+    const before = filesIn(directory);
+    expect(await warnedBy(early, early.capture)).toEqual([known.id]);
+    expect(filesIn(directory)).toEqual(before);
+    expect(early.said('audit.anchor_store_write_refused')).toEqual([]);
+
+    // The web copy's warning was no note: the jobs copy warns too, and notes it for every later start of either.
+    expect(await jobs()).toEqual([known.id]);
+    expect(await jobs()).toEqual([]);
+    const late = webOver(directory);
+    expect(await warnedBy(late, late.capture)).toEqual([]);
+  });
+
   it('never writes the store: reads add no file, and a write asked of it by mistake is refused and said', async () => {
     const directory = folder();
     await jobsRecord(directory, [['agent', AGENT, 7n]]);

@@ -467,7 +467,7 @@ export const PLAIN_WORDS = {
   'audit.rebased': {
     happened: "The operator moved an audit chain's trusted point on with a signed rebase.",
     broke: 'The tamper check now trusts that chain from the new point; what it trusted before is set aside.',
-    next: 'Find the incident that asked for it. If none did, the rebase key was used by someone else: treat it as a break-in.',
+    next: 'Find the incident that asked for it. If none did, treat it as a break-in. It is said only once, so act on it now.',
   },
   'audit.backlog': {
     happened: 'A record had too much unchecked recent history to be verified while showing a list.',
