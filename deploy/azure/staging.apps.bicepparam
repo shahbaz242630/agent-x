@@ -33,7 +33,7 @@ param zitadelAdminEmail = readEnvironmentVariable('AGENTX_AZURE_ZITADEL_ADMIN_EM
 // runs (tooling/checks/images.test.ts keeps them equal): our build of Zitadel's
 // (deploy/login), which apps runs only once the Login image workflow's
 // signature checks out at the commit its tag names (login-image.ts).
-param zitadelLoginImage = 'ghcr.io/zitadel/zitadel-login:v4.23.1@sha256:2b91af955f88d53391f2c9524435bb5c67ed69ed609c99d08eef96241ec54ea6'
+param zitadelLoginImage = 'ghcr.io/shahbaz242630/agent-x-login:v4.23.1-b610e1b2510179c1f1eb96f709f7a67e6e782ac2@sha256:b541e10bd7c2d8163ff667c14060b0d3cc7260f528b75c3e89f1af72f2435741'
 
 param appHost = readEnvironmentVariable('AGENTX_AZURE_APP_HOST')
 // SA6: the add-a-passkey page's host, from the same shell; unset leaves adding a passkey inside Agent X off.
