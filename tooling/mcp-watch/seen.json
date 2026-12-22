@@ -6,12 +6,12 @@
       "note": "S201 6E4 seed: the newest revision, which we serve (MCP-Guide.md §2)"
     },
     "typescript-sdk": {
-      "version": "v2.5.0",
-      "note": "S232: read; server and client pinned to 2.5.0. New @opentelemetry/api dependency stays off (we never pass openTelemetry); the text block added for structuredContent-only results never applies (our tools always set content); x-mcp-header and Ajv changes touch nothing we use"
+      "version": "v2.6.0",
+      "note": "S235: notes read, and the source diff but for the new opt-in extensions (Events, Tasks, Skills), which we don't load; server and client pinned to 2.6.0 (server@ and core@2.6.0 are the same release), no new dependency. Answers that change: tools/list or initialize params it can't read are -32602, no longer -32603, and a 2025 client's null requestState is ignored (both in mcp.test.ts); an events/* call we don't serve, sent without Mcp-Name, is a 400 -32020, no longer a 404. Session, stdio, OAuth and Host changes touch nothing we use"
     },
     "conformance": {
-      "version": "v0.1.16",
-      "note": "S201 6E4 seed: the newest GitHub release; we pin npm's 0.2.0-alpha.12, which runs ahead of it"
+      "version": "v0.2.0",
+      "note": "S235: read; pinned to npm's 0.2.0 (was 0.2.0-alpha.12). Both revisions' requirement sets are unchanged from the alpha and pass with the same baselines; the failures it doesn't score are its own fixture tools and the optional Tasks extension. Its draft suite is empty until a revision after 2026-07-28 is drafted, so our draft run reports nothing for now"
     },
     "claude-code": {
       "version": "v2.1.327",

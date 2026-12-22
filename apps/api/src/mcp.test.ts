@@ -992,6 +992,33 @@ describe('MCP over Streamable HTTP, both protocol eras, no session (6E2, MCP-Gui
     expect(stubs.asked).toEqual([]);
   });
 
+  it("faults params it can't read as the caller's mistake, -32602, never as a failure of ours", async () => {
+    const { app, stubs } = await server();
+    const unreadable = { name: ['get_agent'], arguments: {} };
+    const answers = [];
+    for (const options of [
+      mcp(message('initialize', { protocolVersion: 5 })),
+      mcp(message('tools/list', { cursor: 5 })),
+      modern('tools/list', { cursor: 5 }),
+      mcp(message('tools/call', unreadable)),
+      modern('tools/call', unreadable),
+    ]) {
+      const response = await app.inject(options);
+      answers.push([response.statusCode, FAULT.parse(answerOf(response)).error.code]);
+    }
+    expect(answers).toEqual(Array.from({ length: 5 }, () => [200, -32_602]));
+    expect(stubs.asked).toEqual([]);
+  });
+
+  it('serves a 2025 client that sends a null requestState; the 2026 era, whose field it is, refuses it', async () => {
+    const { app } = await server();
+    const call = { name: 'get_agent', arguments: {}, requestState: null };
+    const legacy = await app.inject(mcp(message('tools/call', call)));
+    expect(CALL_RESULT.parse(answerOf(legacy)).result.structuredContent).toMatchObject({ agentId: AGENT_ID });
+    const refused = await app.inject(modern('tools/call', call, 'get_agent'));
+    expect(FAULT.parse(answerOf(refused)).error.code).toBe(-32_602);
+  });
+
   it('refuses before the SDK: a batch, a malformed message, a cookie, the organisation’s header and a foreign origin', async () => {
     const { app } = await server();
     const refused = async (options: InjectOptions) => {
