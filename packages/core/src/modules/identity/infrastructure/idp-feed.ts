@@ -67,7 +67,7 @@ export interface IdpEvent {
   readonly passkeyId?: string;
 }
 
-/** A passkey confirmed, ready to use (Zitadel v4.22.0's own name, as in v4.20.5 and v4.20.8): the one event whose payload's passkey ID is read. */
+/** A passkey confirmed, ready to use (Zitadel v4.23.1's own name, as in v4.20.5, v4.20.8 and v4.22.0): the one event whose payload's passkey ID is read. */
 export const PASSKEY_CONFIRMED_EVENT = 'user.human.passwordless.token.verified';
 
 export class IdpFeedUnavailable extends Error {
