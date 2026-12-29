@@ -58,7 +58,14 @@ function connection(
     setBack,
     commitRefusal,
     rollbackFailure,
-  }: { searchPath?: string | null; setBack?: string; commitRefusal?: Error; rollbackFailure?: Error } = {},
+    commitAnswer = 'COMMIT',
+  }: {
+    searchPath?: string | null;
+    setBack?: string;
+    commitRefusal?: Error;
+    rollbackFailure?: Error;
+    commitAnswer?: string;
+  } = {},
 ): Stand {
   const sent: string[] = [];
   const limits: (number | undefined)[] = [];
@@ -70,6 +77,7 @@ function connection(
     sent.push(text);
     if (tenant instanceof Error) return Promise.reject(tenant);
     if (text === 'rollback' && rollbackFailure) return Promise.reject(rollbackFailure);
+    if (text === 'commit') return Promise.resolve({ command: commitAnswer, rows: [] });
     if (text === CHECK) return Promise.resolve({ command: 'SELECT', rows: [state] });
     if (text.startsWith('select 1 / ')) {
       return commitRefusal
@@ -421,6 +429,59 @@ describe('a connection whose transaction was not seen to end is closed, never gi
       'the rollback was lost',
     );
     expect(lost.released).toEqual([true]);
+  });
+
+  it('and no transaction starts inside it on a connection held for several', async () => {
+    const before = connection(null);
+    const held = connection(null);
+    const db = databaseOf(3, logger(), before, held);
+    let ended: Transaction<unknown> | undefined;
+    await limitedTransaction(db, (tx) => {
+      ended = tx;
+      return one(tx);
+    });
+    await db.connection().execute(async (own) => {
+      await expect(
+        own.transaction().execute(async () => {
+          if (ended !== undefined) await one(ended);
+        }),
+      ).rejects.toThrow('Transaction is already committed');
+      const sent = held.sent.length;
+      await expect(own.transaction().execute((tx) => one(tx))).rejects.toThrow('so none starts inside it');
+      expect(held.sent).toHaveLength(sent);
+    });
+    expect(held.released).toEqual([true]);
+  });
+
+  it('but transactions that end, one after another on a held connection, all run and it is given back', async () => {
+    const held = connection(null);
+    await databaseOf(3, logger(), held)
+      .connection()
+      .execute(async (own) => {
+        await own.transaction().execute((tx) => one(tx));
+        await expect(own.transaction().execute(() => Promise.reject(new Error('the work failed')))).rejects.toThrow(
+          'the work failed',
+        );
+        await own.transaction().execute((tx) => one(tx));
+      });
+    expect(held.sent.filter((text) => text === 'commit' || text === 'rollback')).toEqual([
+      'commit',
+      'rollback',
+      'commit',
+    ]);
+    expect(held.released).toEqual([undefined]);
+  });
+
+  it('a commit answered as a rollback says so, runs nothing that waited, and gives the connection back', async () => {
+    const undone = connection(null, { commitAnswer: 'ROLLBACK' });
+    const waited = vi.fn();
+    await expect(
+      limitedTransaction(databaseOf(3, logger(), undone), async (tx) => {
+        expect(await afterCommit(tx, waited)).toBe(true);
+      }),
+    ).rejects.toThrow('The transaction was rolled back, not committed');
+    expect(waited).not.toHaveBeenCalled();
+    expect(undone.released).toEqual([undefined]);
   });
 
   it.each(opened)('%s: but one rolled back cleanly is given back', async (_name, open) => {

@@ -696,6 +696,13 @@ class CheckedConnection implements DatabaseConnection {
 
   /** The start, with the connection's check and the opening's settings, in one round trip. */
   async begin(settings: TransactionSettings, asked: Opening | undefined): Promise<void> {
+    // On one held connection (`connection()`): Postgres would only warn, and this one's commit would keep the other's writes.
+    if (this.#unended) {
+      this.#broken = true;
+      throw new Error(
+        'The transaction before this one on the connection was not seen to end, so none starts inside it',
+      );
+    }
     this.#answeredWithinMs = asked?.answeredWithinMs;
     this.#onCommit = [];
     this.#inTransaction = true;
