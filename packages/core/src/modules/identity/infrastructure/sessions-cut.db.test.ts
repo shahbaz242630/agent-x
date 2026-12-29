@@ -139,7 +139,7 @@ async function putBack(sessionId: string, kept: unknown): Promise<void> {
 /** The session this cookie holds signed out, as the console does: its row deleted, its end signed. */
 const signOut = (cookie: string) =>
   app.transaction().execute(async (tx) => {
-    const ended = await copy(await newDigest(), false).end(tx as unknown as Kysely<IdentityTables>, cookie);
+    const ended = await copy(await newDigest(), false).end(tx, cookie);
     if (ended === undefined) throw new Error('the session did not end');
     await platform.record(tx, sessionEndedEvent(ended, clock.now()));
   });

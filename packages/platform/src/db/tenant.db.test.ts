@@ -19,6 +19,7 @@ import {
   assertTenant,
   holdTransactionLock,
   inBoundedSavepoint,
+  limitedTransaction,
   limitStatements,
   lockName,
   readAloneOnOneTrip,
@@ -1010,6 +1011,48 @@ describe(`each organisation's read under its own wall, in one trip (4D2e E8, Pos
   });
 });
 
+describe(`a connection whose transaction never ended (DT6, Postgres ${server.version})`, () => {
+  type Work = (tx: Transaction<ProbeSchema>) => Promise<unknown>;
+
+  beforeAll(async () => {
+    // No row security on it: a plain transaction's write to it is one the walls don't stop.
+    await database.as('admin').query('create table probe.unwalled (label text primary key)');
+    await database.as('admin').query('grant select, insert on probe.unwalled to agentx_app');
+  });
+
+  it.each([
+    ['limitedTransaction', (db: Kysely<ProbeSchema>, work: Work) => limitedTransaction(db, work)],
+    ['withTenant', (db: Kysely<ProbeSchema>, work: Work) => withTenant(db, ORG_A, work)],
+  ] as const)('%s: the next user gets a fresh session, with none of its writes or locks', async (name, open) => {
+    const single = appDatabase(1);
+    const written = sql<{ label: string }>`select label from probe.unwalled where label = ${name}`;
+    try {
+      let ended: Transaction<ProbeSchema> | undefined;
+      await open(single, (tx) => {
+        ended = tx;
+        return Promise.resolve();
+      });
+      let backend = 0;
+      await expect(
+        open(single, async (tx) => {
+          backend = await backendId(tx);
+          await holdTransactionLock(tx, 'dt6-probe', ORG_A);
+          await sql`insert into probe.unwalled values (${name})`.execute(tx);
+          if (ended !== undefined) await written.execute(ended);
+        }),
+      ).rejects.toThrow('Transaction is already committed');
+
+      expect((await written.execute(single)).rows).toEqual([]);
+      expect(await backendId(single)).not.toBe(backend);
+      // Had by another connection: the closed one's session let go of it. Limited, so one still held fails here.
+      await limitedTransaction(app, (tx) => holdTransactionLock(tx, 'dt6-probe', ORG_A));
+      expect((await written.execute(app)).rows).toEqual([]);
+    } finally {
+      await single.destroy();
+    }
+  });
+});
+
 describe(`afterCommit (AT13h, Postgres ${server.version})`, () => {
   /** A hook that counts its runs, given in `tx`: whether it was kept. */
   const counted = () => {
@@ -1063,13 +1106,23 @@ describe(`afterCommit (AT13h, Postgres ${server.version})`, () => {
     expect(kept.runs.count).toBe(1);
   });
 
-  it('a transaction a failed statement aborted, its commit answered ROLLBACK with no error: nothing runs', async () => {
-    const { runs, give } = counted();
-    await app.transaction().execute(async (tx) => {
-      await give(tx);
-      await expect(sql`select 1 / 0`.execute(tx)).rejects.toMatchObject({ code: '22012' });
-    });
-    expect(runs.count).toBe(0);
+  it('a transaction a failed statement aborted, its commit answered ROLLBACK: the caller is told, nothing runs', async () => {
+    const single = appDatabase(1);
+    try {
+      const { runs, give } = counted();
+      const backend = await backendId(single);
+      await expect(
+        single.transaction().execute(async (tx) => {
+          await give(tx);
+          await expect(sql`select 1 / 0`.execute(tx)).rejects.toMatchObject({ code: '22012' });
+        }),
+      ).rejects.toThrow('The transaction was rolled back, not committed');
+      expect(runs.count).toBe(0);
+      // The transaction ended all the same, so its connection is given back, and works on.
+      expect(await backendId(single)).toBe(backend);
+    } finally {
+      await single.destroy();
+    }
   });
 
   it('a handle that is no transaction keeps nothing; a hook that throws is said, and the commit stands', async () => {

@@ -163,7 +163,7 @@ const allEnded = (userId: string, at: Date) =>
 /** The session this cookie holds signed out, as the console does: its row deleted and its end signed on `chain`. */
 const signedOutOn = (chain: ReturnType<typeof createPlatformChain>, cookie: string) =>
   app.transaction().execute(async (tx) => {
-    const ended = await sessions().end(tx as unknown as Kysely<IdentityTables>, cookie);
+    const ended = await sessions().end(tx, cookie);
     if (ended === undefined) throw new Error('the session did not end');
     await chain.record(tx as unknown as PlatformTransaction, sessionEndedEvent(ended, clock.now()));
   });
@@ -325,7 +325,7 @@ describe(`SEC-DB-14 R-15 the owner can't put back a session that was ended (S207
   const signOut = (cookie: string) =>
     app.transaction().execute(async (tx) => {
       // As the sign-in flow holds it: a transaction on the identity tables alone.
-      const ended = await sessions().end(tx as unknown as Kysely<IdentityTables>, cookie);
+      const ended = await sessions().end(tx, cookie);
       if (ended !== undefined) {
         await platform.record(tx as unknown as PlatformTransaction, sessionEndedEvent(ended, clock.now()));
       }
@@ -863,7 +863,7 @@ describe(`SEC-DB-16 R-15 the owner can't bring back an idle session, nor one fro
   /** A step-up's new cookie ID as the sign-in flow makes it: rotated, and the rotation signed, in one transaction. */
   const rotateSigned = (at: ReturnType<typeof sessions>, sessionId: string) =>
     app.transaction().execute(async (tx) => {
-      const rotated = await at.rotate(tx as unknown as Kysely<IdentityTables>, sessionId);
+      const rotated = await at.rotate(tx, sessionId);
       if (rotated === undefined) throw new Error('the session did not rotate');
       await platform.record(tx as unknown as PlatformTransaction, sessionRotatedEvent(rotated.retired, clock.now()));
       return rotated.cookie;
@@ -1027,7 +1027,7 @@ describe(`SEC-DB-16 R-15 the owner can't bring back an idle session, nor one fro
       holding = resolve;
     });
     const first = app.transaction().execute(async (tx) => {
-      const found = await at.use(tx as unknown as Kysely<IdentityTables>, cookie);
+      const found = await at.use(tx, cookie);
       holding();
       await gate;
       return found;
@@ -1242,7 +1242,7 @@ describe(`SEC-DB-16 AT13c R-15 a signed end deleted below the platform chain's a
     const signed = await signedIn();
     const before = await keep(signed.sessionId);
     await app.transaction().execute(async (tx) => {
-      const rotated = await sessions().rotate(tx as unknown as Kysely<IdentityTables>, signed.sessionId);
+      const rotated = await sessions().rotate(tx, signed.sessionId);
       if (rotated === undefined) throw new Error('the session did not rotate');
       await platform.record(tx as unknown as PlatformTransaction, sessionRotatedEvent(rotated.retired, clock.now()));
     });
@@ -1305,7 +1305,7 @@ describe(`SEC-DB-16 AT13c R-15 a signed end deleted below the platform chain's a
     });
     // The sign-out, its row deleted and its end recorded, waiting to commit.
     const signingOut = app.transaction().execute(async (tx) => {
-      const gone = await sessions().end(tx as unknown as Kysely<IdentityTables>, cookie);
+      const gone = await sessions().end(tx, cookie);
       if (gone === undefined) throw new Error('the session did not end');
       await platform.record(tx as unknown as PlatformTransaction, sessionEndedEvent(gone, clock.now()));
       ended(undefined);
@@ -1353,7 +1353,7 @@ describe(`SEC-DB-16 AT13c R-15 a signed end deleted below the platform chain's a
     });
     const kept = await keep(sessionId);
     await app.transaction().execute(async (tx) => {
-      const ended = await at(own).end(tx as unknown as Kysely<IdentityTables>, cookie);
+      const ended = await at(own).end(tx, cookie);
       if (ended === undefined) throw new Error('the session did not end');
       await platform.record(tx as unknown as PlatformTransaction, sessionEndedEvent(ended, own.now()));
     });
@@ -1606,7 +1606,7 @@ describe(`SEC-DB-16 AT13h R-15 the platform chain cut back below the head this p
     const seen = seenOf(digest);
     await expect(
       app.transaction().execute(async (tx) => {
-        const ended = await sessions().end(tx as unknown as Kysely<IdentityTables>, signed.cookie);
+        const ended = await sessions().end(tx, signed.cookie);
         if (ended === undefined) throw new Error('the session did not end');
         await platform.record(tx as unknown as PlatformTransaction, sessionEndedEvent(ended, clock.now()));
         // Its own read sees the end it recorded, never committed.

@@ -137,7 +137,8 @@ describe('the checked driver under timing', () => {
         const text = typeof asked === 'string' ? asked : asked.text;
         const answer = (rows: readonly unknown[]) => ({ rows, rowCount: rows.length, command: 'SELECT' });
         const state = answer([{ org_id: '', search_path: PINNED_SEARCH_PATH_VALUE }]);
-        // A transaction's start answers each of its statements in turn; its commit's read-back needs no rows.
+        // A transaction's start answers each of its statements in turn, as does its commit behind the read-back.
+        if (text.endsWith('; commit')) return Promise.resolve([answer([]), { ...answer([]), command: 'COMMIT' }]);
         return Promise.resolve(
           text.startsWith('start transaction') ? [answer([]), state, answer([{ org_id: ORG }])] : answer([]),
         );
