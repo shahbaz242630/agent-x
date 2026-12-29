@@ -342,7 +342,7 @@ services:
   # (AUDIENCE). The image runs as its own unprivileged user: our build of
   # Zitadel's (deploy/login, Alpine's updates, no package managers), as staging.
   login:
-    image: ghcr.io/zitadel/zitadel-login:v4.23.2@sha256:a1fb209813750e6ca03b04d204c90c854d9b41ad3faa9951895ad9dc493873bf
+    image: ghcr.io/shahbaz242630/agent-x-login:v4.23.2-f9241adcd3e529769d09dcc552b41167aebb828d@sha256:1003b82784f8ec096dd182ff96bf2d7cb65b20a7e38ef15e0f8a00ad1ee96769
     environment:
       ZITADEL_API_URL: http://zitadel:8080
       NEXT_PUBLIC_BASE_PATH: /ui/v2/login
