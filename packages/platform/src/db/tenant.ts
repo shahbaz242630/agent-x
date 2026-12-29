@@ -655,6 +655,7 @@ class CheckedConnection implements DatabaseConnection {
    * judged after the trip: one that didn't take is refused, the answer never used (nothing was written to keep).
    */
   async readAlone<R>(query: CompiledQuery<R>, { tenant, first }: ReadAloneUnder = {}): Promise<QueryResult<R>> {
+    this.#refuseInsideUnended();
     const read = await this.#sound(async (client) => {
       const [started, , answered, ended] = await Promise.allSettled([
         startSent(client, READ_ALONE, { tenant, limited: true }),
@@ -694,15 +695,21 @@ class CheckedConnection implements DatabaseConnection {
     throw new Error('streaming is not used');
   }
 
+  /**
+   * Refuses a transaction, a read alone's too, inside one not seen to end, on one held connection (`connection()`):
+   * Postgres would only warn, and this one's commit would keep the other's writes. A caller holding a connection must
+   * send nothing more on it once a transaction on it has failed: a plain statement can't be told from the transaction's
+   * own here, so it isn't refused, and would run inside whatever was left open.
+   */
+  #refuseInsideUnended(): void {
+    if (!this.#unended) return;
+    this.#broken = true;
+    throw new Error('The transaction before this one on the connection was not seen to end, so none starts inside it');
+  }
+
   /** The start, with the connection's check and the opening's settings, in one round trip. */
   async begin(settings: TransactionSettings, asked: Opening | undefined): Promise<void> {
-    // On one held connection (`connection()`): Postgres would only warn, and this one's commit would keep the other's writes.
-    if (this.#unended) {
-      this.#broken = true;
-      throw new Error(
-        'The transaction before this one on the connection was not seen to end, so none starts inside it',
-      );
-    }
+    this.#refuseInsideUnended();
     this.#answeredWithinMs = asked?.answeredWithinMs;
     this.#onCommit = [];
     this.#inTransaction = true;

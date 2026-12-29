@@ -1418,10 +1418,22 @@ interface Along {
 }
 
 /**
- * A chain's edges and the event numbered `anchored` (ChainEdgeReader.edges), in one statement, so all of it comes from
- * one moment; each on the events' key, whatever the chain's length. The probe sends it for each organisation in turn.
+ * The place below the last LAST_COUNTED up to a head's (`a`), worked out beside the head: under the tenant wall an events'
+ * condition with the sum in it isn't leakproof, so Postgres filtered with it after the wall and read the chain from its
+ * first event (S236, as S178's coalesce; 3,780 pages for 50,000 events). `greatest` keeps the sum in a bigint's range: a
+ * head's place forged to the lowest is still judged, never a read that fails. edgesRead names the head's columns it takes
+ * for the same reason: a column planted on the heads under this one's name would make every read ambiguous.
  */
-const edgesRead = (orgId: string, anchored: bigint, heldTo: readonly HeadSeen[] = []) => sql<Record<string, unknown>>`
+const COUNTED_FROM = sql`greatest(a.seq, ${-(2n ** 63n) + BigInt(LAST_COUNTED)}::bigint) - ${LAST_COUNTED}::bigint`;
+
+/**
+ * A chain's edges and the event numbered `anchored` (ChainEdgeReader.edges), in one statement, so all of it comes from
+ * one moment; each a seek on the events' key but the count, which reads the last LAST_COUNTED: no more on a longer chain.
+ * The probe sends it for each organisation in turn, and the hand-off under the chain's head lock.
+ */
+export const edgesRead = (orgId: string, anchored: bigint, heldTo: readonly HeadSeen[] = []) => sql<
+  Record<string, unknown>
+>`
   select (select pg_catalog.count(*) from audit.heads c where c.org_id = ${orgId}) as heads,
          ${hashesAt(orgId, heldTo)} as seen_hash,
          h.seq as head_seq, h.hash as head_hash, h.mac as head_mac, h.mac_key_version as head_mac_key_version,
@@ -1429,10 +1441,13 @@ const edgesRead = (orgId: string, anchored: bigint, heldTo: readonly HeadSeen[] 
          (select pg_catalog.max(p.seq) from audit.events p where p.org_id = ${orgId}) as highest,
          (select p.hash from audit.events p where p.org_id = ${orgId} and p.seq = h.seq limit 1) as head_event_hash,
          (select pg_catalog.count(distinct p.seq) from audit.events p
-          where p.org_id = ${orgId} and p.seq > h.seq - ${LAST_COUNTED} and p.seq <= h.seq) as last_stored,
+          where p.org_id = ${orgId} and p.seq > h.counted_from and p.seq <= h.seq) as last_stored,
          ${EVENT_COLUMNS}
   from (values (1)) as one (x)
-  left join (select * from audit.heads a where a.org_id = ${orgId} limit 1) as h on true
+  left join (
+    select a.seq, a.hash, a.mac, a.mac_key_version, ${COUNTED_FROM} as counted_from
+    from audit.heads a where a.org_id = ${orgId} limit 1
+  ) as h on true
   left join audit.events e on e.org_id = ${orgId} and e.seq = ${anchored}
 `;
 

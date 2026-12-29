@@ -431,7 +431,10 @@ describe('a connection whose transaction was not seen to end is closed, never gi
     expect(lost.released).toEqual([true]);
   });
 
-  it('and no transaction starts inside it on a connection held for several', async () => {
+  it.each([
+    ['transaction', (own: Kysely<unknown>) => own.transaction().execute((tx) => one(tx))],
+    ['read alone', (own: Kysely<unknown>) => readAloneOnOneTrip(own, sql`select 1 as answer`)],
+  ] as const)('and no %s starts inside it on a connection held for several', async (_name, start) => {
     const before = connection(null);
     const held = connection(null);
     const db = databaseOf(3, logger(), before, held);
@@ -447,13 +450,13 @@ describe('a connection whose transaction was not seen to end is closed, never gi
         }),
       ).rejects.toThrow('Transaction is already committed');
       const sent = held.sent.length;
-      await expect(own.transaction().execute((tx) => one(tx))).rejects.toThrow('so none starts inside it');
+      await expect(start(own)).rejects.toThrow('so none starts inside it');
       expect(held.sent).toHaveLength(sent);
     });
     expect(held.released).toEqual([true]);
   });
 
-  it('but transactions that end, one after another on a held connection, all run and it is given back', async () => {
+  it('but transactions that end and a read alone, one after another on a held connection, all run and it is given back', async () => {
     const held = connection(null);
     await databaseOf(3, logger(), held)
       .connection()
@@ -462,11 +465,13 @@ describe('a connection whose transaction was not seen to end is closed, never gi
         await expect(own.transaction().execute(() => Promise.reject(new Error('the work failed')))).rejects.toThrow(
           'the work failed',
         );
+        expect(await readAloneOnOneTrip(own, sql`select 1 as answer`)).toEqual([{ answer: 1 }]);
         await own.transaction().execute((tx) => one(tx));
       });
     expect(held.sent.filter((text) => text === 'commit' || text === 'rollback')).toEqual([
       'commit',
       'rollback',
+      'commit',
       'commit',
     ]);
     expect(held.released).toEqual([undefined]);
