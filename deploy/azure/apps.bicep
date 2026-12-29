@@ -1843,6 +1843,13 @@ var apps = concat([
         name: 'NEXT_PUBLIC_BASE_PATH'
         value: '/ui/v2/login'
       }
+      // Where the pages send someone whose emailed link carries no sign-in on:
+      // since v4.23.2 a link opened after an hour, or in another browser, ends
+      // on Zitadel's own page, which without this has no way back to Agent X.
+      {
+        name: 'DEFAULT_REDIRECT_URI'
+        value: 'https://${appHost}'
+      }
       // The key the pages sign their sessions cookie with (SA5), apart from their
       // login key: rotating that key no longer signs everyone out. A value, not a
       // file: the pinned image reads only the setting (a comma-separated list, the
