@@ -2596,7 +2596,11 @@ describe("the head's check under the tenant wall (S178)", () => {
     plan,
     ...((plan.Plans as Readonly<Record<string, unknown>>[] | undefined) ?? []).flatMap(nodes),
   ];
-  /** The check alone, as every read joins it, planned and run as the app inside the organisation's wall. */
+  /**
+   * The check alone, as every read joins it, planned and run as the app inside the organisation's wall: what it found,
+   * and its scans of the events that ran. It has a branch for a chain with a head and one without; the other is
+   * planned too and never runs, so which index it would have used says nothing of a read's cost (S236).
+   */
   const pastHead = (orgId: string) =>
     withTenant(app, orgId, async (tx) => {
       const check = sql`select past.past_head from (values (1)) as one (x) ${headJoins({ kind: 'organisation', orgId })}`;
@@ -2606,35 +2610,43 @@ describe("the head's check under the tenant wall (S178)", () => {
       const plan = explained.rows[0]?.['QUERY PLAN'][0].Plan ?? {};
       return {
         pastHead: rows[0]?.past_head ?? null,
-        events: nodes(plan).filter((n) => n['Relation Name'] === 'events'),
+        ran: nodes(plan).filter((n) => n['Relation Name'] === 'events' && n['Actual Loops'] !== 0),
       };
     });
+  /** Long enough that a walk of the log, or of any index over it, reads hundreds of pages: a seek reads a handful. */
+  const LONG = 20_000;
+  const MOST_PAGES = 10;
+  /** The organisation's first event copied up to `LONG`: only the check runs on them, which reads no seal. */
+  const lengthen = (orgId: string) =>
+    attacker.query(
+      `insert into audit.events (org_id, seq, id, recorded_at, actor_type, actor_id, action, subject_type, subject_id,
+         subject_version, details, prev_hash, hash, mac, mac_key_version)
+       select org_id, n, pg_catalog.gen_random_uuid(), recorded_at, actor_type, actor_id, action, subject_type, subject_id,
+         subject_version, details, prev_hash, hash, mac, mac_key_version
+       from audit.events, pg_catalog.generate_series(2, $2::bigint) as n where org_id = $1 and seq = 1`,
+      [orgId, LONG],
+    );
 
-  it('seeks the first event past the head with the index, never walking the log, head or none', async () => {
-    // Long enough that a walk would show: each read must still touch a handful of the log's rows, not all 300.
-    await record(org, ...Array.from({ length: 300 }, (_, i) => event(i + 1)));
-    const headed = await pastHead(org);
-    expect(headed.pastHead).toBeNull();
-    expect(headed.events.length).toBeGreaterThan(0);
-    for (const scan of headed.events) {
+  it.each([
+    ['a head', false],
+    ['no head', true],
+  ])('seeks the first event past the head with the index, never walking the log: %s', async (_, headless) => {
+    await record(org, event(1));
+    await lengthen(org);
+    await (headless
+      ? attacker.query('delete from audit.heads where org_id = $1', [org])
+      : attacker.query('update audit.heads set seq = $2 where org_id = $1', [org, LONG]));
+    // The plan rests on the table's statistics, so they are taken here, not whenever autovacuum comes by (S236).
+    await attacker.query('analyze audit.events', []);
+
+    const { pastHead: past, ran } = await pastHead(org);
+    expect(past).toBe(headless ? 1n : null);
+    expect(ran).toHaveLength(1);
+    for (const scan of ran) {
       // The head's place is a seek condition, so no row of the log is read only to be thrown away.
       expect(String(scan['Index Cond'])).toMatch(/seq >/);
       expect(scan['Rows Removed by Filter'] ?? 0).toBe(0);
-    }
-    // A chain with no head yet: its first event is the one past it, still found by seeking.
-    const headless = newOrg();
-    await attacker.query(
-      `insert into audit.events (org_id, seq, id, recorded_at, actor_type, actor_id, action, subject_type, subject_id,
-         subject_version, details, prev_hash, hash, mac, mac_key_version)
-       select $1, seq, id, recorded_at, actor_type, actor_id, action, subject_type, subject_id, subject_version, details,
-         prev_hash, hash, mac, mac_key_version from audit.events where org_id = $2 and seq = 1`,
-      [headless, org],
-    );
-    const unheaded = await pastHead(headless);
-    expect(unheaded.pastHead).toBe(1n);
-    for (const scan of unheaded.events) {
-      expect(String(scan['Index Cond'])).toMatch(/seq >/);
-      expect(scan['Rows Removed by Filter'] ?? 0).toBe(0);
+      expect(Number(scan['Shared Hit Blocks']) + Number(scan['Shared Read Blocks'])).toBeLessThanOrEqual(MOST_PAGES);
     }
   });
 });
