@@ -17,6 +17,7 @@ import {
   ChainBroken,
   type CheckedPoint,
   type ChainReport,
+  LAST_COUNTED,
   linkHash,
   sealState,
   type StateFacts,
@@ -35,6 +36,7 @@ import {
   type AuditTransaction,
   type AuditTrail,
   createAuditTrail,
+  edgesRead,
   eventsSinceChecked,
   headJoins,
   type HistoryToRead,
@@ -2590,63 +2592,121 @@ describe("recordAlong (4D2d P8): a statement in the event's own write", () => {
   });
 });
 
-describe("the head's check under the tenant wall (S178)", () => {
+describe("the head's check and the chain's edges under the tenant wall (S178, S236)", () => {
   /** Every node of a JSON plan, flat. */
   const nodes = (plan: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>[] => [
     plan,
     ...((plan.Plans as Readonly<Record<string, unknown>>[] | undefined) ?? []).flatMap(nodes),
   ];
   /**
-   * The check alone, as every read joins it, planned and run as the app inside the organisation's wall: what it found,
-   * and its scans of the events that ran. It has a branch for a chain with a head and one without; the other is
-   * planned too and never runs, so which index it would have used says nothing of a read's cost (S236).
+   * A read planned and run as the app inside the organisation's wall: its row, and its scans of the events that ran.
+   * The head's check has a branch for a chain with a head and one without; the other is planned too and never runs, so
+   * which index it would have used says nothing of a read's cost (S236).
    */
-  const pastHead = (orgId: string) =>
+  const readOf = <Row>(orgId: string, read: RawBuilder<Row>) =>
     withTenant(app, orgId, async (tx) => {
-      const check = sql`select past.past_head from (values (1)) as one (x) ${headJoins({ kind: 'organisation', orgId })}`;
-      const { rows } = await sql<{ past_head: bigint | null }>`${check}`.execute(tx);
+      const { rows } = await read.execute(tx);
       const explained = await sql<{ 'QUERY PLAN': [{ Plan: Record<string, unknown> }] }>`
-        explain (analyze, buffers, format json) ${check}`.execute(tx);
+        explain (analyze, buffers, format json) ${read}`.execute(tx);
       const plan = explained.rows[0]?.['QUERY PLAN'][0].Plan ?? {};
       return {
-        pastHead: rows[0]?.past_head ?? null,
+        row: rows[0],
         ran: nodes(plan).filter((n) => n['Relation Name'] === 'events' && n['Actual Loops'] !== 0),
       };
     });
+  /** The check alone, as every read joins it. */
+  const pastHead = (orgId: string) =>
+    sql<{ past_head: bigint | null }>`
+      select past.past_head from (values (1)) as one (x) ${headJoins({ kind: 'organisation', orgId })}`;
+  const pagesOf = (scan: Readonly<Record<string, unknown>>) =>
+    Number(scan['Shared Hit Blocks']) + Number(scan['Shared Read Blocks']);
   /** Long enough that a walk of the log, or of any index over it, reads hundreds of pages: a seek reads a handful. */
   const LONG = 20_000;
   const MOST_PAGES = 10;
-  /** The organisation's first event copied up to `LONG`: only the check runs on them, which reads no seal. */
-  const lengthen = (orgId: string) =>
-    attacker.query(
+  /** The organisation's first event copied up to `upTo`, for reads that judge no seal; its head put at `head`, or taken away. */
+  const lengthen = async (orgId: string, upTo: number, head: string | undefined) => {
+    await attacker.query(
       `insert into audit.events (org_id, seq, id, recorded_at, actor_type, actor_id, action, subject_type, subject_id,
          subject_version, details, prev_hash, hash, mac, mac_key_version)
        select org_id, n, pg_catalog.gen_random_uuid(), recorded_at, actor_type, actor_id, action, subject_type, subject_id,
          subject_version, details, prev_hash, hash, mac, mac_key_version
        from audit.events, pg_catalog.generate_series(2, $2::bigint) as n where org_id = $1 and seq = 1`,
-      [orgId, LONG],
+      [orgId, upTo],
     );
+    await (head === undefined
+      ? attacker.query('delete from audit.heads where org_id = $1', [orgId])
+      : attacker.query('update audit.heads set seq = $2 where org_id = $1', [orgId, head]));
+  };
 
   it.each([
     ['a head', false],
     ['no head', true],
   ])('seeks the first event past the head with the index, never walking the log: %s', async (_, headless) => {
     await record(org, event(1));
-    await lengthen(org);
-    await (headless
-      ? attacker.query('delete from audit.heads where org_id = $1', [org])
-      : attacker.query('update audit.heads set seq = $2 where org_id = $1', [org, LONG]));
+    await lengthen(org, LONG, headless ? undefined : String(LONG));
     // The plan rests on the table's statistics, so they are taken here, not whenever autovacuum comes by (S236).
     await attacker.query('analyze audit.events', []);
 
-    const { pastHead: past, ran } = await pastHead(org);
-    expect(past).toBe(headless ? 1n : null);
+    const { row, ran } = await readOf(org, pastHead(org));
+    expect(row?.past_head).toBe(headless ? 1n : null);
     expect(ran).toHaveLength(1);
     for (const scan of ran) {
       // The head's place is a seek condition, so no row of the log is read only to be thrown away.
       expect(String(scan['Index Cond'])).toMatch(/seq >/);
       expect(scan['Rows Removed by Filter'] ?? 0).toBe(0);
-      expect(Number(scan['Shared Hit Blocks']) + Number(scan['Shared Read Blocks'])).toBeLessThanOrEqual(MOST_PAGES);
+      expect(pagesOf(scan)).toBeLessThanOrEqual(MOST_PAGES);
+    }
+  });
+
+  it("reads a long chain's edges by seeking, and its last events alone for their count", async () => {
+    await record(org, event(1));
+    await lengthen(org, LONG, String(LONG));
+    await attacker.query('analyze audit.events', []);
+
+    const { row, ran } = await readOf(org, edgesRead(org, 1n));
+    expect(row).toMatchObject({ lowest: 1n, highest: BigInt(LONG), last_stored: BigInt(LAST_COUNTED) });
+    // The lowest, the highest, the head's own, the anchored one and the count.
+    expect(ran).toHaveLength(5);
+    // Read under the tenant wall with the sum in its condition, the count read every event below them and threw it away.
+    expect(ran.map((scan) => scan['Rows Removed by Filter'] ?? 0)).toEqual([0, 0, 0, 0, 0]);
+    const pages = ran.map(pagesOf).sort((a, b) => b - a);
+    // The count's: LAST_COUNTED events, a twentieth of the chain, whose walk reads over 500 pages.
+    expect(pages[0]).toBeLessThanOrEqual(100);
+    for (const seek of pages.slice(1)) expect(seek).toBeLessThanOrEqual(MOST_PAGES);
+  });
+
+  it.each([
+    ['one short of the count', 999, '999', '', 999n],
+    ['the count exactly', 1000, '1000', '', 1000n],
+    ['one past the count', 1001, '1001', '', 1000n],
+    ['no head', 1500, undefined, '', 0n],
+    ['a head behind its events', 1500, '1200', '', 1000n],
+    ['a head ahead of its events', 1500, '1600', '', 900n],
+    ['a gap among the last', 1500, '1500', 'seq between 1000 and 1009', 990n],
+    ['the first of the last gone', 1500, '1500', 'seq = 501', 999n],
+    ['the one before them gone', 1500, '1500', 'seq = 500', 1000n],
+    ['every event gone', 1500, '1500', 'true', 0n],
+  ])('counts the last events up to the head: %s', async (_, upTo, head, gone, counted) => {
+    await record(org, event(1));
+    await lengthen(org, upTo, head);
+    if (gone !== '') {
+      // eslint-disable-next-line agentx/no-string-built-sql -- The conditions are fixed text, written in the table above.
+      await attacker.query(`delete from audit.events where org_id = $1 and ${gone}`, [org]);
+    }
+    const { row } = await readOf(org, edgesRead(org, 1n));
+    expect(row?.last_stored).toBe(counted);
+  });
+
+  it("answers for a head's place forged to the lowest there is, where the sum alone would fail the read", async () => {
+    await record(org, event(1));
+    await attacker.query('alter table audit.heads drop constraint heads_seq_check', []);
+    try {
+      await lengthen(org, 20, String(-(2n ** 63n)));
+      const { row } = await readOf(org, edgesRead(org, 1n));
+      expect(row).toMatchObject({ head_seq: -(2n ** 63n), highest: 20n, last_stored: 0n });
+    } finally {
+      await attacker.query('update audit.heads set seq = 0 where seq < 0', []);
+      await attacker.query('alter table audit.heads add constraint heads_seq_check check (seq >= 0)', []);
     }
   });
 });
