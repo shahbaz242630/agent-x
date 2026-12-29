@@ -2697,6 +2697,18 @@ describe("the head's check and the chain's edges under the tenant wall (S178, S2
     expect(row?.last_stored).toBe(counted);
   });
 
+  it("answers with a column planted on the heads under the count's own name", async () => {
+    await record(org, event(1));
+    await lengthen(org, 1500, '1500');
+    await attacker.query('alter table audit.heads add column counted_from bigint not null default 1400', []);
+    try {
+      const { row } = await readOf(org, edgesRead(org, 1n));
+      expect(row).toMatchObject({ heads: 1n, head_seq: 1500n, highest: 1500n, last_stored: 1000n });
+    } finally {
+      await attacker.query('alter table audit.heads drop column counted_from', []);
+    }
+  });
+
   it("answers for a head's place forged to the lowest there is, where the sum alone would fail the read", async () => {
     await record(org, event(1));
     await attacker.query('alter table audit.heads drop constraint heads_seq_check', []);

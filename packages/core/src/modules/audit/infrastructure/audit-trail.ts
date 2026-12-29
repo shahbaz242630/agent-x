@@ -1421,7 +1421,8 @@ interface Along {
  * The place below the last LAST_COUNTED up to a head's (`a`), worked out beside the head: under the tenant wall an events'
  * condition with the sum in it isn't leakproof, so Postgres filtered with it after the wall and read the chain from its
  * first event (S236, as S178's coalesce; 3,780 pages for 50,000 events). `greatest` keeps the sum in a bigint's range: a
- * head's place forged to the lowest is still judged, never a read that fails.
+ * head's place forged to the lowest is still judged, never a read that fails. edgesRead names the head's columns it takes
+ * for the same reason: a column planted on the heads under this one's name would make every read ambiguous.
  */
 const COUNTED_FROM = sql`greatest(a.seq, ${-(2n ** 63n) + BigInt(LAST_COUNTED)}::bigint) - ${LAST_COUNTED}::bigint`;
 
@@ -1443,7 +1444,10 @@ export const edgesRead = (orgId: string, anchored: bigint, heldTo: readonly Head
           where p.org_id = ${orgId} and p.seq > h.counted_from and p.seq <= h.seq) as last_stored,
          ${EVENT_COLUMNS}
   from (values (1)) as one (x)
-  left join (select a.*, ${COUNTED_FROM} as counted_from from audit.heads a where a.org_id = ${orgId} limit 1) as h on true
+  left join (
+    select a.seq, a.hash, a.mac, a.mac_key_version, ${COUNTED_FROM} as counted_from
+    from audit.heads a where a.org_id = ${orgId} limit 1
+  ) as h on true
   left join audit.events e on e.org_id = ${orgId} and e.seq = ${anchored}
 `;
 
