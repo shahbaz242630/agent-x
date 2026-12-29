@@ -620,6 +620,12 @@ class CheckedConnection implements DatabaseConnection {
   #onCommit: { readonly run: () => void; readonly undoing: number }[] = [];
   /** Whether a transaction is open on it, begun and not yet ended. */
   #inTransaction = false;
+  /**
+   * Whether the server may still hold a transaction open on it: from the start until a commit or a rollback is answered.
+   * Never given back so (DT6): Kysely sends no rollback for work failed by an ended transaction's handle, and a
+   * rollback's own trip can fail. Closing it is what ends the transaction, its locks with it.
+   */
+  #unended = false;
   /** How many statements sent on this connection could undo part of a transaction (any `rollback`: a savepoint's). */
   #undoing = 0;
 
@@ -693,6 +699,7 @@ class CheckedConnection implements DatabaseConnection {
     this.#answeredWithinMs = asked?.answeredWithinMs;
     this.#onCommit = [];
     this.#inTransaction = true;
+    this.#unended = true;
     const set = await this.#sound(async (client) => {
       const answers = await startSent(client, settings, asked, asked?.answeredWithinMs);
       // A connection closed for its state ends the transaction just begun on it.
@@ -742,13 +749,17 @@ class CheckedConnection implements DatabaseConnection {
   }
 
   /**
-   * After the commit's trip: what was waiting for it runs, only where the server answered COMMIT (a transaction a
-   * failed statement aborted answers ROLLBACK, with no error) and nothing that could undo part of it was sent since it
-   * was given. One that throws is said, never thrown: the transaction is committed whatever it does.
+   * After the commit's trip: thrown where the server didn't answer COMMIT (a transaction a failed statement aborted
+   * answers ROLLBACK, with no error), so a caller whose work swallowed that failure isn't told it was kept. Then what
+   * was waiting runs, where nothing that could undo part of it was sent since it was given. One that throws is said,
+   * never thrown: the transaction is committed whatever it does.
    */
   #committed(answer: pg.QueryResult | pg.QueryResult[], waiting: readonly { run: () => void; undoing: number }[]) {
+    this.#unended = false;
     const last = Array.isArray(answer) ? answer.at(-1) : answer;
-    if (last?.command !== 'COMMIT') return;
+    if (last?.command !== 'COMMIT') {
+      throw new Error('The transaction was rolled back, not committed: a statement in it failed, so nothing is kept');
+    }
     for (const { run, undoing } of waiting) {
       if (undoing !== this.#undoing) continue;
       try {
@@ -766,13 +777,14 @@ class CheckedConnection implements DatabaseConnection {
     // Gone unanswered: it would wait as long again behind that statement. Closing it rolls back.
     if (this.#broken) return;
     await timedTrip(() => this.#trip('rollback'));
+    this.#unended = false;
   }
 
   release(): void {
     const client = this.#client;
     this.#client = undefined;
     try {
-      client?.release(this.#broken ? true : undefined);
+      client?.release(this.#broken || this.#unended ? true : undefined);
     } finally {
       this.#leaveShare();
     }

@@ -57,7 +57,8 @@ function connection(
     searchPath = PINNED,
     setBack,
     commitRefusal,
-  }: { searchPath?: string | null; setBack?: string; commitRefusal?: Error } = {},
+    rollbackFailure,
+  }: { searchPath?: string | null; setBack?: string; commitRefusal?: Error; rollbackFailure?: Error } = {},
 ): Stand {
   const sent: string[] = [];
   const limits: (number | undefined)[] = [];
@@ -68,6 +69,7 @@ function connection(
     limits.push(typeof asked === 'string' ? undefined : asked.query_timeout);
     sent.push(text);
     if (tenant instanceof Error) return Promise.reject(tenant);
+    if (text === 'rollback' && rollbackFailure) return Promise.reject(rollbackFailure);
     if (text === CHECK) return Promise.resolve({ command: 'SELECT', rows: [state] });
     if (text.startsWith('select 1 / ')) {
       return commitRefusal
@@ -279,6 +281,8 @@ describe('4D2d P11: a transaction opens and commits with its checks, a round tri
       new TenantContextError('the organisation setting changed inside the transaction, so nothing it wrote is kept'),
     );
     expect(changed.sent.at(-1)).toBe('rollback');
+    // The rollback was answered, so the connection is sound: given back, not closed.
+    expect(changed.released).toEqual([undefined]);
   });
 
   it('passes on any other failure of the commit', async () => {
@@ -367,6 +371,65 @@ describe('nothing is sent on a connection once its transaction has ended (DT6, k
     });
     await expect(late).rejects.toThrow('Transaction is already committing');
     expect(clean.sent.at(-1)).toMatch(/; commit$/);
+  });
+});
+
+describe('a connection whose transaction was not seen to end is closed, never given back (DT6)', () => {
+  const opened = [
+    ['limitedTransaction', (db: Kysely<unknown>, work: Work) => limitedTransaction(db, work)],
+    ['withTenant', (db: Kysely<unknown>, work: Work) => withTenant(db, ORG, work)],
+  ] as const;
+  type Work = (tx: Transaction<unknown>) => Promise<unknown>;
+
+  it.each(opened)('%s: when the work fails on the handle of a transaction ended before', async (_name, open) => {
+    const first = connection(null);
+    const second = connection(null);
+    const db = databaseOf(3, logger(), first, second);
+    let ended: Transaction<unknown> | undefined;
+    await open(db, (tx) => {
+      ended = tx;
+      return one(tx);
+    });
+    expect(first.released).toEqual([undefined]);
+
+    await expect(
+      open(db, async (tx) => {
+        await one(tx);
+        if (ended !== undefined) await one(ended);
+      }),
+    ).rejects.toThrow('Transaction is already committed');
+    // Kysely takes the second for committed too, and sends no rollback: closing the connection is what ends it.
+    expect(second.sent.at(-1)).toBe('select 1 as answer');
+    expect(second.released).toEqual([true]);
+  });
+
+  it.each(opened)('%s: when its rollback fails, with no limit set on the answer', async (_name, open) => {
+    const failing = connection(null, { rollbackFailure: new Error('the rollback was lost') });
+    await expect(
+      open(databaseOf(3, logger(), failing), () => Promise.reject(new Error('the work failed'))),
+    ).rejects.toThrow('the rollback was lost');
+    expect(failing.sent.at(-1)).toBe('rollback');
+    expect(failing.released).toEqual([true]);
+  });
+
+  it('when its commit is lost and the rollback after it too', async () => {
+    const lost = connection(null, {
+      commitRefusal: new Error('the commit was lost'),
+      rollbackFailure: new Error('the rollback was lost'),
+    });
+    await expect(withTenant(databaseOf(3, logger(), lost), ORG, (tx) => one(tx))).rejects.toThrow(
+      'the rollback was lost',
+    );
+    expect(lost.released).toEqual([true]);
+  });
+
+  it.each(opened)('%s: but one rolled back cleanly is given back', async (_name, open) => {
+    const clean = connection(null);
+    await expect(
+      open(databaseOf(3, logger(), clean), () => Promise.reject(new Error('the work failed'))),
+    ).rejects.toThrow('the work failed');
+    expect(clean.sent.at(-1)).toBe('rollback');
+    expect(clean.released).toEqual([undefined]);
   });
 });
 
