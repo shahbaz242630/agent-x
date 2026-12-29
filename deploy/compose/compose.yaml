@@ -201,7 +201,7 @@ services:
   # delivered: the internal network reaches nothing outside. The pinned Node
   # image, as its unprivileged user, reading only its script and its key.
   mail:
-    image: node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
+    image: node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
     command: ['node', '/sink/mail-sink.ts']
     user: '1000:1000'
     read_only: true
@@ -227,7 +227,7 @@ services:
   # 1000). A named volume starts out owned by root; a distroless image can't
   # chown. Needs no network and nothing but the right to change an owner.
   zitadel-volume:
-    image: node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
+    image: node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
     command: ['chown', '1000:1000', '/pat-automation']
     volumes:
       - zitadel-automation:/pat-automation
@@ -239,7 +239,7 @@ services:
 
   # Zitadel's schemas in its own database, as its owner (ADR-003; Zitadel v4).
   zitadel-init:
-    image: ghcr.io/zitadel/zitadel:v4.23.1@sha256:7c0498f653f4274d6d39637a15721f81f0ca36991cadfe90f1bc04e8692b914b
+    image: ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323
     command: ['init', 'zitadel']
     environment:
       <<: *zitadel-database
@@ -259,7 +259,7 @@ services:
   # `login-client` with a key prepare generated: Zitadel holds only the public
   # half, and no token is ever written to disk or shared between containers.
   zitadel:
-    image: ghcr.io/zitadel/zitadel:v4.23.1@sha256:7c0498f653f4274d6d39637a15721f81f0ca36991cadfe90f1bc04e8692b914b
+    image: ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323
     command: ['start-from-setup', '--masterkeyFromEnv', '--tlsMode', 'disabled']
     environment:
       <<: *zitadel-database
@@ -342,10 +342,13 @@ services:
   # (AUDIENCE). The image runs as its own unprivileged user: our build of
   # Zitadel's (deploy/login, Alpine's updates, no package managers), as staging.
   login:
-    image: ghcr.io/shahbaz242630/agent-x-login:v4.23.1-b610e1b2510179c1f1eb96f709f7a67e6e782ac2@sha256:b541e10bd7c2d8163ff667c14060b0d3cc7260f528b75c3e89f1af72f2435741
+    image: ghcr.io/zitadel/zitadel-login:v4.23.2@sha256:a1fb209813750e6ca03b04d204c90c854d9b41ad3faa9951895ad9dc493873bf
     environment:
       ZITADEL_API_URL: http://zitadel:8080
       NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+      # The way back to Agent X from an emailed link opened late or in another
+      # browser, as staging (apps.bicep).
+      DEFAULT_REDIRECT_URI: http://localhost:8080
       CUSTOM_REQUEST_HEADERS: Host:localhost:8081
       AUDIENCE: http://localhost:8081
       SYSTEM_USER_ID: login-client
