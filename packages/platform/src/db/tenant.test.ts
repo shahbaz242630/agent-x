@@ -1,3 +1,5 @@
+import { setImmediate as nextTurn } from 'node:timers/promises';
+
 import { LogCapture, testLogger } from '@agentx/testing';
 import {
   DummyDriver,
@@ -14,6 +16,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../observability/index.ts';
 import { PINNED_SEARCH_PATH_VALUE } from './search-path.ts';
 import {
+  afterCommit,
   limitedTransaction,
   readAloneOnOneTrip,
   TenantContextError,
@@ -317,6 +320,55 @@ const elsewhere = (seen: string[] = []): Kysely<unknown> =>
       createQueryCompiler: () => new PostgresQueryCompiler(),
     },
   });
+
+describe('nothing is sent on a connection once its transaction has ended (DT6, kysely 0.29.10)', () => {
+  it('drops the statements still queued when the work fails, so none runs after the rollback, on its own', async () => {
+    const clean = connection(null);
+    // Each answer takes a turn, as a real one does, so a statement could go out while the rollback is unanswered.
+    const answer = clean.client.query.bind(clean.client) as (asked: Asked) => Promise<unknown>;
+    clean.client.query = (async (asked: Asked) => {
+      const given = answer(asked);
+      await nextTurn();
+      return given;
+    }) as unknown as typeof clean.client.query;
+    let given: Promise<unknown>[] = [];
+    await expect(
+      withTenant(databaseOf(3, logger(), clean), ORG, (tx) => {
+        given = [one(tx), one(tx), one(tx)];
+        return Promise.all([Promise.reject(new Error('the work failed')), ...given]);
+      }),
+    ).rejects.toThrow('the work failed');
+    expect((await Promise.allSettled(given)).map(({ status }) => status)).toEqual([
+      'fulfilled',
+      'rejected',
+      'rejected',
+    ]);
+    expect(clean.sent).toEqual([tenantStart(false), 'select 1 as answer', 'rollback']);
+  });
+
+  it('commits only behind every statement given, those the work never waited for too', async () => {
+    const clean = connection(null);
+    await limitedTransaction(databaseOf(3, logger(), clean), (tx) => {
+      void one(tx);
+      void one(tx);
+      return Promise.resolve();
+    });
+    expect(clean.sent.slice(1)).toEqual(['select 1 as answer', 'select 1 as answer', 'commit']);
+  });
+
+  it('refuses a statement given once the commit is under way, as one from an afterCommit hook would be', async () => {
+    const clean = connection(null);
+    let late: Promise<unknown> | undefined;
+    await withTenant(databaseOf(3, logger(), clean), ORG, async (tx) => {
+      await afterCommit(tx, () => {
+        late = one(tx);
+        late.catch(() => undefined);
+      });
+    });
+    await expect(late).rejects.toThrow('Transaction is already committing');
+    expect(clean.sent.at(-1)).toMatch(/; commit$/);
+  });
+});
 
 describe('a limit on an answer, for a connection dead without a word (4D2e E6)', () => {
   it('reaches every trip of a transaction opened with one: the start, the statements and the commit', async () => {
