@@ -24,7 +24,7 @@ param release = readEnvironmentVariable('AGENTX_AZURE_RELEASE')
 // The same image the compose stack runs, so one weekly bump moves both
 // (tooling/checks/images.test.ts keeps them equal). ADR-003 moves the major
 // version by hand.
-param zitadelImage = 'ghcr.io/zitadel/zitadel:v4.23.1@sha256:7c0498f653f4274d6d39637a15721f81f0ca36991cadfe90f1bc04e8692b914b'
+param zitadelImage = 'ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323'
 
 param authHost = readEnvironmentVariable('AGENTX_AZURE_AUTH_HOST')
 param zitadelAdminEmail = readEnvironmentVariable('AGENTX_AZURE_ZITADEL_ADMIN_EMAIL')
@@ -33,7 +33,7 @@ param zitadelAdminEmail = readEnvironmentVariable('AGENTX_AZURE_ZITADEL_ADMIN_EM
 // runs (tooling/checks/images.test.ts keeps them equal): our build of Zitadel's
 // (deploy/login), which apps runs only once the Login image workflow's
 // signature checks out at the commit its tag names (login-image.ts).
-param zitadelLoginImage = 'ghcr.io/shahbaz242630/agent-x-login:v4.23.1-b610e1b2510179c1f1eb96f709f7a67e6e782ac2@sha256:b541e10bd7c2d8163ff667c14060b0d3cc7260f528b75c3e89f1af72f2435741'
+param zitadelLoginImage = 'ghcr.io/shahbaz242630/agent-x-login:v4.23.2-f9241adcd3e529769d09dcc552b41167aebb828d@sha256:1003b82784f8ec096dd182ff96bf2d7cb65b20a7e38ef15e0f8a00ad1ee96769'
 
 param appHost = readEnvironmentVariable('AGENTX_AZURE_APP_HOST')
 // SA6: the add-a-passkey page's host, from the same shell; unset leaves adding a passkey inside Agent X off.

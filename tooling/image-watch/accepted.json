@@ -4,148 +4,148 @@
       "image": "nginx",
       "id": "CVE-2026-124747",
       "package": "busybox",
-      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only busybox's wget fetching over FTP, which nothing here runs. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-124747",
       "package": "busybox-binsh",
-      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only busybox's wget fetching over FTP, which nothing here runs. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-124747",
       "package": "ssl_client",
-      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only busybox's wget fetching over FTP, which nothing here runs. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-140044",
       "package": "busybox",
-      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r32; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r32; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only busybox's httpd run as a service, which nothing here runs. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-140044",
       "package": "busybox-binsh",
-      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r32; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r32; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only busybox's httpd run as a service, which nothing here runs. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-140044",
       "package": "ssl_client",
-      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r32; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r32; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only busybox's httpd run as a service, which nothing here runs. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-38753",
       "package": "busybox",
-      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r34; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r34; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only a crafted awk script, which no caller can supply. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-38753",
       "package": "busybox-binsh",
-      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r34; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r34; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only a crafted awk script, which no caller can supply. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-38753",
       "package": "ssl_client",
-      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r34; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r34; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only a crafted awk script, which no caller can supply. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-38754",
       "package": "busybox",
-      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r33; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r33; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only crafted shell input, which no caller can supply. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-38754",
       "package": "busybox-binsh",
-      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r33; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r33; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only crafted shell input, which no caller can supply. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-38754",
       "package": "ssl_client",
-      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r33; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r33; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only crafted shell input, which no caller can supply. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-38755",
       "package": "busybox",
-      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's busybox 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only crafted shell input, which no caller can supply. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-38755",
       "package": "busybox-binsh",
-      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's busybox-binsh 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only crafted shell input, which no caller can supply. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-38755",
       "package": "ssl_client",
-      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's ssl_client 1.37.0-r35; still 1.37.0-r31 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. Only crafted shell input, which no caller can supply. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "nginx",
       "id": "CVE-2026-4738",
       "package": "zlib",
-      "reason": "Fixed in Alpine 3.24's zlib 1.4-r0; still 1.3.2-r1 in 1.31.11-alpine-slim, the newest tag of this image (checked 22 Dec 2026, S235: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no vendor image with it yet. Local front door only; staging uses Azure's own.",
-      "reviewBy": "2027-01-04"
-    },
-    {
-      "image": "zitadel",
-      "id": "GO-2026-7052",
-      "package": "golang.org/x/net",
-      "reason": "golang.org/x/net v0.61.0 built into Zitadel's own server v4.23.1, its newest release (checked 22 Dec 2026, S235), fixed in 0.64.0: only Zitadel can rebuild it. Denial of service only (a hostile backend sending very many trailers costs extra CPU), no access or data exposed. Moves with Zitadel's next release.",
-      "reviewBy": "2027-01-04"
-    },
-    {
-      "image": "zitadel",
-      "id": "GO-2026-7052",
-      "package": "stdlib",
-      "reason": "stdlib go1.26.10 built into Zitadel's own server v4.23.1, its newest release (checked 22 Dec 2026, S235), fixed in 1.26.12: only Zitadel can rebuild it. Denial of service only (a hostile backend sending very many trailers costs extra CPU), no access or data exposed. Moves with Zitadel's next release.",
-      "reviewBy": "2027-01-04"
-    },
-    {
-      "image": "zitadel",
-      "id": "GO-2026-7051",
-      "package": "golang.org/x/net",
-      "reason": "golang.org/x/net v0.61.0 built into Zitadel's own server v4.23.1, its newest release (checked 22 Dec 2026, S235), fixed in 0.64.0: only Zitadel can rebuild it. Denial of service only (a very long invalid Unicode host name costs extra CPU), no access or data exposed. Moves with Zitadel's next release.",
-      "reviewBy": "2027-01-04"
-    },
-    {
-      "image": "zitadel",
-      "id": "GO-2026-7051",
-      "package": "stdlib",
-      "reason": "stdlib go1.26.10 built into Zitadel's own server v4.23.1, its newest release (checked 22 Dec 2026, S235), fixed in 1.26.12: only Zitadel can rebuild it. Denial of service only (a very long invalid Unicode host name costs extra CPU), no access or data exposed. Moves with Zitadel's next release.",
-      "reviewBy": "2027-01-04"
+      "reason": "Fixed in Alpine 3.24's zlib 1.4-r0; still 1.3.2-r1 in 1.31.11-alpine-slim, the newest tag of this image (checked 29 Dec 2026, S236: digest unchanged since 12 Dec, and 1.30.9-alpine-slim has it too): no Alpine image of nginx's with it yet. The flaw is described in GDAL's copy of zlib's infback9 code, which nginx is not known to use. Local front door only; staging uses Azure's own.",
+      "reviewBy": "2027-01-18"
     },
     {
       "image": "zitadel",
       "id": "GO-2026-7037",
       "package": "stdlib",
-      "reason": "stdlib go1.26.10 built into Zitadel's own server v4.23.1, its newest release (checked 22 Dec 2026, S235), fixed in 1.26.12 / 1.27.5: only Zitadel can rebuild it. Denial of service only (a crafted Content-Type or Content-Disposition header costs extra memory), no access or data exposed. Moves with Zitadel's next release.",
-      "reviewBy": "2027-01-04"
+      "reason": "stdlib go1.26.10 built into Zitadel's own server v4.23.2, its newest release (checked 29 Dec 2026, S236), fixed in 1.26.12 / 1.27.5: only Zitadel can rebuild it. Denial of service only (a crafted Content-Type or Content-Disposition header costs extra memory), no access or data exposed; any caller of the sign-in service can send one. Go 1.26.12 is merged in Zitadel's main (28 Dec), not yet in its v4.x branch or a release.",
+      "reviewBy": "2027-01-18"
+    },
+    {
+      "image": "zitadel",
+      "id": "GO-2026-7051",
+      "package": "golang.org/x/net",
+      "reason": "golang.org/x/net v0.61.0 built into Zitadel's own server v4.23.2, its newest release (checked 29 Dec 2026, S236), fixed in 0.64.0: only Zitadel can rebuild it. Denial of service only (a very long invalid Unicode host name costs extra CPU), no access or data exposed. Zitadel's update to 0.64.0 (its PR 13314) is still open.",
+      "reviewBy": "2027-01-18"
+    },
+    {
+      "image": "zitadel",
+      "id": "GO-2026-7051",
+      "package": "stdlib",
+      "reason": "stdlib go1.26.10 built into Zitadel's own server v4.23.2, its newest release (checked 29 Dec 2026, S236), fixed in 1.26.12: only Zitadel can rebuild it. Denial of service only (a very long invalid Unicode host name costs extra CPU), no access or data exposed. Go 1.26.12 is merged in Zitadel's main (28 Dec), not yet in its v4.x branch or a release.",
+      "reviewBy": "2027-01-18"
+    },
+    {
+      "image": "zitadel",
+      "id": "GO-2026-7052",
+      "package": "golang.org/x/net",
+      "reason": "golang.org/x/net v0.61.0 built into Zitadel's own server v4.23.2, its newest release (checked 29 Dec 2026, S236), fixed in 0.64.0: only Zitadel can rebuild it. Denial of service only (a hostile backend sending very many trailers costs extra CPU), no access or data exposed; Zitadel's own code has no ReverseProxy. Zitadel's update to 0.64.0 (its PR 13314) is still open.",
+      "reviewBy": "2027-01-18"
+    },
+    {
+      "image": "zitadel",
+      "id": "GO-2026-7052",
+      "package": "stdlib",
+      "reason": "stdlib go1.26.10 built into Zitadel's own server v4.23.2, its newest release (checked 29 Dec 2026, S236), fixed in 1.26.12: only Zitadel can rebuild it. Denial of service only (a hostile backend sending very many trailers costs extra CPU), no access or data exposed; Zitadel's own code has no ReverseProxy. Go 1.26.12 is merged in Zitadel's main (28 Dec), not yet in its v4.x branch or a release.",
+      "reviewBy": "2027-01-18"
     }
   ]
 }
